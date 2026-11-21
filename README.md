@@ -7,7 +7,7 @@ Aba **Releases** → `XLauncher.apk`.
 
 ## ROMs de PSP
 `Armazenamento/ROMs` é lido automaticamente, em qualquer subpasta (inclusive uma pasta por jogo).
-Formatos: ISO (confirmado como PSP pelo cabeçalho), CSO, ZSO, PBP. CHD só dentro de uma pasta `psp`.
+Formatos: ISO, CSO, ZSO, PBP, CHD. Só ficam de fora ISOs reconhecidos como PS1/PS2/Xbox. Problemas: START → Diagnóstico da leitura.
 Outras pastas: START → Pastas de ROMs. ROM nova: **Y**.
 
 ## Capas e fundo

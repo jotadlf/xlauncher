@@ -53,6 +53,7 @@ object Library {
         val seen = HashSet<String>()
         fun add(g: Game) { if (seen.add(g.id)) out.getOrPut(g.section) { ArrayList() }.add(g) }
 
+        Detect.Stats.reset()
         for (root in roots) walk(root, platformForFolder(root.name), root, 0, ::add)
 
         for (l in out.values) l.sortBy { it.title.lowercase(Locale.ROOT) }
@@ -61,6 +62,7 @@ object Library {
 
     private fun walk(dir: File, hint: Platform?, root: File, depth: Int, add: (Game) -> Unit) {
         val files = dir.listFiles() ?: return
+        Detect.Stats.dirs++
         val found = ArrayList<Pair<File, Platform>>()
         for (f in files) {
             if (f.name.startsWith(".")) continue
@@ -70,8 +72,6 @@ object Library {
                 }
                 continue
             }
-            val e = f.extension.lowercase(Locale.ROOT)
-            if (e !in Detect.allExts) continue
             val p = Detect.platform(f, hint) ?: continue
             found.add(f to p)
         }

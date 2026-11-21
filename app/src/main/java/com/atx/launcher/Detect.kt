@@ -10,18 +10,47 @@ object Detect {
 
     private val cache = ConcurrentHashMap<String, Boolean>()
 
+
     val allExts: Set<String> = Platform.PSP.exts
 
+    /** Estatísticas da última leitura (para o diagnóstico). */
+    object Stats {
+        val byExt = ConcurrentHashMap<String, Int>()
+        val rejected = java.util.Collections.synchronizedList(ArrayList<String>())
+        val archives = java.util.Collections.synchronizedList(ArrayList<String>())
+        @Volatile var files = 0
+        @Volatile var dirs = 0
+        @Volatile var accepted = 0
+        fun reset() { byExt.clear(); rejected.clear(); archives.clear(); files = 0; dirs = 0; accepted = 0 }
+    }
+
+    private val archiveExts = setOf("zip", "7z", "rar")
+
+    /** Registra o arquivo e devolve PSP se for jogo. */
     fun platform(f: File, hint: Platform?): Platform? {
         val e = f.extension.lowercase(Locale.ROOT)
+        Stats.files++
+        if (e.isNotEmpty()) Stats.byExt.merge(e, 1, Int::plus)
+        if (e in archiveExts) { if (Stats.archives.size < 50) Stats.archives.add(f.name); return null }
         if (e !in allExts) return null
-        if (e == "cso" || e == "zso") return Platform.PSP
-        // CHD só dentro de pasta "psp" (o formato não diz o sistema facilmente)
-        if (e == "chd") return if (hint == Platform.PSP) Platform.PSP else null
+        // dentro de uma pasta "psp": aceita direto (comportamento da 1.4)
+        val reason = if (hint == Platform.PSP) null else reject(f, e)
+        if (reason != null) {
+            if (Stats.rejected.size < 50) Stats.rejected.add("${f.name} ($reason)")
+            return null
+        }
+        Stats.accepted++
+        return Platform.PSP
+    }
+
+    private fun reject(f: File, e: String): String? {
+        if (f.length() < 64 * 1024) return "arquivo pequeno demais"
+        if (e != "iso" && e != "pbp") return null
         val key = f.absolutePath + "|" + f.length() + "|" + f.lastModified()
-        val ok = cache[key] ?: (try { if (e == "iso") isPspIso(f) else isPspPbp(f) } catch (_: Throwable) { false })
-            .also { cache[key] = it }
-        return if (ok) Platform.PSP else null
+        cache[key]?.let { return if (it) null else "não é PSP" }
+        val why = try { if (e == "iso") otherIso(f) else otherPbp(f) } catch (_: Throwable) { null }
+        cache[key] = why == null
+        return why
     }
 
     private fun le32(b: ByteArray, o: Int): Long =
@@ -38,15 +67,20 @@ object Detect {
         return b
     }
 
-    /** ISO de PSP: identificador "PSP GAME" ou pasta PSP_GAME na raiz. */
-    private fun isPspIso(f: File): Boolean {
+    /** Devolve o sistema se o ISO for claramente de outro console; null = aceitar como PSP. */
+    private fun otherIso(f: File): String? {
         RandomAccessFile(f, "r").use { raf ->
-            val pvd = readAt(raf, 0x8000, 2048) ?: return false
-            if (ascii(pvd, 1, 5) != "CD001") return false
-            if (ascii(pvd, 8, 32).trim().uppercase(Locale.ROOT).startsWith("PSP")) return true
+            val sig = "MICROSOFT*XBOX*MEDIA"
+            for (off in longArrayOf(0x10000L, 0x18310000L, 0xFD90000L, 0x89D80000L, 0x2080000L)) {
+                val b = readAt(raf, off, sig.length) ?: continue
+                if (ascii(b, 0, sig.length) == sig) return "Xbox"
+            }
+            val pvd = readAt(raf, 0x8000, 2048) ?: return null
+            if (ascii(pvd, 1, 5) != "CD001") return null
+            if (ascii(pvd, 8, 32).trim().uppercase(Locale.ROOT).startsWith("PSP")) return null
             val lba = le32(pvd, 156 + 2)
             val size = le32(pvd, 156 + 10).coerceAtMost(64 * 1024L).toInt()
-            val dir = readAt(raf, lba * 2048, size) ?: return false
+            val dir = readAt(raf, lba * 2048, size) ?: return null
             var i = 0
             while (i < dir.size) {
                 val len = dir[i].toInt() and 0xFF
@@ -54,22 +88,30 @@ object Detect {
                 if (i + 33 > dir.size) break
                 val n = dir[i + 32].toInt() and 0xFF
                 if (i + 33 + n > dir.size) break
-                if (ascii(dir, i + 33, n).substringBefore(';').uppercase(Locale.ROOT) == "PSP_GAME") return true
+                val name = ascii(dir, i + 33, n).substringBefore(';').uppercase(Locale.ROOT)
+                if (name == "PSP_GAME" || name == "UMD_DATA.BIN") return null
+                if (name == "SYSTEM.CNF") {
+                    val cl = le32(dir, i + 2)
+                    val cs = le32(dir, i + 10).coerceAtMost(2048L).toInt()
+                    val txt = readAt(raf, cl * 2048, cs)?.let { String(it, Charsets.US_ASCII).uppercase(Locale.ROOT) } ?: ""
+                    if (txt.contains("BOOT2")) return "PS2"
+                    if (txt.contains("BOOT")) return "PS1"
+                }
                 i += len
             }
         }
-        return false
+        return null
     }
 
-    /** EBOOT.PBP de PSP (exclui PS1 convertido). */
-    private fun isPspPbp(f: File): Boolean {
+    /** PBP de PS1 convertido = recusar. */
+    private fun otherPbp(f: File): String? {
         RandomAccessFile(f, "r").use { raf ->
-            val h = readAt(raf, 0, 0x28) ?: return false
-            if (ascii(h, 1, 3) != "PBP") return false
-            val b = readAt(raf, le32(h, 0x24), 10) ?: return true
+            val h = readAt(raf, 0, 0x28) ?: return null
+            if (ascii(h, 1, 3) != "PBP") return null
+            val b = readAt(raf, le32(h, 0x24), 10) ?: return null
             val s = ascii(b, 0, 10)
-            if (s.startsWith("PSISOIMG") || s.startsWith("PSTITLEIMG")) return false
+            if (s.startsWith("PSISOIMG") || s.startsWith("PSTITLEIMG")) return "PS1"
         }
-        return true
+        return null
     }
 }

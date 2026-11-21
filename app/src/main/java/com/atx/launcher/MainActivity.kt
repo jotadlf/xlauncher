@@ -279,7 +279,9 @@ class MainActivity : Activity() {
             status.text = when {
                 !hasStorage() -> "Sem permissão de arquivos · START"
                 roots == null || roots.isEmpty() -> "Pasta ROMs não encontrada · START"
-                lastRoms.values.all { it.isEmpty() } -> "Nenhuma ROM nas pastas · START"
+                lastRoms.values.all { it.isEmpty() } && Detect.Stats.archives.isNotEmpty() ->
+                    "${Detect.Stats.archives.size} arquivo(s) compactado(s): extraia o ISO"
+                lastRoms.values.all { it.isEmpty() } -> "Nenhuma ROM · START → Diagnóstico"
                 roots.size == 1 -> roots[0].absolutePath
                 else -> "${roots.size} pastas de ROMs"
             }
@@ -604,6 +606,7 @@ class MainActivity : Activity() {
 
         item("Reler pastas de ROMs") { toast("Relendo pastas…"); reload(true) }
         item("Pastas de ROMs (${currentRoots().size})") { openFolders() }
+        item("Diagnóstico da leitura") { showDiagnostics() }
         item("Todos os apps") { openAllApps() }
         item("Emulador PSP: ${emuPrefLabel(Platform.PSP)}") {
             val opts = emuOptions(Platform.PSP)
@@ -634,6 +637,42 @@ class MainActivity : Activity() {
             try { startActivity(Intent(Settings.ACTION_SETTINGS)) } catch (_: Exception) { }
         }
         menu("Opções", entries)
+    }
+
+    // ---------- diagnóstico
+
+    private fun showDiagnostics() {
+        val st = Detect.Stats
+        val sb = StringBuilder()
+        sb.append("Permissão de arquivos: ").append(if (hasStorage()) "OK" else "NEGADA").append("\n\n")
+        val roots = currentRoots()
+        sb.append("Pastas lidas:\n")
+        if (prefs.romFolders.isEmpty()) sb.append("(detecção automática)\n")
+        if (roots.isEmpty()) sb.append("  nenhuma encontrada\n")
+        for (r in roots) {
+            val n = try { r.listFiles()?.size } catch (_: Exception) { null }
+            sb.append("  ").append(r.absolutePath).append(" → ").append(n?.let { "$it itens" } ?: "sem acesso").append("\n")
+        }
+        for (p in prefs.romFolders) if (roots.none { it.absolutePath == p }) sb.append("  ").append(p).append(" → não existe\n")
+        sb.append("\nSubpastas: ").append(st.dirs).append("   Arquivos: ").append(st.files).append("\n")
+        sb.append("Jogos PSP aceitos: ").append(st.accepted).append("\n")
+        val top = st.byExt.entries.sortedByDescending { it.value }.take(8).joinToString("  ") { ".${it.key}: ${it.value}" }
+        if (top.isNotEmpty()) sb.append("Extensões: ").append(top).append("\n")
+        val arch = ArrayList(st.archives)
+        if (arch.isNotEmpty()) {
+            sb.append("\nCompactados (extraia o ISO para jogar):\n")
+            arch.take(10).forEach { sb.append("  ").append(it).append("\n") }
+        }
+        val rej = ArrayList(st.rejected)
+        if (rej.isNotEmpty()) {
+            sb.append("\nRecusados:\n")
+            rej.take(10).forEach { sb.append("  ").append(it).append("\n") }
+        }
+        dialog().setTitle("Diagnóstico")
+            .setMessage(sb.toString())
+            .setPositiveButton("Reler pastas") { _, _ -> reload(true) }
+            .setNegativeButton("Fechar", null)
+            .show()
     }
 
     // ---------- pastas
