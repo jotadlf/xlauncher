@@ -571,7 +571,11 @@ class MainActivity : Activity() {
                 if (g.activity != null) i.setClassName(g.pkg, g.activity) else i.setPackage(g.pkg)
                 startActivity(i)
             } else {
-                Emulators.launch(this, g, prefs)
+                when (Emulators.launch(this, g, prefs)) {
+                    Emulators.Result.OK -> { }
+                    Emulators.Result.NO_EMULATOR -> noEmulator(g, "Nenhum emulador de PSP instalado")
+                    Emulators.Result.FAILED -> noEmulator(g, "O emulador não abriu o jogo")
+                }
             }
         } catch (e: Exception) {
             toast("Não foi possível abrir: ${e.message ?: "erro"}")
@@ -587,6 +591,16 @@ class MainActivity : Activity() {
         prefs.markAsGame(pkg, toGame)
         toast(if (toGame) "${g.title} adicionado aos JOGOS" else "${g.title} removido dos JOGOS")
         reload(true)
+    }
+
+    private fun noEmulator(g: Game, why: String) {
+        val entries = ArrayList<Pair<String, () -> Unit>>()
+        entries.add(Pair("Instalar PPSSPP (Play Store)", { Emulators.openStore(this, "org.ppsspp.ppsspp") }))
+        entries.add(Pair("Abrir com outro app…", {
+            try { Emulators.openWith(this, g) } catch (_: Exception) { toast("Nenhum app abre esse arquivo") }
+        }))
+        entries.add(Pair("Voltar", {}))
+        menu(why, entries)
     }
 
     // ---------- apagar / desinstalar

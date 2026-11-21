@@ -9,7 +9,15 @@ import android.os.Environment
 import androidx.core.content.FileProvider
 import java.io.File
 
-class Emu(val name: String, val pkgs: List<String>, val make: (ctx: Context, pkg: String, f: File) -> Intent)
+class Emu(
+    val name: String,
+    val pkgs: List<String>,
+    /** Formas de abrir, tentadas em ordem. */
+    val makes: List<(ctx: Context, pkg: String, f: File) -> Intent>
+) {
+    constructor(name: String, pkgs: List<String>, make: (ctx: Context, pkg: String, f: File) -> Intent) :
+        this(name, pkgs, listOf(make))
+}
 
 object Emulators {
 
@@ -41,9 +49,25 @@ object Emulators {
             .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TASK)
     }
 
-    private val ppsspp = Emu("PPSSPP", listOf("org.ppsspp.ppssppgold", "org.ppsspp.ppsspp")) { ctx, p, f ->
-        view(ctx, p, "org.ppsspp.ppsspp.PpssppActivity", f)
-    }
+    private val ppsspp = Emu(
+        "PPSSPP",
+        listOf("org.ppsspp.ppssppgold", "org.ppsspp.ppsspp", "org.ppsspp.ppssppvr", "org.ppsspp.ppsspplegacy"),
+        listOf<(Context, String, File) -> Intent>(
+            // 1) atividade principal com content://
+            { ctx, p, f -> view(ctx, p, "org.ppsspp.ppsspp.PpssppActivity", f) },
+            // 2) atividade principal com caminho file://
+            { _, p, f ->
+                Intent(Intent.ACTION_VIEW).setClassName(p, "org.ppsspp.ppsspp.PpssppActivity")
+                    .setDataAndType(Uri.fromFile(f), "application/octet-stream")
+            },
+            // 3) qualquer atividade do pacote que aceite o arquivo
+            { ctx, p, f ->
+                Intent(Intent.ACTION_VIEW).setPackage(p)
+                    .setDataAndType(uriFor(ctx, f), "application/octet-stream")
+                    .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+        )
+    )
     private fun list(p: Platform): List<Emu> = when (p) {
         Platform.PSP -> listOf(ppsspp) + (p.core?.let { listOf(retroArch(it)) } ?: emptyList())
     }
@@ -74,20 +98,40 @@ object Emulators {
     fun label(ctx: Context, p: Platform, prefs: Prefs): String =
         candidates(ctx, p, prefs).firstOrNull()?.first?.name ?: "Abrir com…"
 
-    fun launch(act: Activity, g: Game, prefs: Prefs) {
-        val f = g.file ?: return
-        val p = g.platform ?: return
-        for ((emu, pkg) in candidates(act, p, prefs)) {
-            try {
-                act.startActivity(emu.make(act, pkg, f).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-                return
-            } catch (_: Exception) {
-                // tenta o próximo
+    /** Resultado: ok, sem emulador instalado, ou emulador instalado que não abriu. */
+    enum class Result { OK, NO_EMULATOR, FAILED }
+
+    fun launch(act: Activity, g: Game, prefs: Prefs): Result {
+        val f = g.file ?: return Result.FAILED
+        val p = g.platform ?: return Result.FAILED
+        val list = candidates(act, p, prefs)
+        if (list.isEmpty()) return if (prefs.emu(p) == "ask") { openWith(act, g); Result.OK } else Result.NO_EMULATOR
+        for ((emu, pkg) in list) {
+            for (make in emu.makes) {
+                try {
+                    act.startActivity(make(act, pkg, f).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                    return Result.OK
+                } catch (_: Exception) {
+                    // tenta a próxima forma
+                }
             }
         }
+        return Result.FAILED
+    }
+
+    fun openWith(act: Activity, g: Game) {
+        val f = g.file ?: return
         val i = Intent(Intent.ACTION_VIEW)
             .setDataAndType(uriFor(act, f), "application/octet-stream")
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_GRANT_READ_URI_PERMISSION)
         act.startActivity(Intent.createChooser(i, "Abrir ${g.title} com…").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+    }
+
+    fun openStore(act: Activity, pkg: String) {
+        try {
+            act.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("market://details?id=$pkg")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        } catch (_: Exception) {
+            act.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://play.google.com/store/apps/details?id=$pkg")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        }
     }
 }
