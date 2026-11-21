@@ -27,6 +27,20 @@ object Emulators {
     private fun main(pkg: String, cls: String): Intent =
         Intent(Intent.ACTION_MAIN).setClassName(pkg, cls)
 
+    private fun retroArch(core: String) = Emu(
+        "RetroArch",
+        listOf("com.retroarch.aarch64", "com.retroarch", "com.retroarch.ra32")
+    ) { _, pkg, f ->
+        @Suppress("DEPRECATION")
+        val ext = Environment.getExternalStorageDirectory().absolutePath
+        main(pkg, "com.retroarch.browser.retroactivity.RetroActivityFuture")
+            .putExtra("ROM", f.absolutePath)
+            .putExtra("LIBRETRO", "/data/data/$pkg/cores/${core}_libretro_android.so")
+            .putExtra("CONFIGFILE", "$ext/Android/data/$pkg/files/retroarch.cfg")
+            .putExtra("QUITFOCUS", "")
+            .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TASK)
+    }
+
     private val ppsspp = Emu("PPSSPP", listOf("org.ppsspp.ppssppgold", "org.ppsspp.ppsspp")) { ctx, p, f ->
         view(ctx, p, "org.ppsspp.ppsspp.PpssppActivity", f)
     }
