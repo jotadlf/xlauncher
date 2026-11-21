@@ -389,7 +389,7 @@ class MainActivity : Activity() {
         sub.text = if (g.pkg != null) {
             "Android"
         } else {
-            "${g.platform?.label ?: g.section.label}   ·   ${g.platform?.let { Emulators.label(this, it, prefs) } ?: ""}"
+            "${g.platform?.label ?: g.section.label}   ·   ${g.platform?.let { emuLabel(it) } ?: ""}"
         }
         scheduleBackground()
     }
@@ -571,7 +571,10 @@ class MainActivity : Activity() {
                 if (g.activity != null) i.setClassName(g.pkg, g.activity) else i.setPackage(g.pkg)
                 startActivity(i)
             } else {
-                when (Emulators.launch(this, g, prefs)) {
+                val pref = g.platform?.let { prefs.emu(it) } ?: "auto"
+                if ((pref == "auto" || pref == INTERNAL) && EmulatorActivity.available(this)) {
+                    EmulatorActivity.start(this, g)
+                } else when (Emulators.launch(this, g, prefs)) {
                     Emulators.Result.OK -> { }
                     Emulators.Result.NO_EMULATOR -> noEmulator(g, "Nenhum emulador de PSP instalado")
                     Emulators.Result.FAILED -> noEmulator(g, "O emulador não abriu o jogo")
@@ -664,72 +667,8 @@ class MainActivity : Activity() {
     /** Índice do último item escolhido num menu (para reabrir no mesmo lugar). */
     private var menuClicked = 0
 
-    /** Menu estilizado: painel escuro, item em foco destacado, valor à direita. */
     private fun menu(titleText: String, entries: List<Pair<String, () -> Unit>>, focus: Int = 0) {
-        val d = android.app.Dialog(this, R.style.XLMenu)
-        val root = LinearLayout(this)
-        root.orientation = LinearLayout.VERTICAL
-        root.background = getDrawable(R.drawable.menu_bg)
-        root.setPadding(dp(10), dp(18), dp(10), dp(12))
-
-        val t = TextView(this)
-        t.text = titleText.uppercase(Locale.getDefault())
-        t.textSize = 12f
-        t.letterSpacing = 0.14f
-        t.typeface = Typeface.DEFAULT_BOLD
-        t.setTextColor(0xFF8A8D96.toInt())
-        t.setPadding(dp(16), 0, dp(16), dp(12))
-        root.addView(t)
-
-        val list = LinearLayout(this)
-        list.orientation = LinearLayout.VERTICAL
-        entries.forEachIndexed { i, (label, action) ->
-            val row = LinearLayout(this)
-            row.orientation = LinearLayout.HORIZONTAL
-            row.gravity = android.view.Gravity.CENTER_VERTICAL
-            row.background = getDrawable(R.drawable.menu_item)
-            row.isFocusable = true
-            row.isClickable = true
-            row.setPadding(dp(16), dp(13), dp(16), dp(13))
-
-            val danger = label.startsWith("Sim, ")
-            val sep = label.indexOf(": ")
-            val left = TextView(this)
-            left.text = if (sep > 0) label.substring(0, sep) else label
-            left.textSize = 15f
-            left.setTextColor(if (danger) 0xFFFF6B6B.toInt() else 0xFFF2F3F5.toInt())
-            left.setSingleLine(true)
-            left.ellipsize = android.text.TextUtils.TruncateAt.MIDDLE
-            row.addView(left, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
-            if (sep > 0) {
-                val right = TextView(this)
-                right.text = label.substring(sep + 2)
-                right.textSize = 13f
-                right.setTextColor(0xFF7CC4FF.toInt())
-                right.setSingleLine(true)
-                right.ellipsize = android.text.TextUtils.TruncateAt.END
-                right.maxWidth = dp(200)
-                right.setPadding(dp(12), 0, 0, 0)
-                row.addView(right)
-            }
-            row.setOnFocusChangeListener { _, has -> if (has) sfx.move() }
-            row.setOnClickListener {
-                menuClicked = i
-                d.dismiss()
-                action()
-            }
-            list.addView(row, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
-        }
-        val scroll = android.widget.ScrollView(this)
-        scroll.isVerticalScrollBarEnabled = false
-        scroll.addView(list)
-        root.addView(scroll)
-
-        d.setContentView(root)
-        val dm = resources.displayMetrics
-        d.window?.setLayout(minOf(dp(440), (dm.widthPixels * 0.9f).toInt()), android.view.ViewGroup.LayoutParams.WRAP_CONTENT)
-        d.show()
-        list.getChildAt(focus.coerceIn(0, (entries.size - 1).coerceAtLeast(0)))?.requestFocus()
+        StyledMenu.show(this, titleText, entries, focus, onFocus = { sfx.move() }, onPick = { menuClicked = it })
     }
 
     private fun openSettings(focus: Int = 0) {
@@ -852,11 +791,22 @@ class MainActivity : Activity() {
 
     // ---------- emuladores
 
+    private val INTERNAL = "Interno"
+
     private fun emuOptions(p: Platform): List<String> =
-        listOf("auto") + Emulators.installed(this, p).map { it.name } + listOf("ask")
+        listOf("auto") + (if (EmulatorActivity.available(this)) listOf(INTERNAL) else emptyList()) +
+            Emulators.installed(this, p).map { it.name } + listOf("ask")
+
+    /** Nome do emulador que vai abrir o jogo. */
+    private fun emuLabel(p: Platform): String {
+        val v = prefs.emu(p)
+        if ((v == "auto" || v == INTERNAL) && EmulatorActivity.available(this)) return "Emulador interno"
+        return Emulators.label(this, p, prefs)
+    }
 
     private fun emuPrefLabel(p: Platform): String = when (val v = prefs.emu(p)) {
-        "auto" -> "Automático (${Emulators.label(this, p, prefs)})"
+        "auto" -> "Automático (${emuLabel(p)})"
+        INTERNAL -> "Emulador interno"
         "ask" -> "Perguntar sempre"
         else -> v
     }

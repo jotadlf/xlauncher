@@ -27,4 +27,7 @@ Outras pastas: START → Pastas de ROMs. ROM nova: **Y**.
 | START | Opções (Todos os apps, emulador, tela inicial, sons) |
 
 ## Emulador
-PPSSPP (ou RetroArch com core ppsspp).
+Interno (núcleo PPSSPP do libretro, já dentro do APK). Não precisa instalar nada.
+- START + SELECT (ou Voltar): menu do jogo — continuar, salvar/carregar estado, reiniciar, sair.
+- Ao sair, o jogo continua de onde parou na próxima vez.
+- Alternativa: START → Emulador PSP → PPSSPP / RetroArch externos.

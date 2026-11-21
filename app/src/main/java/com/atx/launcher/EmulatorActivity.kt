@@ -1,0 +1,321 @@
+package com.atx.launcher
+
+import android.app.Dialog
+import android.content.Context
+import android.content.Intent
+import android.os.Bundle
+import android.view.Gravity
+import android.view.KeyEvent
+import android.view.MotionEvent
+import android.view.View
+import android.widget.FrameLayout
+import android.widget.Toast
+import androidx.activity.ComponentActivity
+import androidx.lifecycle.lifecycleScope
+import com.swordfish.libretrodroid.GLRetroView
+import com.swordfish.libretrodroid.GLRetroViewData
+import com.swordfish.libretrodroid.ShaderConfig
+import com.swordfish.libretrodroid.Variable
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.io.File
+import java.util.zip.ZipInputStream
+
+/**
+ * Emulador de PSP interno (núcleo PPSSPP do libretro via LibretroDroid).
+ * Roda em processo próprio (":emu") para não afetar o launcher.
+ */
+class EmulatorActivity : ComponentActivity() {
+
+    companion object {
+        const val EXTRA_PATH = "path"
+        const val EXTRA_TITLE = "title"
+        private const val CORE = "libppsspp_libretro_android.so"
+        private const val SYSTEM_VERSION = "1"
+
+        fun coreFile(ctx: Context) = File(ctx.applicationInfo.nativeLibraryDir, CORE)
+        fun available(ctx: Context) = coreFile(ctx).isFile
+
+        fun start(ctx: Context, g: Game) {
+            val f = g.file ?: return
+            ctx.startActivity(
+                Intent(ctx, EmulatorActivity::class.java)
+                    .putExtra(EXTRA_PATH, f.absolutePath)
+                    .putExtra(EXTRA_TITLE, g.title)
+            )
+        }
+    }
+
+    private var retro: GLRetroView? = null
+    private var menu: Dialog? = null
+    private val held = HashSet<Int>()
+    private lateinit var gamePath: String
+    private lateinit var gameTitle: String
+    private lateinit var sfx: Sfx
+
+    private val statesDir by lazy { File(filesDir, "states").apply { mkdirs() } }
+    private fun stateFile(slot: String) = File(statesDir, Integer.toHexString(gamePath.hashCode()) + "_$slot.state")
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        gamePath = intent.getStringExtra(EXTRA_PATH) ?: run { finish(); return }
+        gameTitle = intent.getStringExtra(EXTRA_TITLE) ?: File(gamePath).nameWithoutExtension
+        sfx = Sfx(this)
+
+        val container = FrameLayout(this)
+        container.setBackgroundColor(0xFF000000.toInt())
+        setContentView(container)
+        hideSystemUi()
+
+        if (!available(this)) {
+            Toast.makeText(this, "Núcleo PSP não encontrado neste APK", Toast.LENGTH_LONG).show()
+            finish()
+            return
+        }
+
+        lifecycleScope.launch {
+            val system = withContext(Dispatchers.IO) { prepareSystem() }
+            startCore(container, system)
+        }
+    }
+
+    /** Extrai os arquivos de sistema do PPSSPP (fontes, flash0) uma vez. */
+    private fun prepareSystem(): File {
+        val sys = File(filesDir, "system")
+        val marker = File(sys, ".ppsspp_v$SYSTEM_VERSION")
+        if (marker.isFile) return sys
+        try {
+            assets.open("ppsspp_system.zip").use { input ->
+                ZipInputStream(input).use { zip ->
+                    var e = zip.nextEntry
+                    while (e != null) {
+                        var name = e.name.replace('\\', '/')
+                        if (!name.startsWith("PPSSPP/")) name = "PPSSPP/$name"
+                        val out = File(sys, name)
+                        if (!out.canonicalPath.startsWith(sys.canonicalPath)) { e = zip.nextEntry; continue }
+                        if (e.isDirectory) out.mkdirs()
+                        else {
+                            out.parentFile?.mkdirs()
+                            out.outputStream().use { zip.copyTo(it) }
+                        }
+                        e = zip.nextEntry
+                    }
+                }
+            }
+            marker.parentFile?.mkdirs()
+            marker.createNewFile()
+        } catch (_: Exception) {
+            // sem os arquivos de sistema o núcleo ainda roda; só algumas fontes podem faltar
+        }
+        return sys
+    }
+
+    private fun startCore(container: FrameLayout, system: File) {
+        val saves = File(filesDir, "saves").apply { mkdirs() }
+        val data = GLRetroViewData(this).apply {
+            coreFilePath = coreFile(this@EmulatorActivity).absolutePath
+            gameFilePath = gamePath
+            systemDirectory = system.absolutePath
+            savesDirectory = saves.absolutePath
+            variables = arrayOf(
+                Variable("ppsspp_internal_resolution", "960x544"),
+                Variable("ppsspp_fast_memory", "enabled"),
+                Variable("ppsspp_frameskip", "0")
+            )
+            shader = ShaderConfig.Default
+            rumbleEventsEnabled = false
+            preferLowLatencyAudio = true
+        }
+        val view = GLRetroView(this, data)
+        retro = view
+        lifecycle.addObserver(view)
+        container.addView(
+            view,
+            FrameLayout.LayoutParams(FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.CENTER)
+        )
+        view.isFocusable = false
+
+        lifecycleScope.launch {
+            view.getGLRetroErrors().collect { code -> onCoreError(code) }
+        }
+        // Continua de onde parou, se houver estado automático.
+        val auto = stateFile("auto")
+        if (auto.isFile) {
+            lifecycleScope.launch {
+                view.getGLRetroEvents().first { it is GLRetroView.GLRetroEvents.FrameRendered }
+                val ok = withContext(Dispatchers.IO) {
+                    try { view.unserializeState(auto.readBytes()) } catch (_: Exception) { false }
+                }
+                if (ok) toast("Continuando de onde parou · START+SELECT: menu")
+            }
+        } else {
+            toast("START + SELECT: menu")
+        }
+    }
+
+    private fun onCoreError(code: Int) {
+        val msg = when (code) {
+            GLRetroView.ERROR_LOAD_LIBRARY -> "Não foi possível carregar o núcleo PSP"
+            GLRetroView.ERROR_LOAD_GAME -> "Não foi possível abrir este jogo"
+            GLRetroView.ERROR_GL_NOT_COMPATIBLE -> "Gráficos do aparelho incompatíveis"
+            GLRetroView.ERROR_SERIALIZATION -> { toast("Falha ao carregar o estado salvo"); return }
+            else -> "Erro no emulador ($code)"
+        }
+        Toast.makeText(this, msg, Toast.LENGTH_LONG).show()
+        finish()
+    }
+
+    private fun toast(s: String) = Toast.makeText(this, s, Toast.LENGTH_SHORT).show()
+
+    @Suppress("DEPRECATION")
+    private fun hideSystemUi() {
+        window.decorView.systemUiVisibility = (View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY
+            or View.SYSTEM_UI_FLAG_FULLSCREEN
+            or View.SYSTEM_UI_FLAG_HIDE_NAVIGATION
+            or View.SYSTEM_UI_FLAG_LAYOUT_STABLE
+            or View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION
+            or View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN)
+    }
+
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (hasFocus) hideSystemUi()
+    }
+
+    // ------------------------------------------------------------------ controle
+
+    private val padKeys = setOf(
+        KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN, KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT,
+        KeyEvent.KEYCODE_BUTTON_A, KeyEvent.KEYCODE_BUTTON_B, KeyEvent.KEYCODE_BUTTON_X, KeyEvent.KEYCODE_BUTTON_Y,
+        KeyEvent.KEYCODE_BUTTON_L1, KeyEvent.KEYCODE_BUTTON_R1, KeyEvent.KEYCODE_BUTTON_L2, KeyEvent.KEYCODE_BUTTON_R2,
+        KeyEvent.KEYCODE_BUTTON_START, KeyEvent.KEYCODE_BUTTON_SELECT,
+        KeyEvent.KEYCODE_BUTTON_THUMBL, KeyEvent.KEYCODE_BUTTON_THUMBR
+    )
+
+    /** Layout Android (A embaixo) → RetroPad (B embaixo): troca A/B e X/Y. PSP: B=×, A=○, Y=□, X=△. */
+    private fun mapKey(k: Int): Int = when (k) {
+        KeyEvent.KEYCODE_BUTTON_A -> KeyEvent.KEYCODE_BUTTON_B
+        KeyEvent.KEYCODE_BUTTON_B -> KeyEvent.KEYCODE_BUTTON_A
+        KeyEvent.KEYCODE_BUTTON_X -> KeyEvent.KEYCODE_BUTTON_Y
+        KeyEvent.KEYCODE_BUTTON_Y -> KeyEvent.KEYCODE_BUTTON_X
+        else -> k
+    }
+
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        val view = retro ?: return super.dispatchKeyEvent(event)
+        if (menu != null) return super.dispatchKeyEvent(event)
+        val k = event.keyCode
+        if (k == KeyEvent.KEYCODE_BACK || k == KeyEvent.KEYCODE_BUTTON_MODE || k == KeyEvent.KEYCODE_MENU) {
+            if (event.action == KeyEvent.ACTION_UP) openMenu()
+            return true
+        }
+        if (k !in padKeys) return super.dispatchKeyEvent(event)
+        when (event.action) {
+            KeyEvent.ACTION_DOWN -> {
+                if (event.repeatCount > 0) return true
+                held.add(k)
+                if (KeyEvent.KEYCODE_BUTTON_START in held && KeyEvent.KEYCODE_BUTTON_SELECT in held) {
+                    releaseAll()
+                    openMenu()
+                    return true
+                }
+            }
+            KeyEvent.ACTION_UP -> held.remove(k)
+        }
+        view.sendKeyEvent(event.action, mapKey(k), 0)
+        return true
+    }
+
+    private fun releaseAll() {
+        val view = retro ?: return
+        for (k in held) view.sendKeyEvent(KeyEvent.ACTION_UP, mapKey(k), 0)
+        held.clear()
+    }
+
+    override fun dispatchGenericMotionEvent(event: MotionEvent): Boolean {
+        val view = retro
+        if (view != null && menu == null && (event.source and android.view.InputDevice.SOURCE_JOYSTICK) == android.view.InputDevice.SOURCE_JOYSTICK) {
+            view.sendMotionEvent(GLRetroView.MOTION_SOURCE_DPAD, event.getAxisValue(MotionEvent.AXIS_HAT_X), event.getAxisValue(MotionEvent.AXIS_HAT_Y), 0)
+            view.sendMotionEvent(GLRetroView.MOTION_SOURCE_ANALOG_LEFT, event.getAxisValue(MotionEvent.AXIS_X), event.getAxisValue(MotionEvent.AXIS_Y), 0)
+            view.sendMotionEvent(GLRetroView.MOTION_SOURCE_ANALOG_RIGHT, event.getAxisValue(MotionEvent.AXIS_Z), event.getAxisValue(MotionEvent.AXIS_RZ), 0)
+            return true
+        }
+        return super.dispatchGenericMotionEvent(event)
+    }
+
+    // ------------------------------------------------------------------ menu de pausa
+
+    private fun pauseEmu() {
+        val v = retro ?: return
+        v.audioEnabled = false
+        v.onPause()
+    }
+
+    private fun resumeEmu() {
+        val v = retro ?: return
+        v.onResume()
+        v.audioEnabled = true
+        hideSystemUi()
+    }
+
+    private fun openMenu() {
+        if (menu != null || retro == null) return
+        pauseEmu()
+        sfx.open()
+        val entries = ArrayList<Pair<String, () -> Unit>>()
+        entries.add(Pair("Continuar", { closeMenu() }))
+        entries.add(Pair("Salvar estado", { saveState("slot1", "Estado salvo"); closeMenu() }))
+        if (stateFile("slot1").isFile) entries.add(Pair("Carregar estado", { loadState("slot1"); closeMenu() }))
+        entries.add(Pair("Reiniciar jogo", {
+            stateFile("auto").delete()
+            retro?.reset(false)
+            closeMenu()
+        }))
+        entries.add(Pair("Sair do jogo", { exitGame() }))
+        menu = StyledMenu.show(this, gameTitle, entries, 0, onFocus = { sfx.move() }, onDismiss = { closeMenu() })
+    }
+
+    private fun closeMenu() {
+        menu = null
+        resumeEmu()
+    }
+
+    /** Chamado com a emulação pausada: usa a thread atual. */
+    private fun saveState(slot: String, msg: String?): Boolean {
+        val v = retro ?: return false
+        return try {
+            val bytes = v.serializeState(false)
+            if (bytes.isEmpty()) return false
+            stateFile(slot).writeBytes(bytes)
+            if (msg != null) toast(msg)
+            true
+        } catch (_: Exception) {
+            if (msg != null) toast("Não foi possível salvar")
+            false
+        }
+    }
+
+    private fun loadState(slot: String) {
+        val v = retro ?: return
+        val f = stateFile(slot)
+        val ok = try { f.isFile && v.unserializeState(f.readBytes(), false) } catch (_: Exception) { false }
+        toast(if (ok) "Estado carregado" else "Não foi possível carregar")
+    }
+
+    private fun exitGame() {
+        saveState("auto", null)
+        menu = null
+        finish()
+    }
+
+    override fun onDestroy() {
+        super.onDestroy()
+        try { sfx.release() } catch (_: Exception) { }
+        if (isFinishing) {
+            // processo próprio do emulador: encerra para liberar o núcleo nativo
+            android.os.Process.killProcess(android.os.Process.myPid())
+        }
+    }
+}

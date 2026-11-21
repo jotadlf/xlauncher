@@ -11,8 +11,9 @@ android {
         applicationId = "com.atx.launcher"
         minSdk = 21
         targetSdk = 34
-        versionCode = 11
-        versionName = "1.10"
+        versionCode = 20
+        versionName = "2.0"
+        ndk { abiFilters += listOf("arm64-v8a") }
     }
 
     signingConfigs {
@@ -28,7 +29,7 @@ android {
         release {
             isMinifyEnabled = true
             isShrinkResources = true
-            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"))
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
             signingConfig = signingConfigs.getByName("fixed")
         }
         debug { signingConfig = signingConfigs.getByName("fixed") }
@@ -40,6 +41,10 @@ android {
     }
     kotlinOptions { jvmTarget = "17" }
 
+    packaging {
+        jniLibs { useLegacyPackaging = true }
+    }
+
     lint {
         abortOnError = false
         checkReleaseBuilds = false
@@ -49,4 +54,8 @@ android {
 dependencies {
     implementation("androidx.recyclerview:recyclerview:1.3.2")
     implementation("androidx.core:core:1.12.0")
+    implementation("androidx.activity:activity-ktx:1.8.2")
+    implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.6.2")
+    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.7.3")
+    implementation("com.github.Swordfish90:LibretroDroid:0.14.0")
 }
