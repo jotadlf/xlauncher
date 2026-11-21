@@ -75,22 +75,31 @@ class CoverManager(ctx: Context) {
             g.platform?.let { dirs.add(File(root, "covers/" + Library.systemFolder(it))) }
             dirs.add(File(root, "covers"))
         }
-        for (d in dirs) for (n in listOf(base, g.title)) for (e in imgExt) {
+        val names = listOfNotNull(base, g.title, g.altName).distinct()
+        for (d in dirs) for (n in names) for (e in imgExt) {
             val c = File(d, "$n.$e")
             if (c.isFile && c.length() > 0) return c
         }
+        // Pasta própria do jogo: qualquer imagem serve (prioriza cover/capa/box/front).
+        if (g.altName != null && dir != null) {
+            val imgs = dir.listFiles()?.filter { it.isFile && it.extension.lowercase(Locale.ROOT) in imgExt && it.length() > 0 }.orEmpty()
+            val pref = listOf("cover", "capa", "box", "front", "folder", "poster")
+            val best = imgs.firstOrNull { i -> pref.any { i.name.lowercase(Locale.ROOT).contains(it) } } ?: imgs.firstOrNull()
+            if (best != null) return best
+        }
 
         val sub = File(cacheDir, g.platform?.name ?: g.section.name)
-        val cached = File(sub, safe(base) + ".jpg")
+        val key = safe(g.altName ?: base).take(80) + "_" + Integer.toHexString(g.id.hashCode())
+        val cached = File(sub, "$key.jpg")
         if (cached.isFile && cached.length() > 0) return cached
-        val miss = File(sub, safe(base) + ".miss")
+        val miss = File(sub, "$key.miss")
         if (!online || miss.exists()) return null
 
         var anyIndex = false
         for (repo in repos(g)) {
             val idx = index(repo) ?: continue
             anyIndex = true
-            val name = match(idx, base) ?: continue
+            val name = match(idx, base) ?: g.altName?.let { match(idx, it) } ?: continue
             if (download(repo, idx.branch, name, cached)) return cached
         }
         if (anyIndex) {

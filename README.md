@@ -15,6 +15,7 @@ Armazenamento/ROMs/
 ```
 `Armazenamento/ROMs` é lido automaticamente. Outras pastas: START → Pastas de ROMs → Adicionar.
 Uma pasta adicionada pode ser a raiz (com subpastas) ou a pasta de um sistema (ex.: `Download/snes`).
+Também funciona com cada jogo na própria pasta (`ROMs/God of War/jogo.iso`): o sistema é detectado pelo arquivo (ISO de PSP/PS1/PS2/Xbox, ZIP pelo conteúdo) e o nome da pasta vira o nome do jogo. Uma imagem dentro da pasta vira a capa.
 ROM nova: **Y** ou START → Reler pastas de ROMs.
 
 ## Tela inicial
