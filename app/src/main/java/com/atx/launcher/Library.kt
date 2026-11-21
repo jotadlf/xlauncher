@@ -10,7 +10,7 @@ import java.util.Locale
 
 object Library {
 
-    private val skipDirs = setOf("covers", "media", "saves", "states", "bios", "cheats", "textures", "android", "dcim", "thumbnails", "screenshots", "savestates", "memcards", "savedata", "ppsspp_state", "system", "plugins", "texture", "flash0")
+    private val skipDirs = setOf("covers", "media", "saves", "states", "bios", "cheats", "textures", "android", "dcim", "thumbnails", "screenshots", "savestates", "memcards", "savedata", "ppsspp_state", "system", "plugins", "texture", "textures", "flash0", "xlauncher")
 
     /** Prefixos de pacotes de emuladores: nunca entram na seção de jogos. */
     private val emulatorPrefixes = listOf(

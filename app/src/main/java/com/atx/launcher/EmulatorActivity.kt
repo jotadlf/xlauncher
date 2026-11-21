@@ -4,6 +4,7 @@ import android.app.Dialog
 import android.content.Context
 import android.content.Intent
 import android.os.Bundle
+import android.os.Environment
 import android.view.Gravity
 import android.view.KeyEvent
 import android.view.MotionEvent
@@ -55,6 +56,62 @@ class EmulatorActivity : ComponentActivity() {
     private lateinit var gameTitle: String
     private lateinit var sfx: Sfx
 
+    private val prefs by lazy { getSharedPreferences("emu", Context.MODE_PRIVATE) }
+
+    private val qualityNames = listOf("Desempenho", "Equilibrado", "Alto", "Máximo")
+    private val filterNames = listOf("Suave", "Nítido", "Realce de bordas")
+    private var quality: Int
+        get() = prefs.getInt("quality", 1)
+        set(v) { prefs.edit().putInt("quality", v).apply() }
+    private var screenFilter: Int
+        get() = prefs.getInt("filter", 0)
+        set(v) { prefs.edit().putInt("filter", v).apply() }
+
+    /** Opções do núcleo PPSSPP para cada nível de gráfico. */
+    private fun graphics(q: Int): Array<Variable> {
+        val res = listOf("480x272", "960x544", "1440x816", "1920x1088")[q.coerceIn(0, 3)]
+        val texScale = listOf("disabled", "disabled", "2x", "3x")[q.coerceIn(0, 3)]
+        val aniso = listOf("4x", "16x", "16x", "16x")[q.coerceIn(0, 3)]
+        val msaa = listOf("Disabled", "Disabled", "x2", "x4")[q.coerceIn(0, 3)]
+        val depost = if (q >= 2) "enabled" else "disabled"
+        val filter = if (q >= 1) "Auto max quality" else "Auto"
+        return arrayOf(
+            Variable("ppsspp_internal_resolution", res),
+            Variable("ppsspp_texture_scaling_level", texScale),
+            Variable("ppsspp_texture_scaling_type", "xbrz"),
+            Variable("ppsspp_texture_deposterize", depost),
+            Variable("ppsspp_texture_anisotropic_filtering", aniso),
+            Variable("ppsspp_texture_filtering", filter),
+            Variable("ppsspp_mulitsample_level", msaa),
+            Variable("ppsspp_texture_replacement", "enabled"),
+            Variable("ppsspp_fast_memory", "enabled"),
+            Variable("ppsspp_frameskip", "disabled")
+        )
+    }
+
+    private fun shaderFor(f: Int): ShaderConfig = when (f) {
+        1 -> ShaderConfig.Sharp
+        2 -> ShaderConfig.CUT2()
+        else -> ShaderConfig.Default
+    }
+
+    /** Pasta visível (memory stick): saves e pacotes de textura HD em PSP/TEXTURES/<ID do jogo>/. */
+    private fun savesDir(): File {
+        @Suppress("DEPRECATION")
+        val ext = File(Environment.getExternalStorageDirectory(), "XLauncher")
+        val internal = File(filesDir, "saves")
+        return try {
+            ext.mkdirs()
+            if (!ext.isDirectory || !ext.canWrite()) return internal.apply { mkdirs() }
+            // migra saves antigos (versão 2.0)
+            if (internal.isDirectory && File(ext, "PSP").list().isNullOrEmpty()) internal.copyRecursively(ext, overwrite = false)
+            File(ext, "PSP/TEXTURES").mkdirs()
+            ext
+        } catch (_: Exception) {
+            internal.apply { mkdirs() }
+        }
+    }
+
     private val statesDir by lazy { File(filesDir, "states").apply { mkdirs() } }
     private fun stateFile(slot: String) = File(statesDir, Integer.toHexString(gamePath.hashCode()) + "_$slot.state")
 
@@ -77,7 +134,8 @@ class EmulatorActivity : ComponentActivity() {
 
         lifecycleScope.launch {
             val system = withContext(Dispatchers.IO) { prepareSystem() }
-            startCore(container, system)
+            val saves = withContext(Dispatchers.IO) { savesDir() }
+            startCore(container, system, saves)
         }
     }
 
@@ -112,19 +170,14 @@ class EmulatorActivity : ComponentActivity() {
         return sys
     }
 
-    private fun startCore(container: FrameLayout, system: File) {
-        val saves = File(filesDir, "saves").apply { mkdirs() }
+    private fun startCore(container: FrameLayout, system: File, saves: File) {
         val data = GLRetroViewData(this).apply {
             coreFilePath = coreFile(this@EmulatorActivity).absolutePath
             gameFilePath = gamePath
             systemDirectory = system.absolutePath
             savesDirectory = saves.absolutePath
-            variables = arrayOf(
-                Variable("ppsspp_internal_resolution", "960x544"),
-                Variable("ppsspp_fast_memory", "enabled"),
-                Variable("ppsspp_frameskip", "0")
-            )
-            shader = ShaderConfig.Default
+            variables = graphics(quality)
+            shader = shaderFor(screenFilter)
             rumbleEventsEnabled = false
             preferLowLatencyAudio = true
         }
@@ -260,12 +313,24 @@ class EmulatorActivity : ComponentActivity() {
         hideSystemUi()
     }
 
-    private fun openMenu() {
+    private fun openMenu(focus: Int = 0) {
         if (menu != null || retro == null) return
-        pauseEmu()
-        sfx.open()
+        if (focus == 0) { pauseEmu(); sfx.open() }
         val entries = ArrayList<Pair<String, () -> Unit>>()
         entries.add(Pair("Continuar", { closeMenu() }))
+        entries.add(Pair("Gráficos: ${qualityNames[quality.coerceIn(0, 3)]}", {
+            quality = (quality + 1) % qualityNames.size
+            retro?.updateVariables(*graphics(quality))
+            toast("Gráficos: ${qualityNames[quality]}" + if (quality >= 2) " · pode pesar no desempenho" else "")
+            menu = null
+            openMenu(1)
+        }))
+        entries.add(Pair("Filtro de tela: ${filterNames[screenFilter.coerceIn(0, 2)]}", {
+            screenFilter = (screenFilter + 1) % filterNames.size
+            retro?.shader = shaderFor(screenFilter)
+            menu = null
+            openMenu(2)
+        }))
         entries.add(Pair("Salvar estado", { saveState("slot1", "Estado salvo"); closeMenu() }))
         if (stateFile("slot1").isFile) entries.add(Pair("Carregar estado", { loadState("slot1"); closeMenu() }))
         entries.add(Pair("Reiniciar jogo", {
@@ -274,7 +339,7 @@ class EmulatorActivity : ComponentActivity() {
             closeMenu()
         }))
         entries.add(Pair("Sair do jogo", { exitGame() }))
-        menu = StyledMenu.show(this, gameTitle, entries, 0, onFocus = { sfx.move() }, onDismiss = { closeMenu() })
+        menu = StyledMenu.show(this, gameTitle, entries, focus, onFocus = { sfx.move() }, onDismiss = { closeMenu() })
     }
 
     private fun closeMenu() {

@@ -30,4 +30,7 @@ Outras pastas: START → Pastas de ROMs. ROM nova: **Y**.
 Interno (núcleo PPSSPP do libretro, já dentro do APK). Não precisa instalar nada.
 - START + SELECT (ou Voltar): menu do jogo — continuar, salvar/carregar estado, reiniciar, sair.
 - Ao sair, o jogo continua de onde parou na próxima vez.
+- Gráficos (menu do jogo): Desempenho 1x · Equilibrado 2x · Alto 3x + texturas xBRZ 2x + MSAA 2x · Máximo 4x + texturas 3x + MSAA 4x.
+- Filtro de tela: Suave, Nítido, Realce de bordas.
+- Texturas HD: `Armazenamento/XLauncher/PSP/TEXTURES/<ID do jogo>/` (saves também ficam em `XLauncher/PSP`).
 - Alternativa: START → Emulador PSP → PPSSPP / RetroArch externos.
