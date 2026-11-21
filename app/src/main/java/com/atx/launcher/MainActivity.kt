@@ -1,0 +1,610 @@
+package com.atx.launcher
+
+import android.Manifest
+import android.app.Activity
+import android.app.AlertDialog
+import android.content.ComponentName
+import android.content.Intent
+import android.content.IntentFilter
+import android.content.pm.PackageManager
+import android.graphics.Typeface
+import android.graphics.drawable.Drawable
+import android.net.Uri
+import android.os.BatteryManager
+import android.os.Build
+import android.os.Bundle
+import android.os.Environment
+import android.os.Handler
+import android.os.Looper
+import android.os.StrictMode
+import android.os.SystemClock
+import android.provider.DocumentsContract
+import android.provider.Settings
+import android.util.TypedValue
+import android.view.KeyEvent
+import android.view.View
+import android.widget.HorizontalScrollView
+import android.widget.ImageView
+import android.widget.LinearLayout
+import android.widget.TextView
+import android.widget.Toast
+import androidx.recyclerview.widget.LinearLayoutManager
+import androidx.recyclerview.widget.RecyclerView
+import java.io.File
+import java.text.SimpleDateFormat
+import java.util.Collections
+import java.util.Date
+import java.util.Locale
+import java.util.concurrent.ExecutorService
+import java.util.concurrent.Executors
+
+class MainActivity : Activity() {
+
+    private lateinit var prefs: Prefs
+    private lateinit var covers: CoverManager
+    private lateinit var adapter: CardAdapter
+    private lateinit var lm: LinearLayoutManager
+
+    private lateinit var rv: RecyclerView
+    private lateinit var tabs: LinearLayout
+    private lateinit var tabsScroll: HorizontalScrollView
+    private lateinit var bg: ImageView
+    private lateinit var titleView: TextView
+    private lateinit var sub: TextView
+    private lateinit var status: TextView
+    private lateinit var clock: TextView
+
+    private val main = Handler(Looper.getMainLooper())
+    private val io: ExecutorService = Executors.newFixedThreadPool(2)
+    private val net: ExecutorService = Executors.newSingleThreadExecutor()
+    private val pending: MutableSet<String> = Collections.synchronizedSet(HashSet())
+    private val icons = HashMap<String, Drawable>()
+
+    var cardW = 0
+    var cardH = 0
+
+    private var sections: List<Pair<Section, List<Game>>> = emptyList()
+    private var secIndex = 0
+    private val selById = HashMap<Section, String>()
+    private val allById = HashMap<String, Game>()
+    private var romRoot: File? = null
+
+    private var loading = false
+    private var lastLoad = 0L
+    private var askedStorage = false
+
+    // ------------------------------------------------------------------ ciclo de vida
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        // Permite passar caminho file:// para emuladores (padrão em launchers de emulação).
+        StrictMode.setVmPolicy(StrictMode.VmPolicy.Builder().build())
+        setContentView(R.layout.activity_main)
+
+        prefs = Prefs(this)
+        covers = CoverManager(this)
+
+        rv = findViewById(R.id.list)
+        tabs = findViewById(R.id.tabs)
+        tabsScroll = findViewById(R.id.tabsScroll)
+        bg = findViewById(R.id.bg)
+        titleView = findViewById(R.id.title)
+        sub = findViewById(R.id.sub)
+        status = findViewById(R.id.status)
+        clock = findViewById(R.id.clock)
+
+        val dm = resources.displayMetrics
+        val shortSide = minOf(dm.widthPixels, dm.heightPixels)
+        cardH = (shortSide * 0.48f).toInt()
+        cardW = (cardH * 0.74f).toInt()
+
+        adapter = CardAdapter(this)
+        lm = LinearLayoutManager(this, LinearLayoutManager.HORIZONTAL, false)
+        rv.layoutManager = lm
+        rv.adapter = adapter
+        rv.itemAnimator = null
+        rv.setHasFixedSize(true)
+        rv.isFocusable = false
+        rv.descendantFocusability = android.view.ViewGroup.FOCUS_BLOCK_DESCENDANTS
+        rv.addOnLayoutChangeListener { _, l, _, r, _, oldL, _, oldR, _ ->
+            if (r - l != oldR - oldL) {
+                val pad = ((r - l) / 2 - cardW / 2 - dp(12)).coerceAtLeast(0)
+                rv.setPadding(pad, 0, pad, 0)
+                rv.post { centerOn(adapter.selected, false) }
+            }
+        }
+
+        prefs.lastSection?.let { name ->
+            try { pendingSection = Section.valueOf(name) } catch (_: Exception) { }
+        }
+        ensureStorage()
+    }
+
+    private var pendingSection: Section? = null
+
+    override fun onResume() {
+        super.onResume()
+        hideSystemUi()
+        tick.run()
+        reload(false)
+    }
+
+    override fun onPause() {
+        super.onPause()
+        main.removeCallbacks(tick)
+        currentSection()?.let { prefs.lastSection = it.name }
+    }
+
+    override fun onDestroy() {
+        super.onDestroy()
+        io.shutdownNow()
+        net.shutdownNow()
+    }
+
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (hasFocus) hideSystemUi()
+    }
+
+    @Suppress("DEPRECATION")
+    private fun hideSystemUi() {
+        window.decorView.systemUiVisibility = (View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY
+            or View.SYSTEM_UI_FLAG_FULLSCREEN
+            or View.SYSTEM_UI_FLAG_HIDE_NAVIGATION
+            or View.SYSTEM_UI_FLAG_LAYOUT_STABLE
+            or View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION
+            or View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN)
+    }
+
+    private val tick = object : Runnable {
+        override fun run() {
+            val time = SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date())
+            val b = try { registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED)) } catch (_: Exception) { null }
+            val level = b?.getIntExtra(BatteryManager.EXTRA_LEVEL, -1) ?: -1
+            val scale = b?.getIntExtra(BatteryManager.EXTRA_SCALE, 100) ?: 100
+            clock.text = if (level >= 0 && scale > 0) "${level * 100 / scale}%   $time" else time
+            main.postDelayed(this, 30_000)
+        }
+    }
+
+    // ------------------------------------------------------------------ permissões
+
+    private fun hasStorage(): Boolean = when {
+        Build.VERSION.SDK_INT >= 30 -> Environment.isExternalStorageManager()
+        Build.VERSION.SDK_INT >= 23 -> checkSelfPermission(Manifest.permission.READ_EXTERNAL_STORAGE) == PackageManager.PERMISSION_GRANTED
+        else -> true
+    }
+
+    private fun ensureStorage() {
+        if (hasStorage() || askedStorage) return
+        askedStorage = true
+        if (Build.VERSION.SDK_INT >= 30) {
+            AlertDialog.Builder(this, android.R.style.Theme_Material_Dialog_Alert)
+                .setTitle("Acesso às ROMs")
+                .setMessage("Para ler a pasta de ROMs, permita \"Acesso a todos os arquivos\" na próxima tela.")
+                .setPositiveButton("Permitir") { _, _ -> openAllFilesSettings() }
+                .setNegativeButton("Agora não", null)
+                .show()
+        } else if (Build.VERSION.SDK_INT >= 23) {
+            requestPermissions(arrayOf(Manifest.permission.READ_EXTERNAL_STORAGE), 7)
+        }
+    }
+
+    private fun openAllFilesSettings() {
+        if (Build.VERSION.SDK_INT < 30) return
+        try {
+            startActivity(Intent(Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION, Uri.parse("package:$packageName")))
+        } catch (_: Exception) {
+            try { startActivity(Intent(Settings.ACTION_MANAGE_ALL_FILES_ACCESS_PERMISSION)) } catch (_: Exception) { }
+        }
+    }
+
+    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        reload(true)
+    }
+
+    // ------------------------------------------------------------------ biblioteca
+
+    private fun currentRoot(): File? {
+        prefs.romRoot?.let { val f = File(it); if (f.isDirectory) return f }
+        return Library.defaultRomRoot()
+    }
+
+    private fun reload(force: Boolean) {
+        if (loading) return
+        if (!force && sections.isNotEmpty() && SystemClock.elapsedRealtime() - lastLoad < 20_000) {
+            rebuild(null, null, null)
+            return
+        }
+        loading = true
+        io.execute {
+            val apps = Library.scanApps(this, prefs)
+            val root = if (hasStorage()) currentRoot() else null
+            val roms = if (root != null) Library.scanRoms(root) else emptyMap()
+            main.post {
+                loading = false
+                lastLoad = SystemClock.elapsedRealtime()
+                romRoot = root
+                rebuild(apps, roms, root)
+            }
+        }
+    }
+
+    private var lastApps: Pair<List<Game>, List<Game>> = emptyList<Game>() to emptyList()
+    private var lastRoms: Map<Section, List<Game>> = emptyMap()
+
+    private fun rebuild(apps: Pair<List<Game>, List<Game>>?, roms: Map<Section, List<Game>>?, root: File?) {
+        if (apps != null) {
+            // preserva o estado das capas de jogos já conhecidos
+            val old = HashMap(allById)
+            fun keep(list: List<Game>) = list.map { g ->
+                val o = old[g.id]
+                if (o != null && o.section == g.section) o else g
+            }
+            lastApps = keep(apps.first) to keep(apps.second)
+            lastRoms = (roms ?: emptyMap()).mapValues { keep(it.value) }
+            allById.clear()
+            lastApps.first.forEach { allById[it.id] = it }
+            lastApps.second.forEach { allById[it.id] = it }
+            lastRoms.values.forEach { l -> l.forEach { allById[it.id] = it } }
+
+            status.text = when {
+                !hasStorage() -> "Sem permissão de arquivos · START"
+                root == null -> "Pasta ROMs não encontrada · START"
+                lastRoms.values.all { it.isEmpty() } -> "Nenhuma ROM em ${root.absolutePath}"
+                else -> root.absolutePath
+            }
+        }
+
+        val prevSection = currentSection() ?: pendingSection
+        pendingSection = null
+
+        val list = ArrayList<Pair<Section, List<Game>>>()
+        val recent = prefs.recent().mapNotNull { allById[it] }
+        if (recent.isNotEmpty()) list.add(Section.RECENT to recent)
+        if (lastApps.first.isNotEmpty()) list.add(Section.ANDROID to lastApps.first)
+        for (s in listOf(Section.PSP, Section.PS1, Section.PS2, Section.XBOX)) {
+            val l = lastRoms[s]
+            if (!l.isNullOrEmpty()) list.add(s to l)
+        }
+        list.add(Section.APPS to lastApps.second)
+        sections = list
+
+        val idx = sections.indexOfFirst { it.first == prevSection }
+        secIndex = if (idx >= 0) idx else 0
+        renderTabs()
+        showSection(false)
+    }
+
+    private fun currentSection(): Section? = sections.getOrNull(secIndex)?.first
+
+    // ------------------------------------------------------------------ UI
+
+    private fun dp(v: Int): Int = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, v.toFloat(), resources.displayMetrics).toInt()
+
+    private fun renderTabs() {
+        tabs.removeAllViews()
+        sections.forEachIndexed { i, (sec, _) ->
+            val t = TextView(this)
+            t.text = sec.label
+            t.textSize = 13f
+            t.letterSpacing = 0.08f
+            t.setPadding(dp(10), dp(6), dp(10), dp(6))
+            val on = i == secIndex
+            t.setTextColor(if (on) 0xFFF2F3F5.toInt() else 0xFF5F626B.toInt())
+            t.typeface = if (on) Typeface.DEFAULT_BOLD else Typeface.DEFAULT
+            t.setOnClickListener { secIndex = i; renderTabs(); showSection(false) }
+            tabs.addView(t)
+        }
+        tabs.post {
+            val v = tabs.getChildAt(secIndex) ?: return@post
+            tabsScroll.smoothScrollTo((v.left - dp(40)).coerceAtLeast(0), 0)
+        }
+    }
+
+    private fun showSection(animate: Boolean) {
+        val (sec, items) = sections.getOrNull(secIndex) ?: return
+        adapter.items = items
+        val selId = selById[sec]
+        val pos = items.indexOfFirst { it.id == selId }
+        adapter.selected = if (pos >= 0) pos else 0
+        if (sec == Section.RECENT) adapter.selected = 0
+        adapter.notifyDataSetChanged()
+        rv.post { centerOn(adapter.selected, animate) }
+        updateInfo()
+    }
+
+    private fun centerOn(pos: Int, smooth: Boolean) {
+        if (pos < 0 || pos >= adapter.itemCount) return
+        val v = lm.findViewByPosition(pos)
+        if (smooth && v != null) {
+            val center = (v.left + v.right) / 2
+            rv.smoothScrollBy(center - rv.width / 2, 0)
+        } else {
+            lm.scrollToPositionWithOffset(pos, 0)
+        }
+    }
+
+    private fun selectedGame(): Game? = adapter.items.getOrNull(adapter.selected)
+
+    private fun moveSel(delta: Int) {
+        if (adapter.itemCount == 0) return
+        val n = (adapter.selected + delta).coerceIn(0, adapter.itemCount - 1)
+        select(n)
+    }
+
+    private fun select(n: Int) {
+        val old = adapter.selected
+        if (n == old) return
+        adapter.selected = n
+        adapter.notifyItemChanged(old, "sel")
+        adapter.notifyItemChanged(n, "sel")
+        centerOn(n, true)
+        currentSection()?.let { s -> adapter.items.getOrNull(n)?.let { selById[s] = it.id } }
+        updateInfo()
+    }
+
+    private fun switchSection(delta: Int) {
+        if (sections.isEmpty()) return
+        secIndex = (secIndex + delta + sections.size) % sections.size
+        renderTabs()
+        showSection(false)
+    }
+
+    private fun updateInfo() {
+        val g = selectedGame()
+        if (g == null) {
+            titleView.text = if (currentSection() == Section.ANDROID) "" else "Vazio"
+            sub.text = ""
+            setBackground(null)
+            return
+        }
+        titleView.text = g.title
+        sub.text = if (g.pkg != null) {
+            if (g.section == Section.ANDROID) "Jogo Android" else "App Android"
+        } else {
+            "${g.section.label}   ·   ${Emulators.label(this, g.section, prefs)}"
+        }
+        setBackground(if (g.file != null) Images.get("c:" + g.id) else null)
+    }
+
+    private var bgKey: Any? = null
+
+    private fun setBackground(b: android.graphics.Bitmap?) {
+        if (b === bgKey) return
+        bgKey = b
+        bg.animate().cancel()
+        if (b == null) {
+            bg.animate().alpha(0f).setDuration(150).start()
+        } else {
+            bg.setImageBitmap(b)
+            bg.alpha = 0f
+            bg.animate().alpha(0.22f).setDuration(250).start()
+        }
+    }
+
+    fun onCardClick(p: Int) {
+        if (p == adapter.selected) launchSelected() else select(p)
+    }
+
+    // ------------------------------------------------------------------ imagens
+
+    fun iconFor(g: Game): Drawable? {
+        icons[g.id]?.let { return it }
+        val pkg = g.pkg ?: return null
+        val act = g.activity
+        if (!pending.add("i:" + g.id)) return null
+        io.execute {
+            val d = try {
+                if (act != null) packageManager.getActivityIcon(ComponentName(pkg, act))
+                else packageManager.getApplicationIcon(pkg)
+            } catch (_: Exception) {
+                try { packageManager.getApplicationIcon(pkg) } catch (_: Exception) { null }
+            }
+            main.post {
+                pending.remove("i:" + g.id)
+                if (d != null) { icons[g.id] = d; onImageReady(g) }
+            }
+        }
+        return null
+    }
+
+    fun coverFor(g: Game): android.graphics.Bitmap? {
+        val key = "c:" + g.id
+        Images.get(key)?.let { return it }
+        if (g.cover == null && g.coverState == 2) return null
+        if (g.cover == null && g.coverState == 1 && !prefs.onlineCovers) return null
+        if (!pending.add(key)) return null
+        val root = romRoot
+        io.execute {
+            val known = g.cover
+            val f = known ?: covers.resolve(g, root, false)
+            if (f != null) {
+                g.cover = f
+                g.coverState = 2
+                decodeAndNotify(g, f)
+                pending.remove(key)
+                return@execute
+            }
+            g.coverState = 1
+            if (prefs.onlineCovers && covers.supportsOnline(g)) {
+                net.execute {
+                    val f2 = try { covers.resolve(g, root, true) } catch (_: Throwable) { null }
+                    g.coverState = 2
+                    if (f2 != null) { g.cover = f2; decodeAndNotify(g, f2) }
+                    pending.remove(key)
+                }
+            } else {
+                g.coverState = 2
+                pending.remove(key)
+            }
+        }
+        return null
+    }
+
+    private fun decodeAndNotify(g: Game, f: File) {
+        val b = Images.decode(f, cardW) ?: return
+        Images.put("c:" + g.id, b)
+        main.post { onImageReady(g) }
+    }
+
+    private fun onImageReady(g: Game) {
+        val i = adapter.items.indexOf(g)
+        if (i >= 0) adapter.notifyItemChanged(i)
+        if (i == adapter.selected) updateInfo()
+    }
+
+    private fun resetCovers() {
+        Images.clear()
+        for (g in allById.values) { g.cover = null; g.coverState = 0 }
+        adapter.notifyDataSetChanged()
+        updateInfo()
+    }
+
+    // ------------------------------------------------------------------ ações
+
+    private fun launchSelected() {
+        val g = selectedGame() ?: return
+        prefs.addRecent(g.id)
+        try {
+            if (g.pkg != null) {
+                val i = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED)
+                if (g.activity != null) i.setClassName(g.pkg, g.activity) else i.setPackage(g.pkg)
+                startActivity(i)
+            } else {
+                Emulators.launch(this, g, prefs)
+            }
+        } catch (e: Exception) {
+            toast("Não foi possível abrir: ${e.message ?: "erro"}")
+        }
+        lastLoad = 0L // atualiza a lista ao voltar (recentes)
+    }
+
+    private fun toggleGameFlag() {
+        val g = selectedGame() ?: return
+        val pkg = g.pkg
+        if (pkg == null) { toast("Só vale para apps Android"); return }
+        val toGame = g.section != Section.ANDROID
+        prefs.markAsGame(pkg, toGame)
+        toast(if (toGame) "${g.title} → ANDROID" else "${g.title} → APPS")
+        reload(true)
+    }
+
+    private fun toast(s: String) = Toast.makeText(this, s, Toast.LENGTH_SHORT).show()
+
+    // ------------------------------------------------------------------ opções
+
+    private fun emuOptions(sec: Section): List<String> =
+        listOf("auto") + Emulators.installed(this, sec).map { it.name } + listOf("ask")
+
+    private fun emuPrefLabel(sec: Section): String = when (val p = prefs.emu(sec)) {
+        "auto" -> "Automático (${Emulators.label(this, sec, prefs)})"
+        "ask" -> "Perguntar sempre"
+        else -> p
+    }
+
+    private fun openSettings() {
+        val entries = ArrayList<Pair<String, () -> Unit>>()
+        fun item(label: String, action: () -> Unit) { entries.add(Pair(label, action)) }
+        val root = romRoot ?: currentRoot()
+        item("Pasta de ROMs: ${root?.absolutePath ?: "não definida"}") { pickFolder() }
+        for (sec in listOf(Section.PSP, Section.PS1, Section.PS2, Section.XBOX)) {
+            item("Emulador ${sec.label}: ${emuPrefLabel(sec)}") {
+                val opts = emuOptions(sec)
+                val cur = opts.indexOf(prefs.emu(sec))
+                prefs.setEmu(sec, opts[(cur + 1) % opts.size])
+                updateInfo()
+                openSettings()
+            }
+        }
+        item("Capas online: ${if (prefs.onlineCovers) "ligado" else "desligado"}") {
+            prefs.onlineCovers = !prefs.onlineCovers
+            resetCovers()
+            openSettings()
+        }
+        item("Baixar capas de novo (limpar cache)") {
+            io.execute { covers.clearCache(); main.post { resetCovers(); toast("Cache de capas limpo") } }
+        }
+        if (!hasStorage()) item("Dar permissão de arquivos") {
+            if (Build.VERSION.SDK_INT >= 30) openAllFilesSettings()
+            else if (Build.VERSION.SDK_INT >= 23) requestPermissions(arrayOf(Manifest.permission.READ_EXTERNAL_STORAGE), 7)
+        }
+        item("Definir como tela inicial") {
+            try { startActivity(Intent(Settings.ACTION_HOME_SETTINGS)) }
+            catch (_: Exception) { try { startActivity(Intent(Settings.ACTION_SETTINGS)) } catch (_: Exception) { } }
+        }
+        item("Atualizar biblioteca") { reload(true) }
+        item("Configurações do Android") {
+            try { startActivity(Intent(Settings.ACTION_SETTINGS)) } catch (_: Exception) { }
+        }
+
+        AlertDialog.Builder(this, android.R.style.Theme_Material_Dialog_Alert)
+            .setTitle("Opções")
+            .setItems(entries.map { it.first }.toTypedArray()) { _, w -> entries[w].second.invoke() }
+            .show()
+    }
+
+    private fun pickFolder() {
+        try {
+            @Suppress("DEPRECATION")
+            startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT_TREE), 42)
+        } catch (_: Exception) {
+            toast("Crie a pasta ROMs na memória interna")
+        }
+    }
+
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode != 42 || resultCode != RESULT_OK) return
+        val uri = data?.data ?: return
+        try {
+            val id = DocumentsContract.getTreeDocumentId(uri)
+            val parts = id.split(":", limit = 2)
+            val vol = parts[0]
+            val rel = parts.getOrElse(1) { "" }
+            @Suppress("DEPRECATION")
+            val base = if (vol.equals("primary", true)) Environment.getExternalStorageDirectory().absolutePath else "/storage/$vol"
+            val path = if (rel.isEmpty()) base else "$base/$rel"
+            prefs.romRoot = path
+            toast("Pasta: $path")
+            reload(true)
+        } catch (e: Exception) {
+            toast("Pasta inválida")
+        }
+    }
+
+    // ------------------------------------------------------------------ controle
+
+    private val handledKeys = setOf(
+        KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT, KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN,
+        KeyEvent.KEYCODE_BUTTON_L1, KeyEvent.KEYCODE_BUTTON_R1, KeyEvent.KEYCODE_BUTTON_L2, KeyEvent.KEYCODE_BUTTON_R2,
+        KeyEvent.KEYCODE_BUTTON_A, KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_NUMPAD_ENTER,
+        KeyEvent.KEYCODE_BUTTON_B, KeyEvent.KEYCODE_BACK, KeyEvent.KEYCODE_BUTTON_X, KeyEvent.KEYCODE_BUTTON_Y,
+        KeyEvent.KEYCODE_BUTTON_START, KeyEvent.KEYCODE_BUTTON_SELECT, KeyEvent.KEYCODE_MENU
+    )
+
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        val code = event.keyCode
+        if (code !in handledKeys) return super.dispatchKeyEvent(event)
+        if (event.action != KeyEvent.ACTION_DOWN) return true
+        val first = event.repeatCount == 0
+        when (code) {
+            KeyEvent.KEYCODE_DPAD_RIGHT -> moveSel(1)
+            KeyEvent.KEYCODE_DPAD_LEFT -> moveSel(-1)
+            KeyEvent.KEYCODE_BUTTON_R2 -> moveSel(8)
+            KeyEvent.KEYCODE_BUTTON_L2 -> moveSel(-8)
+            KeyEvent.KEYCODE_DPAD_DOWN, KeyEvent.KEYCODE_BUTTON_R1 -> if (first) switchSection(1)
+            KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_BUTTON_L1 -> if (first) switchSection(-1)
+            KeyEvent.KEYCODE_BUTTON_A, KeyEvent.KEYCODE_DPAD_CENTER,
+            KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_NUMPAD_ENTER -> if (first) launchSelected()
+            KeyEvent.KEYCODE_BUTTON_X -> if (first) toggleGameFlag()
+            KeyEvent.KEYCODE_BUTTON_Y -> if (first) { toast("Atualizando…"); reload(true) }
+            KeyEvent.KEYCODE_BUTTON_START, KeyEvent.KEYCODE_BUTTON_SELECT,
+            KeyEvent.KEYCODE_MENU -> if (first) openSettings()
+            else -> { } // B / Voltar: ignorado na tela inicial
+        }
+        return true
+    }
+}
