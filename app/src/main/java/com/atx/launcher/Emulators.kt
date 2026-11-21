@@ -27,66 +27,11 @@ object Emulators {
     private fun main(pkg: String, cls: String): Intent =
         Intent(Intent.ACTION_MAIN).setClassName(pkg, cls)
 
-    /** Emuladores EX+ (NES.emu, Snes9x EX+, GBA.emu, MD.emu…). */
-    private fun explus(name: String, pkg: String) = Emu(name, listOf(pkg)) { ctx, p, f ->
-        view(ctx, p, "com.imagine.BaseActivity", f)
-    }
-
-    private fun retroArch(core: String) = Emu(
-        "RetroArch",
-        listOf("com.retroarch.aarch64", "com.retroarch", "com.retroarch.ra32")
-    ) { _, pkg, f ->
-        @Suppress("DEPRECATION")
-        val ext = Environment.getExternalStorageDirectory().absolutePath
-        main(pkg, "com.retroarch.browser.retroactivity.RetroActivityFuture")
-            .putExtra("ROM", f.absolutePath)
-            .putExtra("LIBRETRO", "/data/data/$pkg/cores/${core}_libretro_android.so")
-            .putExtra("CONFIGFILE", "$ext/Android/data/$pkg/files/retroarch.cfg")
-            .putExtra("QUITFOCUS", "")
-            .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TASK)
-    }
-
     private val ppsspp = Emu("PPSSPP", listOf("org.ppsspp.ppssppgold", "org.ppsspp.ppsspp")) { ctx, p, f ->
         view(ctx, p, "org.ppsspp.ppsspp.PpssppActivity", f)
     }
-    private val duck = Emu("DuckStation", listOf("com.github.stenzek.duckstation")) { _, p, f ->
-        main(p, "com.github.stenzek.duckstation.EmulationActivity")
-            .putExtra("bootPath", f.absolutePath)
-            .putExtra("resumeState", false)
-    }
-    private val epsxe = Emu("ePSXe", listOf("com.epsxe.ePSXe")) { _, p, f ->
-        main(p, "com.epsxe.ePSXe.ePSXe").putExtra("com.epsxe.ePSXe.isoName", f.absolutePath)
-    }
-    private val nether = Emu("NetherSX2 / AetherSX2", listOf("xyz.aethersx2.android")) { _, p, f ->
-        main(p, "xyz.aethersx2.android.EmulationActivity").putExtra("bootPath", f.absolutePath)
-    }
-    private val myBoy = Emu("My Boy!", listOf("com.fastemulator.gba", "com.fastemulator.gbafree")) { ctx, p, f ->
-        view(ctx, p, "com.fastemulator.gba.EmulatorActivity", f)
-    }
-    private val mupen = Emu("Mupen64Plus FZ", listOf("org.mupen64plusae.v3.fzurita", "org.mupen64plusae.v3.fzurita.pro")) { ctx, p, f ->
-        view(ctx, p, "paulscode.android.mupen64plusae.SplashActivity", f)
-    }
-    private val drastic = Emu("DraStic", listOf("com.dsemu.drastic")) { _, p, f ->
-        main(p, "com.dsemu.drastic.DraSticActivity").putExtra("GAMEPATH", f.absolutePath)
-    }
-
-    private fun list(p: Platform): List<Emu> {
-        val ra = p.core?.let { listOf(retroArch(it)) } ?: emptyList()
-        return when (p) {
-            Platform.PSP -> listOf(ppsspp) + ra
-            Platform.PS1 -> listOf(duck, epsxe) + ra
-            Platform.PS2 -> listOf(nether)
-            Platform.XBOX -> emptyList()
-            Platform.NES -> listOf(explus("NES.emu", "com.explusalpha.NesEmu")) + ra
-            Platform.SNES -> listOf(explus("Snes9x EX+", "com.explusalpha.Snes9xPlus")) + ra
-            Platform.N64 -> listOf(mupen) + ra
-            Platform.GB, Platform.GBC -> listOf(explus("GBC.emu", "com.explusalpha.GbcEmu")) + ra
-            Platform.GBA -> listOf(myBoy, explus("GBA.emu", "com.explusalpha.GbaEmu")) + ra
-            Platform.NDS -> listOf(drastic) + ra
-            Platform.MD, Platform.SMS, Platform.GG -> listOf(explus("MD.emu", "com.explusalpha.MdEmu")) + ra
-            Platform.ARCADE -> listOf(explus("NEO.emu", "com.explusalpha.NeoEmu")) + ra
-            Platform.ATARI -> listOf(explus("2600.emu", "com.explusalpha.A2600Emu")) + ra
-        }
+    private fun list(p: Platform): List<Emu> = when (p) {
+        Platform.PSP -> listOf(ppsspp) + (p.core?.let { listOf(retroArch(it)) } ?: emptyList())
     }
 
     private val cache = HashMap<Platform, List<Emu>>()

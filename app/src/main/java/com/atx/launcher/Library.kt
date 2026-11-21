@@ -10,7 +10,7 @@ import java.util.Locale
 
 object Library {
 
-    private val skipDirs = setOf("covers", "media", "saves", "states", "bios", "cheats", "textures", "android", "dcim", "thumbnails", "screenshots", "savestates", "memcards")
+    private val skipDirs = setOf("covers", "media", "saves", "states", "bios", "cheats", "textures", "android", "dcim", "thumbnails", "screenshots", "savestates", "memcards", "savedata", "ppsspp_state", "system", "plugins", "texture", "flash0")
 
     /** Prefixos de pacotes de emuladores: nunca entram na seção de jogos. */
     private val emulatorPrefixes = listOf(
@@ -55,10 +55,7 @@ object Library {
 
         for (root in roots) walk(root, platformForFolder(root.name), root, 0, ::add)
 
-        for ((sec, l) in out) {
-            if (sec == Section.RETRO) l.sortWith(compareBy<Game>({ it.platform?.ordinal ?: 0 }, { it.title.lowercase(Locale.ROOT) }))
-            else l.sortBy { it.title.lowercase(Locale.ROOT) }
-        }
+        for (l in out.values) l.sortBy { it.title.lowercase(Locale.ROOT) }
         return out
     }
 
@@ -144,7 +141,7 @@ object Library {
                 isEmulator(pkg) -> false
                 else -> flagGame || catGame
             }
-            val sec = if (isGame) Section.ANDROID else Section.APPS
+            val sec = if (isGame) Section.GAMES else Section.APPS
             val g = Game(id, label, sec, pkg = pkg, activity = ai.name)
             if (isGame) games.add(g) else apps.add(g)
         }

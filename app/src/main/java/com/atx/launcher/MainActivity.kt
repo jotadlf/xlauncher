@@ -288,16 +288,10 @@ class MainActivity : Activity() {
         val prevSection = currentSection() ?: pendingSection
         pendingSection = null
 
-        val list = ArrayList<Pair<Section, List<Game>>>()
-        val recent = prefs.recent().mapNotNull { allById[it] }
-        if (recent.isNotEmpty()) list.add(Section.RECENT to recent)
-        if (lastApps.first.isNotEmpty()) list.add(Section.ANDROID to lastApps.first)
-        for (s in listOf(Section.RETRO, Section.PSP, Section.PS1, Section.PS2, Section.XBOX)) {
-            val l = lastRoms[s]
-            if (!l.isNullOrEmpty()) list.add(s to l)
-        }
-        list.add(Section.APPS to lastApps.second)
-        sections = list
+        // Aba única: jogos Android + PSP, em ordem alfabética.
+        val games = (lastApps.first + lastRoms[Section.GAMES].orEmpty())
+            .sortedBy { it.title.lowercase(Locale.ROOT) }
+        sections = listOf(Section.GAMES to games)
 
         val idx = sections.indexOfFirst { it.first == prevSection }
         secIndex = if (idx >= 0) idx else 0
@@ -337,7 +331,6 @@ class MainActivity : Activity() {
         val selId = selById[sec]
         val pos = items.indexOfFirst { it.id == selId }
         adapter.selected = if (pos >= 0) pos else 0
-        if (sec == Section.RECENT) adapter.selected = 0
         adapter.notifyDataSetChanged()
         rv.post { centerOn(adapter.selected, animate) }
         updateInfo()
@@ -374,7 +367,7 @@ class MainActivity : Activity() {
     }
 
     private fun switchSection(delta: Int) {
-        if (sections.isEmpty()) return
+        if (sections.size < 2) return
         secIndex = (secIndex + delta + sections.size) % sections.size
         sfx.section()
         renderTabs()
@@ -384,14 +377,14 @@ class MainActivity : Activity() {
     private fun updateInfo() {
         val g = selectedGame()
         if (g == null) {
-            titleView.text = if (currentSection() == Section.ANDROID) "" else "Vazio"
+            titleView.text = "Nenhum jogo"
             sub.text = ""
             scheduleBackground()
             return
         }
         titleView.text = g.title
         sub.text = if (g.pkg != null) {
-            if (g.section == Section.ANDROID) "Jogo Android" else "App Android"
+            "Android"
         } else {
             "${g.platform?.label ?: g.section.label}   ·   ${g.platform?.let { Emulators.label(this, it, prefs) } ?: ""}"
         }
@@ -553,7 +546,10 @@ class MainActivity : Activity() {
     // ------------------------------------------------------------------ ações
 
     private fun launchSelected() {
-        val g = selectedGame() ?: return
+        launch(selectedGame() ?: return)
+    }
+
+    private fun launch(g: Game) {
         sfx.launch()
         prefs.addRecent(g.id)
         try {
@@ -574,10 +570,10 @@ class MainActivity : Activity() {
     private fun toggleGameFlag() {
         val g = selectedGame() ?: return
         val pkg = g.pkg
-        if (pkg == null) { toast("Só vale para apps Android"); return }
-        val toGame = g.section != Section.ANDROID
+        if (pkg == null) { toast("Jogos PSP saem da lista apagando ou movendo o arquivo"); return }
+        val toGame = g.section != Section.GAMES
         prefs.markAsGame(pkg, toGame)
-        toast(if (toGame) "${g.title} → ANDROID" else "${g.title} → APPS")
+        toast(if (toGame) "${g.title} adicionado aos JOGOS" else "${g.title} removido dos JOGOS")
         reload(true)
     }
 
@@ -599,7 +595,14 @@ class MainActivity : Activity() {
 
         item("Reler pastas de ROMs") { toast("Relendo pastas…"); reload(true) }
         item("Pastas de ROMs (${currentRoots().size})") { openFolders() }
-        item("Emuladores") { openEmulators() }
+        item("Todos os apps") { openAllApps() }
+        item("Emulador PSP: ${emuPrefLabel(Platform.PSP)}") {
+            val opts = emuOptions(Platform.PSP)
+            val cur = opts.indexOf(prefs.emu(Platform.PSP))
+            prefs.setEmu(Platform.PSP, opts[(cur + 1) % opts.size])
+            updateInfo()
+            openSettings()
+        }
         item("Tela inicial: ${if (isDefaultHome()) "XLauncher ✓" else "outro app"}") { requestHome() }
         item("Sons: ${if (prefs.sounds) "ligado" else "desligado"}") {
             prefs.sounds = !prefs.sounds
@@ -669,11 +672,6 @@ class MainActivity : Activity() {
 
     // ---------- emuladores
 
-    private fun platformsInUse(): List<Platform> {
-        val used = allById.values.mapNotNull { it.platform }.toSet()
-        return Platform.values().filter { it in used || it.section != Section.RETRO }
-    }
-
     private fun emuOptions(p: Platform): List<String> =
         listOf("auto") + Emulators.installed(this, p).map { it.name } + listOf("ask")
 
@@ -683,19 +681,24 @@ class MainActivity : Activity() {
         else -> v
     }
 
-    private fun openEmulators() {
+    /** Lista de todos os apps; permite abrir ou adicionar/remover dos JOGOS. */
+    private fun openAllApps() {
+        val all = (lastApps.first + lastApps.second).sortedBy { it.title.lowercase(Locale.ROOT) }
         val entries = ArrayList<Pair<String, () -> Unit>>()
-        for (p in platformsInUse()) {
+        for (g in all) {
+            val inGames = g.section == Section.GAMES
             val action: () -> Unit = {
-                val opts = emuOptions(p)
-                val cur = opts.indexOf(prefs.emu(p))
-                prefs.setEmu(p, opts[(cur + 1) % opts.size])
-                updateInfo()
-                openEmulators()
+                val sub = ArrayList<Pair<String, () -> Unit>>()
+                sub.add(Pair("Abrir", { launch(g) }))
+                sub.add(Pair(if (inGames) "Remover dos JOGOS" else "Adicionar aos JOGOS", {
+                    g.pkg?.let { prefs.markAsGame(it, !inGames) }
+                    reload(true)
+                }))
+                menu(g.title, sub)
             }
-            entries.add(Pair("${p.label}: ${emuPrefLabel(p)}", action))
+            entries.add(Pair((if (inGames) "★  " else "     ") + g.title, action))
         }
-        menu("Emuladores (A troca)", entries)
+        menu("Todos os apps", entries)
     }
 
     // ---------- tela inicial
