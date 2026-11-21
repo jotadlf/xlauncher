@@ -645,15 +645,80 @@ class MainActivity : Activity() {
 
     // ------------------------------------------------------------------ opções
 
-    private fun dialog(): AlertDialog.Builder = AlertDialog.Builder(this, android.R.style.Theme_Material_Dialog_Alert)
+    private fun dialog(): AlertDialog.Builder = AlertDialog.Builder(this, R.style.XLDialog)
 
-    private fun menu(titleText: String, entries: List<Pair<String, () -> Unit>>) {
-        dialog().setTitle(titleText)
-            .setItems(entries.map { it.first }.toTypedArray()) { _, w -> entries[w].second.invoke() }
-            .show()
+    /** Índice do último item escolhido num menu (para reabrir no mesmo lugar). */
+    private var menuClicked = 0
+
+    /** Menu estilizado: painel escuro, item em foco destacado, valor à direita. */
+    private fun menu(titleText: String, entries: List<Pair<String, () -> Unit>>, focus: Int = 0) {
+        val d = android.app.Dialog(this, R.style.XLMenu)
+        val root = LinearLayout(this)
+        root.orientation = LinearLayout.VERTICAL
+        root.background = getDrawable(R.drawable.menu_bg)
+        root.setPadding(dp(10), dp(18), dp(10), dp(12))
+
+        val t = TextView(this)
+        t.text = titleText.uppercase(Locale.getDefault())
+        t.textSize = 12f
+        t.letterSpacing = 0.14f
+        t.typeface = Typeface.DEFAULT_BOLD
+        t.setTextColor(0xFF8A8D96.toInt())
+        t.setPadding(dp(16), 0, dp(16), dp(12))
+        root.addView(t)
+
+        val list = LinearLayout(this)
+        list.orientation = LinearLayout.VERTICAL
+        entries.forEachIndexed { i, (label, action) ->
+            val row = LinearLayout(this)
+            row.orientation = LinearLayout.HORIZONTAL
+            row.gravity = android.view.Gravity.CENTER_VERTICAL
+            row.background = getDrawable(R.drawable.menu_item)
+            row.isFocusable = true
+            row.isClickable = true
+            row.setPadding(dp(16), dp(13), dp(16), dp(13))
+
+            val danger = label.startsWith("Sim, ")
+            val sep = label.indexOf(": ")
+            val left = TextView(this)
+            left.text = if (sep > 0) label.substring(0, sep) else label
+            left.textSize = 15f
+            left.setTextColor(if (danger) 0xFFFF6B6B.toInt() else 0xFFF2F3F5.toInt())
+            left.setSingleLine(true)
+            left.ellipsize = android.text.TextUtils.TruncateAt.MIDDLE
+            row.addView(left, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+            if (sep > 0) {
+                val right = TextView(this)
+                right.text = label.substring(sep + 2)
+                right.textSize = 13f
+                right.setTextColor(0xFF7CC4FF.toInt())
+                right.setSingleLine(true)
+                right.ellipsize = android.text.TextUtils.TruncateAt.END
+                right.maxWidth = dp(200)
+                right.setPadding(dp(12), 0, 0, 0)
+                row.addView(right)
+            }
+            row.setOnFocusChangeListener { _, has -> if (has) sfx.move() }
+            row.setOnClickListener {
+                menuClicked = i
+                d.dismiss()
+                action()
+            }
+            list.addView(row, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
+        }
+        val scroll = android.widget.ScrollView(this)
+        scroll.isVerticalScrollBarEnabled = false
+        scroll.addView(list)
+        root.addView(scroll)
+
+        d.setContentView(root)
+        val dm = resources.displayMetrics
+        d.window?.setLayout(minOf(dp(440), (dm.widthPixels * 0.9f).toInt()), android.view.ViewGroup.LayoutParams.WRAP_CONTENT)
+        d.show()
+        list.getChildAt(focus.coerceIn(0, (entries.size - 1).coerceAtLeast(0)))?.requestFocus()
     }
 
-    private fun openSettings() {
+    private fun openSettings(focus: Int = 0) {
         val entries = ArrayList<Pair<String, () -> Unit>>()
         fun item(label: String, action: () -> Unit) { entries.add(Pair(label, action)) }
 
@@ -666,18 +731,18 @@ class MainActivity : Activity() {
             val cur = opts.indexOf(prefs.emu(Platform.PSP))
             prefs.setEmu(Platform.PSP, opts[(cur + 1) % opts.size])
             updateInfo()
-            openSettings()
+            openSettings(menuClicked)
         }
         item("Tela inicial: ${if (isDefaultHome()) "XLauncher ✓" else "outro app"}") { requestHome() }
         item("Sons: ${if (prefs.sounds) "ligado" else "desligado"}") {
             prefs.sounds = !prefs.sounds
             sfx.enabled = prefs.sounds
-            openSettings()
+            openSettings(menuClicked)
         }
         item("Capas online: ${if (prefs.onlineCovers) "ligado" else "desligado"}") {
             prefs.onlineCovers = !prefs.onlineCovers
             resetCovers()
-            openSettings()
+            openSettings(menuClicked)
         }
         item("Baixar capas de novo (limpar cache)") {
             io.execute { covers.clearCache(); main.post { resetCovers(); toast("Cache de capas limpo") } }
@@ -689,7 +754,7 @@ class MainActivity : Activity() {
         item("Configurações do Android") {
             try { startActivity(Intent(Settings.ACTION_SETTINGS)) } catch (_: Exception) { }
         }
-        menu("Opções", entries)
+        menu("Opções", entries, focus)
     }
 
     // ---------- diagnóstico
