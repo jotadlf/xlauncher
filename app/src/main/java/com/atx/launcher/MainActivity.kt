@@ -3,6 +3,7 @@ package com.atx.launcher
 import android.Manifest
 import android.app.Activity
 import android.app.AlertDialog
+import android.app.role.RoleManager
 import android.content.ComponentName
 import android.content.Intent
 import android.content.IntentFilter
@@ -28,7 +29,7 @@ import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
 import android.widget.Toast
-import androidx.recyclerview.widget.LinearLayoutManager
+import androidx.recyclerview.widget.LinearSnapHelper
 import androidx.recyclerview.widget.RecyclerView
 import java.io.File
 import java.text.SimpleDateFormat
@@ -43,7 +44,7 @@ class MainActivity : Activity() {
     private lateinit var prefs: Prefs
     private lateinit var covers: CoverManager
     private lateinit var adapter: CardAdapter
-    private lateinit var lm: LinearLayoutManager
+    private lateinit var lm: CarouselLayoutManager
 
     private lateinit var rv: RecyclerView
     private lateinit var tabs: LinearLayout
@@ -67,7 +68,7 @@ class MainActivity : Activity() {
     private var secIndex = 0
     private val selById = HashMap<Section, String>()
     private val allById = HashMap<String, Game>()
-    private var romRoot: File? = null
+    private var romRoots: List<File> = emptyList()
 
     private var loading = false
     private var lastLoad = 0L
@@ -95,11 +96,11 @@ class MainActivity : Activity() {
 
         val dm = resources.displayMetrics
         val shortSide = minOf(dm.widthPixels, dm.heightPixels)
-        cardH = (shortSide * 0.48f).toInt()
-        cardW = (cardH * 0.74f).toInt()
+        cardH = (shortSide * 0.58f).toInt()
+        cardW = (cardH * 0.72f).toInt()
 
         adapter = CardAdapter(this)
-        lm = LinearLayoutManager(this, LinearLayoutManager.HORIZONTAL, false)
+        lm = CarouselLayoutManager(this)
         rv.layoutManager = lm
         rv.adapter = adapter
         rv.itemAnimator = null
@@ -108,11 +109,20 @@ class MainActivity : Activity() {
         rv.descendantFocusability = android.view.ViewGroup.FOCUS_BLOCK_DESCENDANTS
         rv.addOnLayoutChangeListener { _, l, _, r, _, oldL, _, oldR, _ ->
             if (r - l != oldR - oldL) {
-                val pad = ((r - l) / 2 - cardW / 2 - dp(12)).coerceAtLeast(0)
+                val pad = ((r - l) / 2 - cardW / 2 - dp(4)).coerceAtLeast(0)
                 rv.setPadding(pad, 0, pad, 0)
                 rv.post { centerOn(adapter.selected, false) }
             }
         }
+        LinearSnapHelper().attachToRecyclerView(rv)
+        rv.addOnScrollListener(object : RecyclerView.OnScrollListener() {
+            override fun onScrollStateChanged(recyclerView: RecyclerView, newState: Int) {
+                if (newState == RecyclerView.SCROLL_STATE_IDLE) {
+                    val c = lm.centerPosition()
+                    if (c != RecyclerView.NO_POSITION && c != adapter.selected) select(c, false)
+                }
+            }
+        })
 
         prefs.lastSection?.let { name ->
             try { pendingSection = Section.valueOf(name) } catch (_: Exception) { }
@@ -127,6 +137,7 @@ class MainActivity : Activity() {
         hideSystemUi()
         tick.run()
         reload(false)
+        maybeAskHome()
     }
 
     override fun onPause() {
@@ -206,9 +217,10 @@ class MainActivity : Activity() {
 
     // ------------------------------------------------------------------ biblioteca
 
-    private fun currentRoot(): File? {
-        prefs.romRoot?.let { val f = File(it); if (f.isDirectory) return f }
-        return Library.defaultRomRoot()
+    private fun currentRoots(): List<File> {
+        val chosen = prefs.romFolders.map { File(it) }.filter { it.isDirectory }
+        if (prefs.romFolders.isNotEmpty()) return chosen
+        return listOfNotNull(Library.defaultRomRoot())
     }
 
     private fun reload(force: Boolean) {
@@ -220,13 +232,17 @@ class MainActivity : Activity() {
         loading = true
         io.execute {
             val apps = Library.scanApps(this, prefs)
-            val root = if (hasStorage()) currentRoot() else null
-            val roms = if (root != null) Library.scanRoms(root) else emptyMap()
+            val roots = if (hasStorage()) currentRoots() else emptyList()
+            val roms = Library.scanRoms(roots)
             main.post {
                 loading = false
                 lastLoad = SystemClock.elapsedRealtime()
-                romRoot = root
-                rebuild(apps, roms, root)
+                romRoots = roots
+                rebuild(apps, roms, roots)
+                if (force) {
+                    val n = roms.values.sumOf { it.size }
+                    toast("$n ROMs em ${roots.size} pasta(s)")
+                }
             }
         }
     }
@@ -234,7 +250,7 @@ class MainActivity : Activity() {
     private var lastApps: Pair<List<Game>, List<Game>> = emptyList<Game>() to emptyList()
     private var lastRoms: Map<Section, List<Game>> = emptyMap()
 
-    private fun rebuild(apps: Pair<List<Game>, List<Game>>?, roms: Map<Section, List<Game>>?, root: File?) {
+    private fun rebuild(apps: Pair<List<Game>, List<Game>>?, roms: Map<Section, List<Game>>?, roots: List<File>?) {
         if (apps != null) {
             // preserva o estado das capas de jogos já conhecidos
             val old = HashMap(allById)
@@ -251,9 +267,10 @@ class MainActivity : Activity() {
 
             status.text = when {
                 !hasStorage() -> "Sem permissão de arquivos · START"
-                root == null -> "Pasta ROMs não encontrada · START"
-                lastRoms.values.all { it.isEmpty() } -> "Nenhuma ROM em ${root.absolutePath}"
-                else -> root.absolutePath
+                roots == null || roots.isEmpty() -> "Pasta ROMs não encontrada · START"
+                lastRoms.values.all { it.isEmpty() } -> "Nenhuma ROM nas pastas · START"
+                roots.size == 1 -> roots[0].absolutePath
+                else -> "${roots.size} pastas de ROMs"
             }
         }
 
@@ -264,7 +281,7 @@ class MainActivity : Activity() {
         val recent = prefs.recent().mapNotNull { allById[it] }
         if (recent.isNotEmpty()) list.add(Section.RECENT to recent)
         if (lastApps.first.isNotEmpty()) list.add(Section.ANDROID to lastApps.first)
-        for (s in listOf(Section.PSP, Section.PS1, Section.PS2, Section.XBOX)) {
+        for (s in listOf(Section.RETRO, Section.PSP, Section.PS1, Section.PS2, Section.XBOX)) {
             val l = lastRoms[s]
             if (!l.isNullOrEmpty()) list.add(s to l)
         }
@@ -317,12 +334,12 @@ class MainActivity : Activity() {
 
     private fun centerOn(pos: Int, smooth: Boolean) {
         if (pos < 0 || pos >= adapter.itemCount) return
-        val v = lm.findViewByPosition(pos)
-        if (smooth && v != null) {
-            val center = (v.left + v.right) / 2
-            rv.smoothScrollBy(center - rv.width / 2, 0)
+        if (smooth) {
+            rv.smoothScrollToPosition(pos)
         } else {
+            rv.stopScroll()
             lm.scrollToPositionWithOffset(pos, 0)
+            rv.post { lm.applyScale() }
         }
     }
 
@@ -334,13 +351,13 @@ class MainActivity : Activity() {
         select(n)
     }
 
-    private fun select(n: Int) {
+    private fun select(n: Int, scroll: Boolean = true) {
         val old = adapter.selected
         if (n == old) return
         adapter.selected = n
         adapter.notifyItemChanged(old, "sel")
         adapter.notifyItemChanged(n, "sel")
-        centerOn(n, true)
+        if (scroll) centerOn(n, true)
         currentSection()?.let { s -> adapter.items.getOrNull(n)?.let { selById[s] = it.id } }
         updateInfo()
     }
@@ -364,7 +381,7 @@ class MainActivity : Activity() {
         sub.text = if (g.pkg != null) {
             if (g.section == Section.ANDROID) "Jogo Android" else "App Android"
         } else {
-            "${g.section.label}   ·   ${Emulators.label(this, g.section, prefs)}"
+            "${g.platform?.label ?: g.section.label}   ·   ${g.platform?.let { Emulators.label(this, it, prefs) } ?: ""}"
         }
         setBackground(if (g.file != null) Images.get("c:" + g.id) else null)
     }
@@ -416,10 +433,9 @@ class MainActivity : Activity() {
         if (g.cover == null && g.coverState == 2) return null
         if (g.cover == null && g.coverState == 1 && !prefs.onlineCovers) return null
         if (!pending.add(key)) return null
-        val root = romRoot
         io.execute {
             val known = g.cover
-            val f = known ?: covers.resolve(g, root, false)
+            val f = known ?: covers.resolve(g, false)
             if (f != null) {
                 g.cover = f
                 g.coverState = 2
@@ -430,7 +446,7 @@ class MainActivity : Activity() {
             g.coverState = 1
             if (prefs.onlineCovers && covers.supportsOnline(g)) {
                 net.execute {
-                    val f2 = try { covers.resolve(g, root, true) } catch (_: Throwable) { null }
+                    val f2 = try { covers.resolve(g, true) } catch (_: Throwable) { null }
                     g.coverState = 2
                     if (f2 != null) { g.cover = f2; decodeAndNotify(g, f2) }
                     pending.remove(key)
@@ -496,29 +512,22 @@ class MainActivity : Activity() {
 
     // ------------------------------------------------------------------ opções
 
-    private fun emuOptions(sec: Section): List<String> =
-        listOf("auto") + Emulators.installed(this, sec).map { it.name } + listOf("ask")
+    private fun dialog(): AlertDialog.Builder = AlertDialog.Builder(this, android.R.style.Theme_Material_Dialog_Alert)
 
-    private fun emuPrefLabel(sec: Section): String = when (val p = prefs.emu(sec)) {
-        "auto" -> "Automático (${Emulators.label(this, sec, prefs)})"
-        "ask" -> "Perguntar sempre"
-        else -> p
+    private fun menu(titleText: String, entries: List<Pair<String, () -> Unit>>) {
+        dialog().setTitle(titleText)
+            .setItems(entries.map { it.first }.toTypedArray()) { _, w -> entries[w].second.invoke() }
+            .show()
     }
 
     private fun openSettings() {
         val entries = ArrayList<Pair<String, () -> Unit>>()
         fun item(label: String, action: () -> Unit) { entries.add(Pair(label, action)) }
-        val root = romRoot ?: currentRoot()
-        item("Pasta de ROMs: ${root?.absolutePath ?: "não definida"}") { pickFolder() }
-        for (sec in listOf(Section.PSP, Section.PS1, Section.PS2, Section.XBOX)) {
-            item("Emulador ${sec.label}: ${emuPrefLabel(sec)}") {
-                val opts = emuOptions(sec)
-                val cur = opts.indexOf(prefs.emu(sec))
-                prefs.setEmu(sec, opts[(cur + 1) % opts.size])
-                updateInfo()
-                openSettings()
-            }
-        }
+
+        item("Reler pastas de ROMs") { toast("Relendo pastas…"); reload(true) }
+        item("Pastas de ROMs (${currentRoots().size})") { openFolders() }
+        item("Emuladores") { openEmulators() }
+        item("Tela inicial: ${if (isDefaultHome()) "XLauncher ✓" else "outro app"}") { requestHome() }
         item("Capas online: ${if (prefs.onlineCovers) "ligado" else "desligado"}") {
             prefs.onlineCovers = !prefs.onlineCovers
             resetCovers()
@@ -531,19 +540,44 @@ class MainActivity : Activity() {
             if (Build.VERSION.SDK_INT >= 30) openAllFilesSettings()
             else if (Build.VERSION.SDK_INT >= 23) requestPermissions(arrayOf(Manifest.permission.READ_EXTERNAL_STORAGE), 7)
         }
-        item("Definir como tela inicial") {
-            try { startActivity(Intent(Settings.ACTION_HOME_SETTINGS)) }
-            catch (_: Exception) { try { startActivity(Intent(Settings.ACTION_SETTINGS)) } catch (_: Exception) { } }
-        }
-        item("Atualizar biblioteca") { reload(true) }
         item("Configurações do Android") {
             try { startActivity(Intent(Settings.ACTION_SETTINGS)) } catch (_: Exception) { }
         }
+        menu("Opções", entries)
+    }
 
-        AlertDialog.Builder(this, android.R.style.Theme_Material_Dialog_Alert)
-            .setTitle("Opções")
-            .setItems(entries.map { it.first }.toTypedArray()) { _, w -> entries[w].second.invoke() }
-            .show()
+    // ---------- pastas
+
+    private fun openFolders() {
+        val folders = currentRoots().map { it.absolutePath }
+        val entries = ArrayList<Pair<String, () -> Unit>>()
+        fun item(label: String, action: () -> Unit) { entries.add(Pair(label, action)) }
+        item("+ Adicionar pasta") { pickFolder() }
+        item("↻ Reler pastas agora") { toast("Relendo pastas…"); reload(true) }
+        for (path in folders) {
+            item("✕  $path") {
+                dialog().setTitle("Remover pasta?")
+                    .setMessage(path)
+                    .setPositiveButton("Remover") { _, _ ->
+                        val list = currentRoots().map { it.absolutePath }.filter { it != path }
+                        prefs.romFolders = list
+                        if (list.isEmpty()) toast("Sem pastas: volta à detecção automática")
+                        reload(true)
+                        openFolders()
+                    }
+                    .setNegativeButton("Cancelar") { _, _ -> openFolders() }
+                    .show()
+            }
+        }
+        menu("Pastas de ROMs", entries)
+    }
+
+    private fun addFolder(path: String) {
+        val list = currentRoots().map { it.absolutePath }.toMutableList()
+        if (path !in list) list.add(path)
+        prefs.romFolders = list
+        toast("Pasta adicionada: $path")
+        reload(true)
     }
 
     private fun pickFolder() {
@@ -551,12 +585,86 @@ class MainActivity : Activity() {
             @Suppress("DEPRECATION")
             startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT_TREE), 42)
         } catch (_: Exception) {
-            toast("Crie a pasta ROMs na memória interna")
+            toast("Seletor de pastas indisponível")
         }
+    }
+
+    // ---------- emuladores
+
+    private fun platformsInUse(): List<Platform> {
+        val used = allById.values.mapNotNull { it.platform }.toSet()
+        return Platform.values().filter { it in used || it.section != Section.RETRO }
+    }
+
+    private fun emuOptions(p: Platform): List<String> =
+        listOf("auto") + Emulators.installed(this, p).map { it.name } + listOf("ask")
+
+    private fun emuPrefLabel(p: Platform): String = when (val v = prefs.emu(p)) {
+        "auto" -> "Automático (${Emulators.label(this, p, prefs)})"
+        "ask" -> "Perguntar sempre"
+        else -> v
+    }
+
+    private fun openEmulators() {
+        val entries = ArrayList<Pair<String, () -> Unit>>()
+        for (p in platformsInUse()) {
+            val action: () -> Unit = {
+                val opts = emuOptions(p)
+                val cur = opts.indexOf(prefs.emu(p))
+                prefs.setEmu(p, opts[(cur + 1) % opts.size])
+                updateInfo()
+                openEmulators()
+            }
+            entries.add(Pair("${p.label}: ${emuPrefLabel(p)}", action))
+        }
+        menu("Emuladores (A troca)", entries)
+    }
+
+    // ---------- tela inicial
+
+    private fun isDefaultHome(): Boolean {
+        val i = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME)
+        @Suppress("DEPRECATION")
+        val r = packageManager.resolveActivity(i, PackageManager.MATCH_DEFAULT_ONLY)
+        return r?.activityInfo?.packageName == packageName
+    }
+
+    private fun maybeAskHome() {
+        if (prefs.askedHome || !hasStorage() || isDefaultHome()) return
+        prefs.askedHome = true
+        dialog().setTitle("Usar como tela inicial?")
+            .setMessage("Ao desbloquear o celular ou apertar Início, os jogos aparecem direto. Dá para mudar depois em START → Tela inicial.")
+            .setPositiveButton("Sim") { _, _ -> requestHome() }
+            .setNegativeButton("Agora não", null)
+            .show()
+    }
+
+    private fun requestHome() {
+        if (Build.VERSION.SDK_INT >= 29) {
+            try {
+                val rm = getSystemService(RoleManager::class.java)
+                if (rm != null && rm.isRoleAvailable(RoleManager.ROLE_HOME) && !rm.isRoleHeld(RoleManager.ROLE_HOME)) {
+                    @Suppress("DEPRECATION")
+                    startActivityForResult(rm.createRequestRoleIntent(RoleManager.ROLE_HOME), 43)
+                    return
+                }
+            } catch (_: Exception) { }
+        }
+        openHomeSettings()
+    }
+
+    private fun openHomeSettings() {
+        try { startActivity(Intent(Settings.ACTION_HOME_SETTINGS)) }
+        catch (_: Exception) { try { startActivity(Intent(Settings.ACTION_SETTINGS)) } catch (_: Exception) { } }
     }
 
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == 43) {
+            // HyperOS/MIUI às vezes recusa o pedido direto: abre a tela de apps padrão.
+            if (!isDefaultHome()) openHomeSettings() else toast("XLauncher é a tela inicial")
+            return
+        }
         if (requestCode != 42 || resultCode != RESULT_OK) return
         val uri = data?.data ?: return
         try {
@@ -566,10 +674,7 @@ class MainActivity : Activity() {
             val rel = parts.getOrElse(1) { "" }
             @Suppress("DEPRECATION")
             val base = if (vol.equals("primary", true)) Environment.getExternalStorageDirectory().absolutePath else "/storage/$vol"
-            val path = if (rel.isEmpty()) base else "$base/$rel"
-            prefs.romRoot = path
-            toast("Pasta: $path")
-            reload(true)
+            addFolder(if (rel.isEmpty()) base else "$base/$rel")
         } catch (e: Exception) {
             toast("Pasta inválida")
         }

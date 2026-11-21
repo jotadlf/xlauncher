@@ -56,7 +56,7 @@ class CardAdapter(private val act: MainActivity) : RecyclerView.Adapter<CardAdap
         } else {
             h.icon.setImageDrawable(null)
             h.icon.visibility = View.GONE
-            h.cover.scaleType = if (g.section == Section.PS1) ImageView.ScaleType.FIT_CENTER else ImageView.ScaleType.CENTER_CROP
+            h.cover.scaleType = if (g.platform?.crop == true) ImageView.ScaleType.CENTER_CROP else ImageView.ScaleType.FIT_CENTER
             val bmp = act.coverFor(g)
             if (bmp != null) {
                 h.cover.setImageBitmap(bmp)
@@ -66,25 +66,14 @@ class CardAdapter(private val act: MainActivity) : RecyclerView.Adapter<CardAdap
             } else {
                 h.cover.setImageDrawable(null)
                 h.cover.visibility = View.GONE
-                h.badge.text = g.section.label
+                h.badge.text = g.platform?.label ?: g.section.label
                 h.badge.visibility = View.VISIBLE
                 h.name.visibility = View.VISIBLE
             }
         }
     }
 
-    private fun applySelection(h: VH, position: Int, animate: Boolean) {
-        val sel = position == selected
-        val scale = if (sel) 1.12f else 0.92f
-        val alpha = if (sel) 1f else 0.5f
-        h.card.isSelected = sel
-        if (animate) {
-            h.card.animate().scaleX(scale).scaleY(scale).alpha(alpha).setDuration(120).start()
-        } else {
-            h.card.animate().cancel()
-            h.card.scaleX = scale
-            h.card.scaleY = scale
-            h.card.alpha = alpha
-        }
+    private fun applySelection(h: VH, position: Int, @Suppress("UNUSED_PARAMETER") animate: Boolean) {
+        h.card.isSelected = position == selected
     }
 }

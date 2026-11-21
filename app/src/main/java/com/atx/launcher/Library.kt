@@ -10,20 +10,6 @@ import java.util.Locale
 
 object Library {
 
-    private val folderAliases: Map<Section, Set<String>> = mapOf(
-        Section.PSP to setOf("psp", "playstation portable"),
-        Section.PS1 to setOf("ps1", "psx", "ps", "playstation", "playstation1", "playstation 1"),
-        Section.PS2 to setOf("ps2", "playstation2", "playstation 2"),
-        Section.XBOX to setOf("xbox", "xbox360", "xbox 360", "xbox_360", "x360")
-    )
-
-    private val extensions: Map<Section, Set<String>> = mapOf(
-        Section.PSP to setOf("iso", "cso", "pbp", "chd", "zso"),
-        Section.PS1 to setOf("cue", "bin", "chd", "pbp", "m3u", "img", "iso", "ecm", "mds", "ccd"),
-        Section.PS2 to setOf("iso", "chd", "cso", "zso", "gz", "cue", "bin"),
-        Section.XBOX to setOf("iso", "xiso", "xex", "zar")
-    )
-
     private val skipDirs = setOf("covers", "media", "saves", "states", "bios", "cheats", "textures")
 
     /** Prefixos de pacotes de emuladores: nunca entram na seção de jogos. */
@@ -51,30 +37,55 @@ object Library {
         return null
     }
 
-    fun systemFolder(sec: Section): String = sec.name.lowercase(Locale.ROOT)
+    fun systemFolder(p: Platform): String = p.name.lowercase(Locale.ROOT)
 
-    fun scanRoms(root: File): Map<Section, List<Game>> {
+    private fun platformForFolder(name: String): Platform? {
+        val n = name.lowercase(Locale.ROOT).replace('_', ' ').replace('-', ' ').trim()
+        return Platform.values().firstOrNull { n in it.folders || n.replace(" ", "") in it.folders }
+    }
+
+    /** Lê todas as pastas de ROMs. Cada pasta pode ser a raiz (com subpastas psp, snes…) ou a pasta de um sistema. */
+    fun scanRoms(roots: List<File>): Map<Section, List<Game>> {
         val out = HashMap<Section, MutableList<Game>>()
-        val dirs = root.listFiles() ?: return out
-        for (d in dirs) {
-            if (!d.isDirectory) continue
-            val name = d.name.lowercase(Locale.ROOT)
-            val sec = folderAliases.entries.firstOrNull { name in it.value }?.key ?: continue
-            val list = out.getOrPut(sec) { ArrayList() }
-            collect(d, extensions.getValue(sec), sec, list, 0)
+        val seen = HashSet<String>()
+        fun add(g: Game) { if (seen.add(g.id)) out.getOrPut(g.section) { ArrayList() }.add(g) }
+
+        for (root in roots) {
+            val rootPlat = platformForFolder(root.name)
+            if (rootPlat != null) {
+                collect(root, rootPlat, root, 0, ::add)
+                continue
+            }
+            val children = root.listFiles() ?: continue
+            for (c in children) {
+                if (c.name.startsWith(".")) continue
+                if (c.isDirectory) {
+                    val p = platformForFolder(c.name) ?: continue
+                    collect(c, p, root, 0, ::add)
+                } else {
+                    val p = Platform.byUniqueExt[c.extension.lowercase(Locale.ROOT)] ?: continue
+                    add(romGame(c, p, root))
+                }
+            }
         }
-        for (l in out.values) l.sortBy { it.title.lowercase(Locale.ROOT) }
+        for ((sec, l) in out) {
+            if (sec == Section.RETRO) l.sortWith(compareBy<Game>({ it.platform?.ordinal ?: 0 }, { it.title.lowercase(Locale.ROOT) }))
+            else l.sortBy { it.title.lowercase(Locale.ROOT) }
+        }
         return out
     }
 
-    private fun collect(dir: File, exts: Set<String>, sec: Section, out: MutableList<Game>, depth: Int) {
+    private fun romGame(f: File, p: Platform, root: File) =
+        Game("rom:" + f.absolutePath, cleanTitle(f.nameWithoutExtension), p.section, file = f, platform = p, root = root)
+
+    private fun collect(dir: File, p: Platform, root: File, depth: Int, add: (Game) -> Unit) {
         val files = dir.listFiles() ?: return
         val roms = ArrayList<File>()
         for (f in files) {
             if (f.name.startsWith(".")) continue
             if (f.isDirectory) {
-                if (depth < 3 && f.name.lowercase(Locale.ROOT) !in skipDirs) collect(f, exts, sec, out, depth + 1)
-            } else if (f.extension.lowercase(Locale.ROOT) in exts) {
+                if (depth < 3 && f.name.lowercase(Locale.ROOT) !in skipDirs) collect(f, p, root, depth + 1, add)
+            } else if (f.extension.lowercase(Locale.ROOT) in p.exts) {
                 roms.add(f)
             }
         }
@@ -99,7 +110,7 @@ object Library {
         }
         for (f in roms) {
             if (f.name.lowercase(Locale.ROOT) in referenced) continue
-            out.add(Game("rom:" + f.absolutePath, cleanTitle(f.nameWithoutExtension), sec, file = f))
+            add(romGame(f, p, root))
         }
     }
 

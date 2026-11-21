@@ -7,16 +7,18 @@ Aba **Releases** → `XLauncher.apk`.
 
 ## Pastas
 ```
-ROMs/
- ├─ psp/
- ├─ ps1/
- ├─ ps2/
- ├─ xbox/
- └─ covers/        (opcional: capas próprias)
-     ├─ psp/  Nome do Jogo.png
-     └─ ...
+Armazenamento/ROMs/
+ ├─ psp/  ps1/  ps2/  xbox/
+ ├─ nes/  snes/  n64/  gb/  gbc/  gba/  nds/        → aba RETRÔ
+ ├─ megadrive/  mastersystem/  gamegear/  arcade/  atari/
+ └─ covers/<sistema>/Nome do Jogo.png               (capas próprias, opcional)
 ```
-A pasta `ROMs` é detectada sozinha na memória interna ou no cartão SD. Para escolher outra: START → Pasta de ROMs.
+`Armazenamento/ROMs` é lido automaticamente. Outras pastas: START → Pastas de ROMs → Adicionar.
+Uma pasta adicionada pode ser a raiz (com subpastas) ou a pasta de um sistema (ex.: `Download/snes`).
+ROM nova: **Y** ou START → Reler pastas de ROMs.
+
+## Tela inicial
+START → Tela inicial. No HyperOS, se o pedido não aparecer, abre a tela "Apps padrão → App de início".
 
 ## Capas
 1. Imagem com o mesmo nome da ROM (`.png/.jpg`) ao lado dela ou em `ROMs/covers/<sistema>/`.
@@ -30,11 +32,12 @@ A pasta `ROMs` é detectada sozinha na memória interna ou no cartão SD. Para e
 | L2 R2 | Pular 8 cards |
 | A | Jogar |
 | X | Mover app entre ANDROID e APPS |
-| Y | Atualizar biblioteca |
+| Y | Reler pastas |
 | START | Opções |
 
 ## Emuladores suportados
 - PSP: PPSSPP (ou RetroArch)
 - PS1: DuckStation, ePSXe ou RetroArch (pcsx_rearmed)
 - PS2: NetherSX2 / AetherSX2
+- Retrô: NES.emu, Snes9x EX+, GBC.emu, My Boy!, GBA.emu, Mupen64Plus FZ, DraStic, MD.emu, NEO.emu, 2600.emu ou RetroArch
 - Xbox: sem emulador fixo → abre "Abrir com…"

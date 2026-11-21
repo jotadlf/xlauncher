@@ -51,21 +51,16 @@ class CoverManager(ctx: Context) {
 
     private class Index(val names: Set<String>, val byNorm: Map<String, List<String>>, val branch: String)
 
-    private fun repos(sec: Section): List<String> = when (sec) {
-        Section.PSP -> listOf("Sony_-_PlayStation_Portable")
-        Section.PS1 -> listOf("Sony_-_PlayStation")
-        Section.PS2 -> listOf("Sony_-_PlayStation_2")
-        Section.XBOX -> listOf("Microsoft_-_Xbox", "Microsoft_-_Xbox_360")
-        else -> emptyList()
-    }
+    private fun repos(g: Game): List<String> = g.platform?.thumbs ?: emptyList()
 
-    fun supportsOnline(g: Game) = g.file != null && repos(g.section).isNotEmpty()
+    fun supportsOnline(g: Game) = g.file != null && repos(g).isNotEmpty()
 
     private val imgExt = listOf("png", "jpg", "jpeg", "webp")
 
     private fun safe(s: String) = s.replace(Regex("[^A-Za-z0-9._ -]"), "_")
 
-    fun resolve(g: Game, root: File?, online: Boolean): File? {
+    fun resolve(g: Game, online: Boolean): File? {
+        val root = g.root
         val f = g.file ?: return null
         val base = f.nameWithoutExtension
         val dir = f.parentFile
@@ -77,7 +72,7 @@ class CoverManager(ctx: Context) {
             dirs.add(File(dir, "media/box2dfront"))
         }
         if (root != null) {
-            dirs.add(File(root, "covers/" + Library.systemFolder(g.section)))
+            g.platform?.let { dirs.add(File(root, "covers/" + Library.systemFolder(it))) }
             dirs.add(File(root, "covers"))
         }
         for (d in dirs) for (n in listOf(base, g.title)) for (e in imgExt) {
@@ -85,14 +80,14 @@ class CoverManager(ctx: Context) {
             if (c.isFile && c.length() > 0) return c
         }
 
-        val sub = File(cacheDir, g.section.name)
+        val sub = File(cacheDir, g.platform?.name ?: g.section.name)
         val cached = File(sub, safe(base) + ".jpg")
         if (cached.isFile && cached.length() > 0) return cached
         val miss = File(sub, safe(base) + ".miss")
         if (!online || miss.exists()) return null
 
         var anyIndex = false
-        for (repo in repos(g.section)) {
+        for (repo in repos(g)) {
             val idx = index(repo) ?: continue
             anyIndex = true
             val name = match(idx, base) ?: continue

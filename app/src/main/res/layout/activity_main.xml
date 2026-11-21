@@ -105,7 +105,7 @@
                 android:layout_height="wrap_content"
                 android:layout_marginTop="6dp"
                 android:singleLine="true"
-                android:text="Ⓐ Jogar    L1 R1  Seção    Ⓧ Jogo/App    Ⓨ Atualizar    START  Opções"
+                android:text="Ⓐ Jogar    L1 R1  Seção    Ⓧ Jogo/App    Ⓨ Reler pastas    START  Opções"
                 android:textColor="@color/dimmer"
                 android:textSize="11sp" />
         </LinearLayout>

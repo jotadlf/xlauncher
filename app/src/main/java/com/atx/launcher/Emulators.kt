@@ -13,7 +13,7 @@ class Emu(val name: String, val pkgs: List<String>, val make: (ctx: Context, pkg
 
 object Emulators {
 
-    /** content:// no Android 7+ (exigido por PPSSPP em Android 11+), file:// antes. */
+    /** content:// no Android 7+ (exigido por PPSSPP/EX+ em Android 11+), file:// antes. */
     fun uriFor(ctx: Context, f: File): Uri =
         if (Build.VERSION.SDK_INT >= 24) {
             try { FileProvider.getUriForFile(ctx, ctx.packageName + ".files", f) } catch (_: Exception) { Uri.fromFile(f) }
@@ -26,6 +26,11 @@ object Emulators {
 
     private fun main(pkg: String, cls: String): Intent =
         Intent(Intent.ACTION_MAIN).setClassName(pkg, cls)
+
+    /** Emuladores EX+ (NES.emu, Snes9x EX+, GBA.emu, MD.emu…). */
+    private fun explus(name: String, pkg: String) = Emu(name, listOf(pkg)) { ctx, p, f ->
+        view(ctx, p, "com.imagine.BaseActivity", f)
+    }
 
     private fun retroArch(core: String) = Emu(
         "RetroArch",
@@ -41,31 +46,51 @@ object Emulators {
             .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TASK)
     }
 
-    val bySection: Map<Section, List<Emu>> = mapOf(
-        Section.PSP to listOf(
-            Emu("PPSSPP", listOf("org.ppsspp.ppssppgold", "org.ppsspp.ppsspp")) { ctx, p, f ->
-                view(ctx, p, "org.ppsspp.ppsspp.PpssppActivity", f)
-            },
-            retroArch("ppsspp")
-        ),
-        Section.PS1 to listOf(
-            Emu("DuckStation", listOf("com.github.stenzek.duckstation")) { ctx, p, f ->
-                main(p, "com.github.stenzek.duckstation.EmulationActivity")
-                    .putExtra("bootPath", f.absolutePath)
-                    .putExtra("resumeState", false)
-            },
-            Emu("ePSXe", listOf("com.epsxe.ePSXe")) { ctx, p, f ->
-                main(p, "com.epsxe.ePSXe.ePSXe").putExtra("com.epsxe.ePSXe.isoName", f.absolutePath)
-            },
-            retroArch("pcsx_rearmed")
-        ),
-        Section.PS2 to listOf(
-            Emu("NetherSX2 / AetherSX2", listOf("xyz.aethersx2.android")) { ctx, p, f ->
-                main(p, "xyz.aethersx2.android.EmulationActivity").putExtra("bootPath", f.absolutePath)
-            }
-        ),
-        Section.XBOX to emptyList()
-    )
+    private val ppsspp = Emu("PPSSPP", listOf("org.ppsspp.ppssppgold", "org.ppsspp.ppsspp")) { ctx, p, f ->
+        view(ctx, p, "org.ppsspp.ppsspp.PpssppActivity", f)
+    }
+    private val duck = Emu("DuckStation", listOf("com.github.stenzek.duckstation")) { _, p, f ->
+        main(p, "com.github.stenzek.duckstation.EmulationActivity")
+            .putExtra("bootPath", f.absolutePath)
+            .putExtra("resumeState", false)
+    }
+    private val epsxe = Emu("ePSXe", listOf("com.epsxe.ePSXe")) { _, p, f ->
+        main(p, "com.epsxe.ePSXe.ePSXe").putExtra("com.epsxe.ePSXe.isoName", f.absolutePath)
+    }
+    private val nether = Emu("NetherSX2 / AetherSX2", listOf("xyz.aethersx2.android")) { _, p, f ->
+        main(p, "xyz.aethersx2.android.EmulationActivity").putExtra("bootPath", f.absolutePath)
+    }
+    private val myBoy = Emu("My Boy!", listOf("com.fastemulator.gba", "com.fastemulator.gbafree")) { ctx, p, f ->
+        view(ctx, p, "com.fastemulator.gba.EmulatorActivity", f)
+    }
+    private val mupen = Emu("Mupen64Plus FZ", listOf("org.mupen64plusae.v3.fzurita", "org.mupen64plusae.v3.fzurita.pro")) { ctx, p, f ->
+        view(ctx, p, "paulscode.android.mupen64plusae.SplashActivity", f)
+    }
+    private val drastic = Emu("DraStic", listOf("com.dsemu.drastic")) { _, p, f ->
+        main(p, "com.dsemu.drastic.DraSticActivity").putExtra("GAMEPATH", f.absolutePath)
+    }
+
+    private fun list(p: Platform): List<Emu> {
+        val ra = p.core?.let { listOf(retroArch(it)) } ?: emptyList()
+        return when (p) {
+            Platform.PSP -> listOf(ppsspp) + ra
+            Platform.PS1 -> listOf(duck, epsxe) + ra
+            Platform.PS2 -> listOf(nether)
+            Platform.XBOX -> emptyList()
+            Platform.NES -> listOf(explus("NES.emu", "com.explusalpha.NesEmu")) + ra
+            Platform.SNES -> listOf(explus("Snes9x EX+", "com.explusalpha.Snes9xPlus")) + ra
+            Platform.N64 -> listOf(mupen) + ra
+            Platform.GB, Platform.GBC -> listOf(explus("GBC.emu", "com.explusalpha.GbcEmu")) + ra
+            Platform.GBA -> listOf(myBoy, explus("GBA.emu", "com.explusalpha.GbaEmu")) + ra
+            Platform.NDS -> listOf(drastic) + ra
+            Platform.MD, Platform.SMS, Platform.GG -> listOf(explus("MD.emu", "com.explusalpha.MdEmu")) + ra
+            Platform.ARCADE -> listOf(explus("NEO.emu", "com.explusalpha.NeoEmu")) + ra
+            Platform.ATARI -> listOf(explus("2600.emu", "com.explusalpha.A2600Emu")) + ra
+        }
+    }
+
+    private val cache = HashMap<Platform, List<Emu>>()
+    fun forPlatform(p: Platform): List<Emu> = synchronized(cache) { cache.getOrPut(p) { list(p) } }
 
     fun isInstalled(ctx: Context, pkg: String): Boolean = try {
         ctx.packageManager.getPackageInfo(pkg, 0)
@@ -76,33 +101,29 @@ object Emulators {
 
     private fun installedPkg(ctx: Context, e: Emu): String? = e.pkgs.firstOrNull { isInstalled(ctx, it) }
 
-    fun installed(ctx: Context, sec: Section): List<Emu> =
-        bySection[sec].orEmpty().filter { installedPkg(ctx, it) != null }
+    fun installed(ctx: Context, p: Platform): List<Emu> = forPlatform(p).filter { installedPkg(ctx, it) != null }
 
-    /** Emulador que será usado para a seção; null = "Abrir com…". */
-    fun choose(ctx: Context, sec: Section, prefs: Prefs): Pair<Emu, String>? {
-        val pref = prefs.emu(sec)
-        if (pref == "ask") return null
-        val list = bySection[sec].orEmpty()
-        if (pref != "auto") {
-            list.firstOrNull { it.name == pref }?.let { e -> installedPkg(ctx, e)?.let { return e to it } }
-        }
-        for (e in list) installedPkg(ctx, e)?.let { return e to it }
-        return null
+    /** Emuladores instalados em ordem de tentativa. Vazio = "Abrir com…". */
+    private fun candidates(ctx: Context, p: Platform, prefs: Prefs): List<Pair<Emu, String>> {
+        val pref = prefs.emu(p)
+        if (pref == "ask") return emptyList()
+        val all = forPlatform(p).mapNotNull { e -> installedPkg(ctx, e)?.let { e to it } }
+        val first = all.filter { it.first.name == pref }
+        return first + all.filter { it.first.name != pref }
     }
 
-    fun label(ctx: Context, sec: Section, prefs: Prefs): String =
-        choose(ctx, sec, prefs)?.first?.name ?: "Abrir com…"
+    fun label(ctx: Context, p: Platform, prefs: Prefs): String =
+        candidates(ctx, p, prefs).firstOrNull()?.first?.name ?: "Abrir com…"
 
     fun launch(act: Activity, g: Game, prefs: Prefs) {
         val f = g.file ?: return
-        val c = choose(act, g.section, prefs)
-        if (c != null) {
+        val p = g.platform ?: return
+        for ((emu, pkg) in candidates(act, p, prefs)) {
             try {
-                act.startActivity(c.first.make(act, c.second, f).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                act.startActivity(emu.make(act, pkg, f).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
                 return
             } catch (_: Exception) {
-                // cai no seletor genérico
+                // tenta o próximo
             }
         }
         val i = Intent(Intent.ACTION_VIEW)

@@ -9,8 +9,8 @@
         android:layout_width="120dp"
         android:layout_height="160dp"
         android:layout_gravity="center"
-        android:layout_marginLeft="12dp"
-        android:layout_marginRight="12dp"
+        android:layout_marginLeft="4dp"
+        android:layout_marginRight="4dp"
         android:background="@drawable/card_bg"
         android:foreground="@drawable/card_fg">
 
@@ -21,7 +21,7 @@
             android:layout_gravity="center"
             android:layout_marginBottom="20dp"
             android:textColor="@color/dimmer"
-            android:textSize="22sp"
+            android:textSize="20sp"
             android:textStyle="bold" />
 
         <ImageView
