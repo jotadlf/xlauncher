@@ -82,14 +82,18 @@ class CoverManager(ctx: Context) {
         }
         // Pasta própria do jogo: qualquer imagem serve (prioriza cover/capa/box/front).
         if (g.altName != null && dir != null) {
-            val imgs = dir.listFiles()?.filter { it.isFile && it.extension.lowercase(Locale.ROOT) in imgExt && it.length() > 0 }.orEmpty()
+            val bgTags = listOf("background", "fanart", "wallpaper", "snap", "screen")
+            val imgs = dir.listFiles()?.filter {
+                it.isFile && it.extension.lowercase(Locale.ROOT) in imgExt && it.length() > 0 &&
+                    bgTags.none { t -> it.nameWithoutExtension.lowercase(Locale.ROOT).contains(t) }
+            }.orEmpty()
             val pref = listOf("cover", "capa", "box", "front", "folder", "poster")
             val best = imgs.firstOrNull { i -> pref.any { i.name.lowercase(Locale.ROOT).contains(it) } } ?: imgs.firstOrNull()
             if (best != null) return best
         }
 
         val sub = File(cacheDir, g.platform?.name ?: g.section.name)
-        val key = safe(g.altName ?: base).take(80) + "_" + Integer.toHexString(g.id.hashCode())
+        val key = keyFor(g)
         val cached = File(sub, "$key.jpg")
         if (cached.isFile && cached.length() > 0) return cached
         val miss = File(sub, "$key.miss")
@@ -100,7 +104,59 @@ class CoverManager(ctx: Context) {
             val idx = index(repo) ?: continue
             anyIndex = true
             val name = match(idx, base) ?: g.altName?.let { match(idx, it) } ?: continue
-            if (download(repo, idx.branch, name, cached)) return cached
+            if (download(repo, idx.branch, "Named_Boxarts", name, cached, 360)) return cached
+        }
+        if (anyIndex) {
+            try { sub.mkdirs(); miss.createNewFile() } catch (_: Exception) { }
+        }
+        return null
+    }
+
+    private fun keyFor(g: Game): String {
+        val base = g.file?.nameWithoutExtension ?: g.id
+        return safe(g.altName ?: base).take(80) + "_" + Integer.toHexString(g.id.hashCode())
+    }
+
+    /**
+     * Imagem de fundo do jogo: 1) background/fanart local; 2) cache;
+     * 3) screenshot (Named_Snaps) ou tela-título (Named_Titles) da base libretro.
+     */
+    fun resolveBackground(g: Game, online: Boolean): File? {
+        val f = g.file ?: return null
+        val dir = f.parentFile
+        val base = f.nameWithoutExtension
+        val names = listOfNotNull(base, g.title, g.altName).distinct()
+        val root = g.root
+        val dirs = ArrayList<File>()
+        if (root != null) {
+            g.platform?.let { dirs.add(File(root, "backgrounds/" + Library.systemFolder(it))) }
+            dirs.add(File(root, "backgrounds"))
+        }
+        for (d in dirs) for (n in names) for (e in imgExt) {
+            val c = File(d, "$n.$e")
+            if (c.isFile && c.length() > 0) return c
+        }
+        if (dir != null) {
+            val tags = listOf("background", "fanart", "wallpaper", "bg", "snap", "screen")
+            val imgs = dir.listFiles()?.filter { it.isFile && it.extension.lowercase(Locale.ROOT) in imgExt }.orEmpty()
+            imgs.firstOrNull { i -> val n = i.nameWithoutExtension.lowercase(Locale.ROOT); tags.any { n.contains(it) } }?.let { return it }
+        }
+
+        val sub = File(cacheDir, "bg/" + (g.platform?.name ?: "X"))
+        val key = keyFor(g)
+        val cached = File(sub, "$key.jpg")
+        if (cached.isFile && cached.length() > 0) return cached
+        val miss = File(sub, "$key.miss")
+        if (!online || miss.exists()) return null
+
+        var anyIndex = false
+        for (repo in repos(g)) {
+            val idx = index(repo) ?: continue
+            anyIndex = true
+            val name = match(idx, base) ?: g.altName?.let { match(idx, it) } ?: continue
+            for (folder in listOf("Named_Snaps", "Named_Titles")) {
+                if (download(repo, idx.branch, folder, name, cached, 640)) return cached
+            }
         }
         if (anyIndex) {
             try { sub.mkdirs(); miss.createNewFile() } catch (_: Exception) { }
@@ -250,8 +306,8 @@ class CoverManager(ctx: Context) {
         }
     }
 
-    private fun download(repo: String, branch: String, name: String, dest: File): Boolean {
-        val url = "https://raw.githubusercontent.com/libretro-thumbnails/$repo/$branch/Named_Boxarts/" +
+    private fun download(repo: String, branch: String, folder: String, name: String, dest: File, maxW: Int): Boolean {
+        val url = "https://raw.githubusercontent.com/libretro-thumbnails/$repo/$branch/$folder/" +
             URLEncoder.encode(name, "UTF-8").replace("+", "%20") + ".png"
         var c: HttpURLConnection? = null
         try {
@@ -263,7 +319,7 @@ class CoverManager(ctx: Context) {
             BitmapFactory.decodeByteArray(bytes, 0, bytes.size, o)
             if (o.outWidth <= 0) return false
             var s = 1
-            while (o.outWidth / (s * 2) >= 360) s *= 2
+            while (o.outWidth / (s * 2) >= maxW) s *= 2
             val o2 = BitmapFactory.Options()
             o2.inSampleSize = s
             val bmp = BitmapFactory.decodeByteArray(bytes, 0, bytes.size, o2) ?: return false

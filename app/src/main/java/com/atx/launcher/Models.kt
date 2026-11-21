@@ -111,6 +111,10 @@ class Prefs(ctx: Context) {
         get() = sp.getString("lastSection", null)
         set(v) { sp.edit().putString("lastSection", v).apply() }
 
+    var sounds: Boolean
+        get() = sp.getBoolean("sounds", true)
+        set(v) { sp.edit().putBoolean("sounds", v).apply() }
+
     var askedHome: Boolean
         get() = sp.getBoolean("askedHome", false)
         set(v) { sp.edit().putBoolean("askedHome", v).apply() }

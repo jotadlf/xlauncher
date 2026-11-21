@@ -8,6 +8,8 @@ import android.content.ComponentName
 import android.content.Intent
 import android.content.IntentFilter
 import android.content.pm.PackageManager
+import android.graphics.Bitmap
+import android.graphics.Canvas
 import android.graphics.Typeface
 import android.graphics.drawable.Drawable
 import android.net.Uri
@@ -50,6 +52,8 @@ class MainActivity : Activity() {
     private lateinit var tabs: LinearLayout
     private lateinit var tabsScroll: HorizontalScrollView
     private lateinit var bg: ImageView
+    private lateinit var bg2: ImageView
+    private lateinit var sfx: Sfx
     private lateinit var titleView: TextView
     private lateinit var sub: TextView
     private lateinit var status: TextView
@@ -58,6 +62,8 @@ class MainActivity : Activity() {
     private val main = Handler(Looper.getMainLooper())
     private val io: ExecutorService = Executors.newFixedThreadPool(2)
     private val net: ExecutorService = Executors.newSingleThreadExecutor()
+    private val bgNet: ExecutorService = Executors.newSingleThreadExecutor()
+    private val noBg: MutableSet<String> = Collections.synchronizedSet(HashSet())
     private val pending: MutableSet<String> = Collections.synchronizedSet(HashSet())
     private val icons = HashMap<String, Drawable>()
 
@@ -89,6 +95,9 @@ class MainActivity : Activity() {
         tabs = findViewById(R.id.tabs)
         tabsScroll = findViewById(R.id.tabsScroll)
         bg = findViewById(R.id.bg)
+        bg2 = findViewById(R.id.bg2)
+        sfx = Sfx(this)
+        sfx.enabled = prefs.sounds
         titleView = findViewById(R.id.title)
         sub = findViewById(R.id.sub)
         status = findViewById(R.id.status)
@@ -150,6 +159,8 @@ class MainActivity : Activity() {
         super.onDestroy()
         io.shutdownNow()
         net.shutdownNow()
+        bgNet.shutdownNow()
+        sfx.release()
     }
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
@@ -311,7 +322,7 @@ class MainActivity : Activity() {
             val on = i == secIndex
             t.setTextColor(if (on) 0xFFF2F3F5.toInt() else 0xFF5F626B.toInt())
             t.typeface = if (on) Typeface.DEFAULT_BOLD else Typeface.DEFAULT
-            t.setOnClickListener { secIndex = i; renderTabs(); showSection(false) }
+            t.setOnClickListener { secIndex = i; sfx.section(); renderTabs(); showSection(false) }
             tabs.addView(t)
         }
         tabs.post {
@@ -357,7 +368,7 @@ class MainActivity : Activity() {
         adapter.selected = n
         adapter.notifyItemChanged(old, "sel")
         adapter.notifyItemChanged(n, "sel")
-        if (scroll) centerOn(n, true)
+        if (scroll) { centerOn(n, true); sfx.move() }
         currentSection()?.let { s -> adapter.items.getOrNull(n)?.let { selById[s] = it.id } }
         updateInfo()
     }
@@ -365,6 +376,7 @@ class MainActivity : Activity() {
     private fun switchSection(delta: Int) {
         if (sections.isEmpty()) return
         secIndex = (secIndex + delta + sections.size) % sections.size
+        sfx.section()
         renderTabs()
         showSection(false)
     }
@@ -374,7 +386,7 @@ class MainActivity : Activity() {
         if (g == null) {
             titleView.text = if (currentSection() == Section.ANDROID) "" else "Vazio"
             sub.text = ""
-            setBackground(null)
+            scheduleBackground()
             return
         }
         titleView.text = g.title
@@ -383,22 +395,80 @@ class MainActivity : Activity() {
         } else {
             "${g.platform?.label ?: g.section.label}   ·   ${g.platform?.let { Emulators.label(this, it, prefs) } ?: ""}"
         }
-        setBackground(if (g.file != null) Images.get("c:" + g.id) else null)
+        scheduleBackground()
     }
 
-    private var bgKey: Any? = null
+    // ---------- fundo
 
-    private fun setBackground(b: android.graphics.Bitmap?) {
-        if (b === bgKey) return
-        bgKey = b
-        bg.animate().cancel()
-        if (b == null) {
-            bg.animate().alpha(0f).setDuration(150).start()
-        } else {
-            bg.setImageBitmap(b)
-            bg.alpha = 0f
-            bg.animate().alpha(0.22f).setDuration(250).start()
+    private var bgShown: String? = null
+    private var bgFrontIsA = true
+    private val bgRunnable = Runnable { loadBackground() }
+
+    private fun scheduleBackground() {
+        main.removeCallbacks(bgRunnable)
+        main.postDelayed(bgRunnable, 200)
+    }
+
+    private fun loadBackground() {
+        val g = selectedGame()
+        if (g == null) { showBg(null, null, 0f); return }
+        val key = "b:" + g.id
+        Images.get(key)?.let { showBg(key, it, 0.55f); return }
+        val fb = fallbackBg(g)
+        if (fb != null) showBg("f:" + g.id, fb, 0.5f) else showBg(null, null, 0f)
+        if (g.file == null || g.id in noBg || !pending.add(key)) return
+        val online = prefs.onlineCovers
+        bgNet.execute {
+            val f = try { covers.resolveBackground(g, online) } catch (_: Throwable) { null }
+            val b = f?.let { Images.decode(it, 640) }
+            main.post {
+                pending.remove(key)
+                if (b == null) { noBg.add(g.id); return@post }
+                Images.put(key, b)
+                if (selectedGame() === g) showBg(key, b, 0.55f)
+            }
         }
+    }
+
+    /** Fundo provisório: capa (ou ícone do app) ampliada e desfocada. */
+    private fun fallbackBg(g: Game): Bitmap? {
+        val fk = "f:" + g.id
+        Images.get(fk)?.let { return it }
+        val src: Bitmap = if (g.pkg != null) {
+            val d = icons[g.id] ?: return null
+            val dd = d.constantState?.newDrawable()?.mutate() ?: return null
+            val bmp = Bitmap.createBitmap(48, 48, Bitmap.Config.ARGB_8888)
+            dd.setBounds(0, 0, 48, 48)
+            dd.draw(Canvas(bmp))
+            bmp
+        } else {
+            Images.get("c:" + g.id) ?: return null
+        }
+        return try {
+            val small = Bitmap.createScaledBitmap(src, 20, (20f * src.height / src.width).toInt().coerceAtLeast(1), true)
+            val out = Bitmap.createScaledBitmap(small, 320, (320f * small.height / small.width).toInt().coerceAtLeast(1), true)
+            Images.put(fk, out)
+            out
+        } catch (_: Throwable) { null }
+    }
+
+    private fun showBg(id: String?, b: Bitmap?, alpha: Float) {
+        if (id == bgShown) return
+        bgShown = id
+        val front = if (bgFrontIsA) bg else bg2
+        val back = if (bgFrontIsA) bg2 else bg
+        front.animate().cancel()
+        back.animate().cancel()
+        if (b == null) {
+            front.animate().alpha(0f).setDuration(200).start()
+            back.animate().alpha(0f).setDuration(200).start()
+            return
+        }
+        back.setImageBitmap(b)
+        back.alpha = 0f
+        back.animate().alpha(alpha).setDuration(320).start()
+        front.animate().alpha(0f).setDuration(320).start()
+        bgFrontIsA = !bgFrontIsA
     }
 
     fun onCardClick(p: Int) {
@@ -473,6 +543,8 @@ class MainActivity : Activity() {
 
     private fun resetCovers() {
         Images.clear()
+        noBg.clear()
+        bgShown = null
         for (g in allById.values) { g.cover = null; g.coverState = 0 }
         adapter.notifyDataSetChanged()
         updateInfo()
@@ -482,6 +554,7 @@ class MainActivity : Activity() {
 
     private fun launchSelected() {
         val g = selectedGame() ?: return
+        sfx.launch()
         prefs.addRecent(g.id)
         try {
             if (g.pkg != null) {
@@ -528,6 +601,11 @@ class MainActivity : Activity() {
         item("Pastas de ROMs (${currentRoots().size})") { openFolders() }
         item("Emuladores") { openEmulators() }
         item("Tela inicial: ${if (isDefaultHome()) "XLauncher ✓" else "outro app"}") { requestHome() }
+        item("Sons: ${if (prefs.sounds) "ligado" else "desligado"}") {
+            prefs.sounds = !prefs.sounds
+            sfx.enabled = prefs.sounds
+            openSettings()
+        }
         item("Capas online: ${if (prefs.onlineCovers) "ligado" else "desligado"}") {
             prefs.onlineCovers = !prefs.onlineCovers
             resetCovers()
@@ -707,7 +785,7 @@ class MainActivity : Activity() {
             KeyEvent.KEYCODE_BUTTON_X -> if (first) toggleGameFlag()
             KeyEvent.KEYCODE_BUTTON_Y -> if (first) { toast("Atualizando…"); reload(true) }
             KeyEvent.KEYCODE_BUTTON_START, KeyEvent.KEYCODE_BUTTON_SELECT,
-            KeyEvent.KEYCODE_MENU -> if (first) openSettings()
+            KeyEvent.KEYCODE_MENU -> if (first) { sfx.open(); openSettings() }
             else -> { } // B / Voltar: ignorado na tela inicial
         }
         return true

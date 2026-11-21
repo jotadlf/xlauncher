@@ -18,6 +18,10 @@ Uma pasta adicionada pode ser a raiz (com subpastas) ou a pasta de um sistema (e
 Também funciona com cada jogo na própria pasta (`ROMs/God of War/jogo.iso`): o sistema é detectado pelo arquivo (ISO de PSP/PS1/PS2/Xbox, ZIP pelo conteúdo) e o nome da pasta vira o nome do jogo. Uma imagem dentro da pasta vira a capa.
 ROM nova: **Y** ou START → Reler pastas de ROMs.
 
+## Fundo e sons
+- Fundo do jogo selecionado: imagem `background`/`fanart` na pasta do jogo, `ROMs/backgrounds/<sistema>/Nome.png`, ou screenshot da base libretro. Sem isso, capa desfocada.
+- Sons de navegação: START → Sons.
+
 ## Tela inicial
 START → Tela inicial. No HyperOS, se o pedido não aparecer, abre a tela "Apps padrão → App de início".
 
