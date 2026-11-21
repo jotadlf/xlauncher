@@ -12,6 +12,7 @@ Outras pastas: START → Pastas de ROMs. ROM nova: **Y**.
 
 ## Capas e fundo
 - Capa: imagem na pasta do jogo, `ROMs/covers/psp/Nome.png`, ou download da base libretro.
+- Jogos Android: arte da página do app na Play Store. Trocar: `ROMs/covers/android/Nome do Jogo.png` e `ROMs/backgrounds/android/Nome do Jogo.png`.
 - Fundo: `fanart`/`background` na pasta do jogo, ou screenshot da base libretro.
 
 ## Controle

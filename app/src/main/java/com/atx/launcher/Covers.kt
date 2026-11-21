@@ -164,6 +164,38 @@ class CoverManager(ctx: Context) {
         return null
     }
 
+    // ---------- jogos Android: arte da Play Store
+
+    private fun appLocal(g: Game, roots: List<File>, folder: String): File? {
+        val names = listOfNotNull(g.pkg, g.title, safe(g.title)).distinct()
+        for (r in roots) for (n in names) for (e in imgExt) {
+            val c = File(r, "$folder/android/$n.$e")
+            if (c.isFile && c.length() > 0) return c
+        }
+        return null
+    }
+
+    private val shotRegex = Regex("https://play-lh\\.googleusercontent\\.com/[A-Za-z0-9_\\-]+(?==w526-h296)")
+
+    /** Arte do jogo Android: imagem local ou 1ª imagem da página do app na Play Store. */
+    fun resolveApp(g: Game, roots: List<File>, online: Boolean): File? {
+        val pkg = g.pkg ?: return null
+        appLocal(g, roots, "covers")?.let { return it }
+        val sub = File(cacheDir, "ANDROID")
+        val cached = File(sub, safe(pkg) + ".jpg")
+        if (cached.isFile && cached.length() > 0) return cached
+        val miss = File(sub, safe(pkg) + ".miss")
+        if (!online || miss.exists()) return null
+        val html = httpText("https://play.google.com/store/apps/details?id=$pkg&hl=en&gl=US", github = false) ?: return null
+        val shot = shotRegex.find(html)?.value
+        if (shot != null && downloadUrl("$shot=w1280-h720", cached, 1280)) return cached
+        try { sub.mkdirs(); miss.createNewFile() } catch (_: Exception) { }
+        return null
+    }
+
+    fun resolveAppBackground(g: Game, roots: List<File>, online: Boolean): File? =
+        appLocal(g, roots, "backgrounds") ?: resolveApp(g, roots, online)
+
     fun clearCache() {
         synchronized(lock) { indexes.clear() }
         cacheDir.deleteRecursively()
@@ -292,11 +324,15 @@ class CoverManager(ctx: Context) {
         return c
     }
 
-    private fun httpText(url: String): String? {
+    private fun httpText(url: String, github: Boolean = true): String? {
         var c: HttpURLConnection? = null
         return try {
             c = open(url)
-            c.setRequestProperty("Accept", "application/vnd.github+json")
+            if (github) c.setRequestProperty("Accept", "application/vnd.github+json")
+            else {
+                c.setRequestProperty("User-Agent", "Mozilla/5.0 (Linux; Android 13) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120 Mobile Safari/537.36")
+                c.setRequestProperty("Accept-Language", "en-US,en;q=0.8")
+            }
             if (c.responseCode != 200) null
             else c.inputStream.bufferedReader().use { it.readText() }
         } catch (_: Throwable) {
@@ -306,9 +342,11 @@ class CoverManager(ctx: Context) {
         }
     }
 
-    private fun download(repo: String, branch: String, folder: String, name: String, dest: File, maxW: Int): Boolean {
-        val url = "https://raw.githubusercontent.com/libretro-thumbnails/$repo/$branch/$folder/" +
-            URLEncoder.encode(name, "UTF-8").replace("+", "%20") + ".png"
+    private fun download(repo: String, branch: String, folder: String, name: String, dest: File, maxW: Int): Boolean =
+        downloadUrl("https://raw.githubusercontent.com/libretro-thumbnails/$repo/$branch/$folder/" +
+            URLEncoder.encode(name, "UTF-8").replace("+", "%20") + ".png", dest, maxW)
+
+    private fun downloadUrl(url: String, dest: File, maxW: Int): Boolean {
         var c: HttpURLConnection? = null
         try {
             c = open(url)

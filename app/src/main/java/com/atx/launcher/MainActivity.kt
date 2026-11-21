@@ -409,11 +409,15 @@ class MainActivity : Activity() {
         Images.get(key)?.let { showBg(key, it, 0.55f); return }
         val fb = fallbackBg(g)
         if (fb != null) showBg("f:" + g.id, fb, 0.5f) else showBg(null, null, 0f)
-        if (g.file == null || g.id in noBg || !pending.add(key)) return
+        if (g.file == null && g.section != Section.GAMES) return
+        if (g.id in noBg || !pending.add(key)) return
         val online = prefs.onlineCovers
+        val roots = romRoots
         bgNet.execute {
-            val f = try { covers.resolveBackground(g, online) } catch (_: Throwable) { null }
-            val b = f?.let { Images.decode(it, 640) }
+            val f = try {
+                if (g.pkg != null) covers.resolveAppBackground(g, roots, online) else covers.resolveBackground(g, online)
+            } catch (_: Throwable) { null }
+            val b = f?.let { Images.decode(it, if (g.pkg != null) 1280 else 640) }
             main.post {
                 pending.remove(key)
                 if (b == null) { noBg.add(g.id); return@post }
@@ -495,10 +499,14 @@ class MainActivity : Activity() {
         Images.get(key)?.let { return it }
         if (g.cover == null && g.coverState == 2) return null
         if (g.cover == null && g.coverState == 1 && !prefs.onlineCovers) return null
+        if (g.pkg != null && g.section != Section.GAMES) return null
         if (!pending.add(key)) return null
+        val roots = romRoots
+        fun find(online: Boolean): File? =
+            if (g.pkg != null) covers.resolveApp(g, roots, online) else covers.resolve(g, online)
         io.execute {
             val known = g.cover
-            val f = known ?: covers.resolve(g, false)
+            val f = known ?: find(false)
             if (f != null) {
                 g.cover = f
                 g.coverState = 2
@@ -507,9 +515,9 @@ class MainActivity : Activity() {
                 return@execute
             }
             g.coverState = 1
-            if (prefs.onlineCovers && covers.supportsOnline(g)) {
+            if (prefs.onlineCovers && (g.pkg != null || covers.supportsOnline(g))) {
                 net.execute {
-                    val f2 = try { covers.resolve(g, true) } catch (_: Throwable) { null }
+                    val f2 = try { find(true) } catch (_: Throwable) { null }
                     g.coverState = 2
                     if (f2 != null) { g.cover = f2; decodeAndNotify(g, f2) }
                     pending.remove(key)
@@ -523,7 +531,8 @@ class MainActivity : Activity() {
     }
 
     private fun decodeAndNotify(g: Game, f: File) {
-        val b = Images.decode(f, cardW) ?: return
+        // arte de app é paisagem e vai recortada no card: decodifica maior
+        val b = Images.decode(f, if (g.pkg != null) cardH * 2 else cardW) ?: return
         Images.put("c:" + g.id, b)
         main.post { onImageReady(g) }
     }

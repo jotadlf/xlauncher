@@ -19,6 +19,7 @@ class CardAdapter(private val act: MainActivity) : RecyclerView.Adapter<CardAdap
         val icon: ImageView = v.findViewById(R.id.icon)
         val name: TextView = v.findViewById(R.id.name)
         val badge: TextView = v.findViewById(R.id.badge)
+        val mini: ImageView = v.findViewById(R.id.mini)
     }
 
     override fun getItemCount() = items.size
@@ -47,13 +48,30 @@ class CardAdapter(private val act: MainActivity) : RecyclerView.Adapter<CardAdap
         applySelection(h, position, false)
         h.name.text = g.title
         if (g.pkg != null) {
-            h.cover.setImageDrawable(null)
-            h.cover.visibility = View.GONE
             h.badge.visibility = View.GONE
-            h.icon.visibility = View.VISIBLE
-            h.icon.setImageDrawable(act.iconFor(g))
-            h.name.visibility = View.VISIBLE
+            val icon = act.iconFor(g)
+            val art = act.coverFor(g)
+            if (art != null) {
+                h.cover.scaleType = ImageView.ScaleType.CENTER_CROP
+                h.cover.setImageBitmap(art)
+                h.cover.visibility = View.VISIBLE
+                h.icon.setImageDrawable(null)
+                h.icon.visibility = View.GONE
+                h.mini.setImageDrawable(icon)
+                h.mini.visibility = View.VISIBLE
+                h.name.visibility = View.GONE
+            } else {
+                h.cover.setImageDrawable(null)
+                h.cover.visibility = View.GONE
+                h.mini.setImageDrawable(null)
+                h.mini.visibility = View.GONE
+                h.icon.visibility = View.VISIBLE
+                h.icon.setImageDrawable(icon)
+                h.name.visibility = View.VISIBLE
+            }
         } else {
+            h.mini.setImageDrawable(null)
+            h.mini.visibility = View.GONE
             h.icon.setImageDrawable(null)
             h.icon.visibility = View.GONE
             h.cover.scaleType = if (g.platform?.crop == true) ImageView.ScaleType.CENTER_CROP else ImageView.ScaleType.FIT_CENTER
