@@ -113,7 +113,7 @@
                 android:layout_height="wrap_content"
                 android:layout_marginTop="6dp"
                 android:singleLine="true"
-                android:text="Ⓐ Jogar    Ⓧ Remover dos jogos    Ⓨ Reler pastas    START  Opções"
+                android:text="Ⓐ Jogar    Ⓑ Apagar    Ⓧ Tirar dos jogos    Ⓨ Reler    START  Opções"
                 android:textColor="@color/dimmer"
                 android:textSize="11sp" />
         </LinearLayout>

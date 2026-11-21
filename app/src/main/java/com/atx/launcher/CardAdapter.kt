@@ -20,6 +20,7 @@ class CardAdapter(private val act: MainActivity) : RecyclerView.Adapter<CardAdap
         val name: TextView = v.findViewById(R.id.name)
         val badge: TextView = v.findViewById(R.id.badge)
         val mini: ImageView = v.findViewById(R.id.mini)
+        val top: TextView = v.findViewById(R.id.top)
     }
 
     override fun getItemCount() = items.size
@@ -27,6 +28,9 @@ class CardAdapter(private val act: MainActivity) : RecyclerView.Adapter<CardAdap
     override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): VH {
         val v = LayoutInflater.from(parent.context).inflate(R.layout.item_card, parent, false)
         val h = VH(v)
+        val tlp = h.top.layoutParams
+        tlp.width = act.cardW
+        h.top.layoutParams = tlp
         val lp = h.card.layoutParams
         lp.width = act.cardW
         lp.height = act.cardH
@@ -45,6 +49,7 @@ class CardAdapter(private val act: MainActivity) : RecyclerView.Adapter<CardAdap
 
     override fun onBindViewHolder(h: VH, position: Int) {
         val g = items[position]
+        h.top.text = g.title
         applySelection(h, position, false)
         h.name.text = g.title
         if (g.pkg != null) {
@@ -91,7 +96,15 @@ class CardAdapter(private val act: MainActivity) : RecyclerView.Adapter<CardAdap
         }
     }
 
-    private fun applySelection(h: VH, position: Int, @Suppress("UNUSED_PARAMETER") animate: Boolean) {
-        h.card.isSelected = position == selected
+    private fun applySelection(h: VH, position: Int, animate: Boolean) {
+        val sel = position == selected
+        h.card.isSelected = sel
+        h.top.animate().cancel()
+        if (sel) {
+            h.top.visibility = View.VISIBLE
+            if (animate) { h.top.alpha = 0f; h.top.animate().alpha(1f).setDuration(180).start() } else h.top.alpha = 1f
+        } else {
+            h.top.visibility = View.INVISIBLE
+        }
     }
 }

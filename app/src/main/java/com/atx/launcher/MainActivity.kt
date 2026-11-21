@@ -378,6 +378,7 @@ class MainActivity : Activity() {
 
     private fun updateInfo() {
         val g = selectedGame()
+        titleView.visibility = if (g == null) View.VISIBLE else View.GONE
         if (g == null) {
             titleView.text = "Nenhum jogo"
             sub.text = ""
@@ -586,6 +587,58 @@ class MainActivity : Activity() {
         prefs.markAsGame(pkg, toGame)
         toast(if (toGame) "${g.title} adicionado aos JOGOS" else "${g.title} removido dos JOGOS")
         reload(true)
+    }
+
+    // ---------- apagar / desinstalar
+
+    private fun humanSize(b: Long): String = when {
+        b >= 1L shl 30 -> String.format(Locale.ROOT, "%.1f GB", b / (1024.0 * 1024 * 1024))
+        b >= 1L shl 20 -> String.format(Locale.ROOT, "%.0f MB", b / (1024.0 * 1024))
+        else -> "${b / 1024} KB"
+    }
+
+    private fun deleteSelected() {
+        val g = selectedGame() ?: return
+        sfx.open()
+        val entries = ArrayList<Pair<String, () -> Unit>>()
+        entries.add(Pair("Não, voltar", {}))
+        val pkg = g.pkg
+        if (pkg != null) {
+            entries.add(Pair("Sim, desinstalar", {
+                lastLoad = 0L
+                try { startActivity(Intent(Intent.ACTION_DELETE, Uri.parse("package:$pkg"))) }
+                catch (_: Exception) { toast("Não foi possível abrir o desinstalador") }
+            }))
+            menu("Desinstalar ${g.title}?", entries)
+            return
+        }
+        val f = g.file ?: return
+        val dir = f.parentFile
+        // pasta própria do jogo (nunca uma pasta raiz de ROMs)
+        val folder = if (g.altName != null && dir != null && romRoots.none { it.absolutePath == dir.absolutePath }) dir else null
+        if (folder != null) {
+            val size = folder.walkTopDown().filter { it.isFile }.sumOf { it.length() }
+            entries.add(Pair("Sim, apagar a pasta do jogo (${humanSize(size)})", { deleteRom(g, folder) }))
+        } else {
+            entries.add(Pair("Sim, apagar o arquivo (${humanSize(f.length())})", { deleteRom(g, f) }))
+        }
+        menu("Apagar ${g.title}?", entries)
+    }
+
+    private fun deleteRom(g: Game, target: File) {
+        io.execute {
+            val ok = try { if (target.isDirectory) target.deleteRecursively() else target.delete() } catch (_: Exception) { false }
+            main.post {
+                if (ok) {
+                    toast("${g.title} apagado")
+                    allById.remove(g.id)
+                    Images.clear()
+                } else {
+                    toast("Não foi possível apagar. Verifique a permissão de arquivos.")
+                }
+                reload(true)
+            }
+        }
     }
 
     private fun toast(s: String) = Toast.makeText(this, s, Toast.LENGTH_SHORT).show()
@@ -837,7 +890,8 @@ class MainActivity : Activity() {
             KeyEvent.KEYCODE_BUTTON_Y -> if (first) { toast("Atualizando…"); reload(true) }
             KeyEvent.KEYCODE_BUTTON_START, KeyEvent.KEYCODE_BUTTON_SELECT,
             KeyEvent.KEYCODE_MENU -> if (first) { sfx.open(); openSettings() }
-            else -> { } // B / Voltar: ignorado na tela inicial
+            KeyEvent.KEYCODE_BUTTON_B -> if (first) deleteSelected()
+            else -> { } // Voltar: ignorado na tela inicial
         }
         return true
     }
