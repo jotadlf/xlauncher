@@ -186,7 +186,12 @@ class CoverManager(ctx: Context) {
         if (cached.isFile && cached.length() > 0) return cached
         val miss = File(sub, safe(pkg) + ".miss")
         if (!online || miss.exists()) return null
-        val html = httpText("https://play.google.com/store/apps/details?id=$pkg&hl=en&gl=US", github = false) ?: return null
+        val html = httpText("https://play.google.com/store/apps/details?id=$pkg&hl=en&gl=US", github = false)
+        if (html == null) {
+            // 404 = app fora da Play Store (instalado por APK): não tenta de novo
+            if (lastCode.get() == 404) try { sub.mkdirs(); miss.createNewFile() } catch (_: Exception) { }
+            return null
+        }
         val shot = shotRegex.find(html)?.value
         if (shot != null && downloadUrl("$shot=w1280-h720", cached, 1280)) return cached
         try { sub.mkdirs(); miss.createNewFile() } catch (_: Exception) { }
@@ -331,8 +336,19 @@ class CoverManager(ctx: Context) {
         return c
     }
 
+    /** Código HTTP da última consulta nesta thread (0 = sem resposta). */
+    private val lastCode = ThreadLocal<Int>()
+
+    /** GitHub ou Play Store recusaram por excesso de consultas: pausa 1 h. */
+    @Volatile private var githubBlockedUntil = 0L
+    @Volatile private var playBlockedUntil = 0L
+
     private fun httpText(url: String, github: Boolean = true): String? {
+        lastCode.set(0)
         if (offline()) return null
+        val now = System.currentTimeMillis()
+        if (github && now < githubBlockedUntil) return null
+        if (!github && now < playBlockedUntil) return null
         var c: HttpURLConnection? = null
         return try {
             c = open(url)
@@ -341,7 +357,13 @@ class CoverManager(ctx: Context) {
                 c.setRequestProperty("User-Agent", "Mozilla/5.0 (Linux; Android 13) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120 Mobile Safari/537.36")
                 c.setRequestProperty("Accept-Language", "en-US,en;q=0.8")
             }
-            if (c.responseCode != 200) null
+            val code = c.responseCode
+            lastCode.set(code)
+            if (code == 403 || code == 429) {
+                val until = System.currentTimeMillis() + 60 * 60_000L
+                if (github) githubBlockedUntil = until else playBlockedUntil = until
+            }
+            if (code != 200) null
             else c.inputStream.bufferedReader().use { it.readText() }
         } catch (e: Throwable) {
             markOffline(e)
