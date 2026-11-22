@@ -48,6 +48,11 @@ class CardAdapter(private val act: MainActivity) : RecyclerView.Adapter<CardAdap
             val p = h.bindingAdapterPosition
             if (p != RecyclerView.NO_POSITION) act.onCardClick(p)
         }
+        v.setOnLongClickListener {
+            val p = h.bindingAdapterPosition
+            if (p != RecyclerView.NO_POSITION) act.onCardLongClick(p)
+            true
+        }
         return h
     }
 

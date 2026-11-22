@@ -167,6 +167,7 @@ class EmulatorActivity : ComponentActivity() {
         container.setBackgroundColor(0xFF000000.toInt())
         setContentView(container)
         hideSystemUi()
+        GraphicsPrefs.applyBrightness(this)
 
         if (!available(this)) {
             Toast.makeText(this, "Núcleo PSP não encontrado neste APK", Toast.LENGTH_LONG).show()

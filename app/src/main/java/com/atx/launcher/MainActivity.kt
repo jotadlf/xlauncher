@@ -112,6 +112,7 @@ class MainActivity : Activity() {
         status.typeface = Fonts.medium(this)
         clock.typeface = Fonts.semi(this)
         findViewById<TextView>(R.id.hint).typeface = Fonts.medium(this)
+        setupBrightness()
 
         val dm = resources.displayMetrics
         val shortSide = minOf(dm.widthPixels, dm.heightPixels)
@@ -595,6 +596,49 @@ class MainActivity : Activity() {
         back.animate().alpha(alpha).setDuration(320).start()
         front.animate().alpha(0f).setDuration(320).start()
         bgFrontIsA = !bgFrontIsA
+    }
+
+    // ---------- brilho
+
+    private fun setupBrightness() {
+        val bar = findViewById<android.widget.SeekBar>(R.id.brightness)
+        var v = GraphicsPrefs.brightness(this)
+        if (v < 0f) {
+            // começa no brilho atual do sistema
+            val sys = try { Settings.System.getInt(contentResolver, Settings.System.SCREEN_BRIGHTNESS) } catch (_: Exception) { 128 }
+            v = (sys / 255f).coerceIn(0.05f, 1f)
+        }
+        bar.progress = (v * 100).toInt()
+        GraphicsPrefs.applyBrightness(this)
+        bar.setOnSeekBarChangeListener(object : android.widget.SeekBar.OnSeekBarChangeListener {
+            override fun onProgressChanged(s: android.widget.SeekBar?, progress: Int, fromUser: Boolean) {
+                if (!fromUser) return
+                val b = (progress.coerceAtLeast(3)) / 100f
+                GraphicsPrefs.applyBrightness(this@MainActivity, b)
+            }
+            override fun onStartTrackingTouch(s: android.widget.SeekBar?) { }
+            override fun onStopTrackingTouch(s: android.widget.SeekBar?) {
+                val b = ((s?.progress ?: 50).coerceAtLeast(3)) / 100f
+                GraphicsPrefs.setBrightness(this@MainActivity, b)
+            }
+        })
+    }
+
+    /** Toque e segure no card: opções sem precisar de controle. */
+    fun onCardLongClick(p: Int) {
+        if (p != adapter.selected) select(p)
+        val g = adapter.items.getOrNull(p) ?: return
+        sfx.open()
+        val entries = ArrayList<Pair<String, () -> Unit>>()
+        entries.add(Pair(if (g.file != null) "Jogar" else "Abrir", { launch(g) }))
+        entries.add(Pair(if (isFavorite(g)) "Remover dos favoritos" else "★ Adicionar aos favoritos", { toggleFavorite() }))
+        val pkg = g.pkg
+        if (pkg != null && currentSection() == Section.APPS) entries.add(Pair("Remover dos APPS", {
+            prefs.setInAppsTab(pkg, false); refreshApps { }
+        }))
+        entries.add(Pair(if (pkg != null) "Desinstalar" else "Apagar jogo", { deleteSelected() }))
+        entries.add(Pair("Voltar", {}))
+        menu(g.title, entries)
     }
 
     fun onCardClick(p: Int) {

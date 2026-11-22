@@ -164,6 +164,8 @@ object StyledMenu {
                 w.addFlags(WindowManager.LayoutParams.FLAG_BLUR_BEHIND)
                 w.attributes = w.attributes.apply { blurBehindRadius = dp(a, 20) }
             }
+            // mesmo brilho do app (a janela em foco define o brilho da tela)
+            w.attributes = w.attributes.apply { screenBrightness = a.window.attributes.screenBrightness }
             // mantém a tela cheia (sem barras) com o modal aberto
             @Suppress("DEPRECATION")
             w.decorView.systemUiVisibility = a.window.decorView.systemUiVisibility
