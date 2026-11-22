@@ -50,6 +50,7 @@ class MainActivity : Activity() {
 
     private lateinit var rv: RecyclerView
     private lateinit var tabs: LinearLayout
+    private lateinit var topMenu: LinearLayout
     private lateinit var tabsScroll: HorizontalScrollView
     private lateinit var bg: ImageView
     private lateinit var bg2: ImageView
@@ -93,6 +94,7 @@ class MainActivity : Activity() {
 
         rv = findViewById(R.id.list)
         tabs = findViewById(R.id.tabs)
+        topMenu = findViewById(R.id.topMenu)
         tabsScroll = findViewById(R.id.tabsScroll)
         bg = findViewById(R.id.bg)
         bg2 = findViewById(R.id.bg2)
@@ -132,6 +134,8 @@ class MainActivity : Activity() {
                 }
             }
         })
+
+        renderTopMenu()
 
         prefs.lastSection?.let { name ->
             try { pendingSection = Section.valueOf(name) } catch (_: Exception) { }
@@ -324,6 +328,78 @@ class MainActivity : Activity() {
         tabs.post {
             val v = tabs.getChildAt(secIndex) ?: return@post
             tabsScroll.smoothScrollTo((v.left - dp(40)).coerceAtLeast(0), 0)
+        }
+    }
+
+    // ---------- menu superior
+
+    private class TopItem(val icon: () -> Int, val label: String, val action: () -> Unit)
+
+    /** -1 = foco nos jogos; >= 0 = item do menu superior. */
+    private var topFocus = -1
+
+    private val topItems: List<TopItem> by lazy {
+        listOf(
+            TopItem({ R.drawable.ic_apps }, "Apps") { openAllApps() },
+            TopItem({ R.drawable.ic_refresh }, "Reler") { toast("Relendo pastas…"); reload(true) },
+            TopItem({ R.drawable.ic_folder }, "Pastas") { openFolders() },
+            TopItem({ if (prefs.sounds) R.drawable.ic_sound_on else R.drawable.ic_sound_off }, "Sons") {
+                prefs.sounds = !prefs.sounds
+                sfx.enabled = prefs.sounds
+                if (prefs.sounds) sfx.move()
+                toast(if (prefs.sounds) "Sons ligados" else "Sons desligados")
+                renderTopMenu()
+            },
+            TopItem({ R.drawable.ic_settings }, "Opções") { sfx.open(); openSettings() }
+        )
+    }
+
+    private fun renderTopMenu() {
+        topMenu.removeAllViews()
+        topItems.forEachIndexed { i, item ->
+            val row = LinearLayout(this)
+            row.orientation = LinearLayout.HORIZONTAL
+            row.gravity = android.view.Gravity.CENTER_VERTICAL
+            row.background = getDrawable(R.drawable.top_item)
+            row.setPadding(dp(10), dp(5), dp(12), dp(5))
+            val sel = i == topFocus
+            row.isSelected = sel
+            val icon = ImageView(this)
+            icon.setImageResource(item.icon())
+            icon.setColorFilter(if (sel) 0xFFF2F3F5.toInt() else 0xFF8A8D96.toInt())
+            row.addView(icon, LinearLayout.LayoutParams(dp(18), dp(18)))
+            val t = TextView(this)
+            t.text = item.label
+            t.textSize = 12f
+            t.setTextColor(if (sel) 0xFFF2F3F5.toInt() else 0xFF8A8D96.toInt())
+            t.setPadding(dp(6), 0, 0, 0)
+            row.addView(t)
+            row.setOnClickListener { topFocus = -1; renderTopMenu(); item.action() }
+            val lp = LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT)
+            lp.rightMargin = dp(4)
+            topMenu.addView(row, lp)
+        }
+    }
+
+    private fun setTopFocus(i: Int) {
+        val n = i.coerceIn(-1, topItems.size - 1)
+        if (n == topFocus) return
+        topFocus = n
+        sfx.move()
+        renderTopMenu()
+    }
+
+    /** Controle quando o foco está no menu superior. */
+    private fun topMenuKey(code: Int, first: Boolean) {
+        when (code) {
+            KeyEvent.KEYCODE_DPAD_LEFT -> if (topFocus > 0) setTopFocus(topFocus - 1)
+            KeyEvent.KEYCODE_DPAD_RIGHT -> if (topFocus < topItems.size - 1) setTopFocus(topFocus + 1)
+            KeyEvent.KEYCODE_DPAD_DOWN, KeyEvent.KEYCODE_BUTTON_B -> if (first) setTopFocus(-1)
+            KeyEvent.KEYCODE_BUTTON_A, KeyEvent.KEYCODE_DPAD_CENTER,
+            KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_NUMPAD_ENTER -> if (first) topItems[topFocus].action()
+            KeyEvent.KEYCODE_BUTTON_START, KeyEvent.KEYCODE_BUTTON_SELECT,
+            KeyEvent.KEYCODE_MENU -> if (first) { sfx.open(); openSettings() }
+            else -> { }
         }
     }
 
@@ -690,6 +766,7 @@ class MainActivity : Activity() {
         item("Sons: ${if (prefs.sounds) "ligado" else "desligado"}") {
             prefs.sounds = !prefs.sounds
             sfx.enabled = prefs.sounds
+            renderTopMenu()
             openSettings(menuClicked)
         }
         item("Capas online: ${if (prefs.onlineCovers) "ligado" else "desligado"}") {
@@ -906,13 +983,15 @@ class MainActivity : Activity() {
         if (code !in handledKeys) return super.dispatchKeyEvent(event)
         if (event.action != KeyEvent.ACTION_DOWN) return true
         val first = event.repeatCount == 0
+        if (topFocus >= 0) { topMenuKey(code, first); return true }
         when (code) {
             KeyEvent.KEYCODE_DPAD_RIGHT -> moveSel(1)
             KeyEvent.KEYCODE_DPAD_LEFT -> moveSel(-1)
             KeyEvent.KEYCODE_BUTTON_R2 -> moveSel(8)
             KeyEvent.KEYCODE_BUTTON_L2 -> moveSel(-8)
             KeyEvent.KEYCODE_DPAD_DOWN, KeyEvent.KEYCODE_BUTTON_R1 -> if (first) switchSection(1)
-            KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_BUTTON_L1 -> if (first) switchSection(-1)
+            KeyEvent.KEYCODE_DPAD_UP -> if (first) setTopFocus(0)
+            KeyEvent.KEYCODE_BUTTON_L1 -> if (first) switchSection(-1)
             KeyEvent.KEYCODE_BUTTON_A, KeyEvent.KEYCODE_DPAD_CENTER,
             KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_NUMPAD_ENTER -> if (first) launchSelected()
             KeyEvent.KEYCODE_BUTTON_X -> if (first) toggleGameFlag()

@@ -41,9 +41,8 @@
 
             <HorizontalScrollView
                 android:id="@+id/tabsScroll"
-                android:layout_width="0dp"
+                android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:layout_weight="1"
                 android:scrollbars="none">
 
                 <LinearLayout
@@ -52,6 +51,21 @@
                     android:layout_height="wrap_content"
                     android:orientation="horizontal" />
             </HorizontalScrollView>
+
+            <View
+                android:layout_width="1dp"
+                android:layout_height="16dp"
+                android:layout_marginLeft="6dp"
+                android:layout_marginRight="8dp"
+                android:background="#33FFFFFF" />
+
+            <LinearLayout
+                android:id="@+id/topMenu"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:gravity="center_vertical"
+                android:orientation="horizontal" />
 
             <TextView
                 android:id="@+id/status"
@@ -113,7 +127,7 @@
                 android:layout_height="wrap_content"
                 android:layout_marginTop="6dp"
                 android:singleLine="true"
-                android:text="Ⓐ Jogar    Ⓑ Apagar    Ⓧ Tirar dos jogos    Ⓨ Reler    START  Opções"
+                android:text="Ⓐ Jogar    Ⓑ Apagar    Ⓧ Tirar dos jogos    ▲ Menu    START  Opções"
                 android:textColor="@color/dimmer"
                 android:textSize="11sp" />
         </LinearLayout>

@@ -24,7 +24,8 @@ Outras pastas: START → Pastas de ROMs. ROM nova: **Y**.
 | B | Apagar jogo PSP / desinstalar jogo Android (com confirmação) |
 | X | Remover app Android dos JOGOS |
 | Y | Reler pastas |
-| START | Opções (Todos os apps, emulador, tela inicial, sons) |
+| ▲ | Menu superior: Apps · Reler · Pastas · Sons · Opções |
+| START | Opções completas |
 
 ## Emulador
 Interno (núcleo PPSSPP do libretro, já dentro do APK). Não precisa instalar nada.
