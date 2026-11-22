@@ -24,7 +24,7 @@ Outras pastas: START → Pastas de ROMs. ROM nova: **Y**.
 | B | Apagar jogo PSP / desinstalar jogo Android (com confirmação) |
 | X | Remover app Android dos JOGOS |
 | Y | Reler pastas |
-| ▲ | Menu superior: Apps · Reler · Pastas · Sons · Opções |
+| ▲ | Menu superior: Apps · Opções |
 | START | Opções completas |
 
 ## Emulador

@@ -127,7 +127,7 @@
                 android:layout_height="wrap_content"
                 android:layout_marginTop="6dp"
                 android:singleLine="true"
-                android:text="Ⓐ Jogar    Ⓑ Apagar    Ⓧ Tirar dos jogos    ▲ Menu    START  Opções"
+                android:text="Ⓐ Jogar    Ⓑ Apagar    Ⓨ Reler    ▲ Menu"
                 android:textColor="@color/dimmer"
                 android:textSize="11sp" />
         </LinearLayout>

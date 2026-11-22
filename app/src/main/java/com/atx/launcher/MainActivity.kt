@@ -341,15 +341,6 @@ class MainActivity : Activity() {
     private val topItems: List<TopItem> by lazy {
         listOf(
             TopItem({ R.drawable.ic_apps }, "Apps") { openAllApps() },
-            TopItem({ R.drawable.ic_refresh }, "Reler") { toast("Relendo pastas…"); reload(true) },
-            TopItem({ R.drawable.ic_folder }, "Pastas") { openFolders() },
-            TopItem({ if (prefs.sounds) R.drawable.ic_sound_on else R.drawable.ic_sound_off }, "Sons") {
-                prefs.sounds = !prefs.sounds
-                sfx.enabled = prefs.sounds
-                if (prefs.sounds) sfx.move()
-                toast(if (prefs.sounds) "Sons ligados" else "Sons desligados")
-                renderTopMenu()
-            },
             TopItem({ R.drawable.ic_settings }, "Opções") { sfx.open(); openSettings() }
         )
     }
