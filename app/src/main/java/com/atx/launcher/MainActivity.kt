@@ -24,7 +24,9 @@ import android.os.SystemClock
 import android.provider.DocumentsContract
 import android.provider.Settings
 import android.util.TypedValue
+import android.view.InputDevice
 import android.view.KeyEvent
+import android.view.MotionEvent
 import android.view.View
 import android.widget.HorizontalScrollView
 import android.widget.ImageView
@@ -137,13 +139,21 @@ class MainActivity : Activity() {
 
         renderTopMenu()
 
-        prefs.lastSection?.let { name ->
-            try { pendingSection = Section.valueOf(name) } catch (_: Exception) { }
-        }
+        pendingSection = Section.FAVORITES
         ensureStorage()
     }
 
     private var pendingSection: Section? = null
+
+    override fun onNewIntent(intent: Intent?) {
+        super.onNewIntent(intent)
+        if (intent?.hasCategory(Intent.CATEGORY_HOME) == true && sections.isNotEmpty()) {
+            setTopFocus(-1)
+            val fav = sections.indexOfFirst { it.first == Section.FAVORITES }
+            val target = if (fav >= 0 && sections[fav].second.isNotEmpty()) fav else sections.indexOfFirst { it.first == Section.GAMES }
+            if (target >= 0 && target != secIndex) { secIndex = target; renderTabs(); showSection(false) }
+        }
+    }
 
     override fun onResume() {
         super.onResume()
@@ -291,6 +301,7 @@ class MainActivity : Activity() {
             }
         }
 
+        val starting = pendingSection
         val prevSection = currentSection() ?: pendingSection
         pendingSection = null
 
@@ -298,9 +309,12 @@ class MainActivity : Activity() {
         val games = (lastApps.first + lastRoms[Section.GAMES].orEmpty())
             .sortedBy { it.title.lowercase(Locale.ROOT) }
         val favs = prefs.favorites()
-        sections = listOf(Section.GAMES to games, Section.FAVORITES to games.filter { it.id in favs })
+        val favList = games.filter { it.id in favs }
+        sections = listOf(Section.FAVORITES to favList, Section.GAMES to games)
 
-        val idx = sections.indexOfFirst { it.first == prevSection }
+        // Abre em FAVORITOS; sem favoritos ainda, cai em JOGOS.
+        val target = if (starting == Section.FAVORITES && favList.isEmpty()) Section.GAMES else prevSection
+        val idx = sections.indexOfFirst { it.first == target }
         secIndex = if (idx >= 0) idx else 0
         renderTabs()
         showSection(false)
@@ -373,8 +387,12 @@ class MainActivity : Activity() {
         }
     }
 
+    private val topTimeout = Runnable { if (topFocus >= 0) { topFocus = -1; renderTopMenu() } }
+
     private fun setTopFocus(i: Int) {
         val n = i.coerceIn(-1, topItems.size - 1)
+        main.removeCallbacks(topTimeout)
+        if (n >= 0) main.postDelayed(topTimeout, 6000)
         if (n == topFocus) return
         topFocus = n
         sfx.move()
@@ -383,7 +401,13 @@ class MainActivity : Activity() {
 
     /** Controle quando o foco está no menu superior. */
     private fun topMenuKey(code: Int, first: Boolean) {
+        main.removeCallbacks(topTimeout)
+        main.postDelayed(topTimeout, 6000)
         when (code) {
+            KeyEvent.KEYCODE_BUTTON_R1, KeyEvent.KEYCODE_BUTTON_L1 -> if (first) {
+                setTopFocus(-1)
+                switchSection(if (code == KeyEvent.KEYCODE_BUTTON_R1) 1 else -1)
+            }
             KeyEvent.KEYCODE_DPAD_LEFT -> if (topFocus > 0) setTopFocus(topFocus - 1)
             KeyEvent.KEYCODE_DPAD_RIGHT -> if (topFocus < topItems.size - 1) setTopFocus(topFocus + 1)
             KeyEvent.KEYCODE_DPAD_DOWN, KeyEvent.KEYCODE_BUTTON_B -> if (first) setTopFocus(-1)
@@ -993,9 +1017,78 @@ class MainActivity : Activity() {
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
         val code = event.keyCode
         if (code !in handledKeys) return super.dispatchKeyEvent(event)
+        // Controle que manda o direcional como tecla: não ler também o eixo HAT (evita passo duplo)
+        if (code == KeyEvent.KEYCODE_DPAD_LEFT || code == KeyEvent.KEYCODE_DPAD_RIGHT ||
+            code == KeyEvent.KEYCODE_DPAD_UP || code == KeyEvent.KEYCODE_DPAD_DOWN) dpadAsKeys = true
         if (event.action != KeyEvent.ACTION_DOWN) return true
-        val first = event.repeatCount == 0
-        if (topFocus >= 0) { topMenuKey(code, first); return true }
+        handleKey(code, event.repeatCount == 0)
+        return true
+    }
+
+    private var dpadAsKeys = false
+
+    // ---------- analógico e direcional (HAT) lidos direto, sem a conversão automática do Android
+
+    private var hatX = 0
+    private var hatY = 0
+    private var stickX = 0
+    private var repeatCode = 0
+    private val repeater = object : Runnable {
+        override fun run() {
+            if (repeatCode == 0) return
+            handleKey(repeatCode, false)
+            main.postDelayed(this, 110)
+        }
+    }
+
+    private fun dirPress(code: Int) {
+        handleKey(code, true)
+        main.removeCallbacks(repeater)
+        if (code == KeyEvent.KEYCODE_DPAD_LEFT || code == KeyEvent.KEYCODE_DPAD_RIGHT) {
+            repeatCode = code
+            main.postDelayed(repeater, 380)
+        } else repeatCode = 0
+    }
+
+    private fun dirRelease() {
+        repeatCode = 0
+        main.removeCallbacks(repeater)
+    }
+
+    override fun dispatchGenericMotionEvent(ev: MotionEvent): Boolean {
+        val joy = (ev.source and InputDevice.SOURCE_JOYSTICK) == InputDevice.SOURCE_JOYSTICK
+        if (!joy || ev.action != MotionEvent.ACTION_MOVE) return super.dispatchGenericMotionEvent(ev)
+        // Direcional digital reportado como eixo HAT
+        val hx = ev.getAxisValue(MotionEvent.AXIS_HAT_X)
+        val hy = ev.getAxisValue(MotionEvent.AXIS_HAT_Y)
+        val nhx = if (hx > 0.5f) 1 else if (hx < -0.5f) -1 else 0
+        val nhy = if (hy > 0.5f) 1 else if (hy < -0.5f) -1 else 0
+        if (dpadAsKeys) { hatX = nhx; hatY = nhy }
+        if (nhx != hatX) {
+            hatX = nhx
+            if (nhx != 0) dirPress(if (nhx > 0) KeyEvent.KEYCODE_DPAD_RIGHT else KeyEvent.KEYCODE_DPAD_LEFT) else dirRelease()
+        }
+        if (nhy != hatY) {
+            hatY = nhy
+            if (nhy != 0) dirPress(if (nhy > 0) KeyEvent.KEYCODE_DPAD_DOWN else KeyEvent.KEYCODE_DPAD_UP) else dirRelease()
+        }
+        // Analógico esquerdo: só para os lados, com inclinação firme (evita toques sem querer)
+        val sx = ev.getAxisValue(MotionEvent.AXIS_X)
+        val ns = when {
+            sx > 0.75f -> 1
+            sx < -0.75f -> -1
+            kotlin.math.abs(sx) < 0.35f -> 0
+            else -> stickX
+        }
+        if (ns != stickX) {
+            stickX = ns
+            if (ns != 0) dirPress(if (ns > 0) KeyEvent.KEYCODE_DPAD_RIGHT else KeyEvent.KEYCODE_DPAD_LEFT) else dirRelease()
+        }
+        return true
+    }
+
+    private fun handleKey(code: Int, first: Boolean) {
+        if (topFocus >= 0) { topMenuKey(code, first); return }
         when (code) {
             KeyEvent.KEYCODE_DPAD_RIGHT -> moveSel(1)
             KeyEvent.KEYCODE_DPAD_LEFT -> moveSel(-1)
@@ -1013,6 +1106,5 @@ class MainActivity : Activity() {
             KeyEvent.KEYCODE_BUTTON_B -> if (first) deleteSelected()
             else -> { } // Voltar: ignorado na tela inicial
         }
-        return true
     }
 }
