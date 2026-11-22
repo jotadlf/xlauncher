@@ -56,6 +56,25 @@ class EmulatorActivity : ComponentActivity() {
     private var lastInput = android.os.SystemClock.uptimeMillis()
     private var paused = false
 
+    // tempo jogado: conta só com o jogo rodando (sem menu, sem tela apagada)
+    private var playingSince = 0L
+    private fun clockStart() { if (playingSince == 0L && retro != null) playingSince = android.os.SystemClock.elapsedRealtime() }
+    private fun clockStop() {
+        if (playingSince == 0L) return
+        PlayTime.add(this, "rom:" + File(gamePath).absolutePath, android.os.SystemClock.elapsedRealtime() - playingSince)
+        playingSince = 0L
+    }
+
+    override fun onResume() {
+        super.onResume()
+        if (!paused) clockStart()
+    }
+
+    override fun onPause() {
+        clockStop()
+        super.onPause()
+    }
+
     /** Tela acesa só enquanto se joga: pausado ou 5 min sem toque/botão, o Android pode apagar a tela. */
     private val idleCheck = object : Runnable {
         override fun run() {
@@ -245,6 +264,7 @@ class EmulatorActivity : ComponentActivity() {
         container.addView(tp, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
         pad = tp
         updatePad()
+        clockStart()
         ui.postDelayed(idleCheck, 30_000)
         (getSystemService(Context.INPUT_SERVICE) as? android.hardware.input.InputManager)?.registerInputDeviceListener(inputListener, null)
 
@@ -364,6 +384,7 @@ class EmulatorActivity : ComponentActivity() {
     private fun pauseEmu() {
         pad?.releaseAll()
         paused = true
+        clockStop()
         val v = retro ?: return
         v.keepScreenOn = false
         v.audioEnabled = false
@@ -372,6 +393,7 @@ class EmulatorActivity : ComponentActivity() {
 
     private fun resumeEmu() {
         paused = false
+        clockStart()
         lastInput = android.os.SystemClock.uptimeMillis()
         val v = retro ?: return
         v.keepScreenOn = true

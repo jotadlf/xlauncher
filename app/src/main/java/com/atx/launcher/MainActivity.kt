@@ -168,6 +168,7 @@ class MainActivity : Activity() {
         hideSystemUi()
         tick.run()
         reload(false)
+        refreshPlayTimes()
         maybeAskHome()
     }
 
@@ -641,6 +642,50 @@ class MainActivity : Activity() {
         menu(g.title, entries)
     }
 
+    // ---------- tempo jogado
+
+    private var romTimes: Map<String, Long> = emptyMap()
+    private var appTimes: Map<String, Long> = emptyMap()
+    private var usageAccess = false
+
+    private fun refreshPlayTimes() {
+        io.execute {
+            val r = PlayTime.roms(this)
+            val ok = PlayTime.hasUsageAccess(this)
+            val a = if (ok) PlayTime.apps(this) else emptyMap()
+            main.post {
+                val changed = r != romTimes || a != appTimes || ok != usageAccess
+                romTimes = r; appTimes = a; usageAccess = ok
+                if (changed) adapter.notifyDataSetChanged()
+                maybeAskUsage()
+            }
+        }
+    }
+
+    /** Texto do tempo jogado, ou null quando não se aplica (apps, ou Android sem permissão). */
+    fun playTimeText(g: Game): String? {
+        if (g.file != null) return PlayTime.format(romTimes[g.id] ?: 0L)
+        val pkg = g.pkg ?: return null
+        if (g.section != Section.GAMES || !usageAccess) return null
+        return PlayTime.format(appTimes[pkg] ?: 0L)
+    }
+
+    private fun openUsageSettings() {
+        try { startActivity(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS)) }
+        catch (_: Exception) { try { startActivity(Intent(Settings.ACTION_SETTINGS)) } catch (_: Exception) { } }
+    }
+
+    /** Pede uma vez o "Acesso ao uso" (tempo dos jogos Android). */
+    private fun maybeAskUsage() {
+        if (usageAccess || prefs.askedUsage || !prefs.askedHome) return
+        if (lastApps.first.isEmpty()) return
+        prefs.askedUsage = true
+        StyledMenu.show(this, "Tempo dos jogos Android", listOf(
+            Pair("Permitir", { openUsageSettings() }),
+            Pair("Agora não", {})
+        ), onFocus = { sfx.move() }, message = "Para mostrar quanto tempo você jogou cada jogo Android, ative o XLauncher em \"Acesso ao uso\". Dá para fazer depois em Opções.")
+    }
+
     fun onCardClick(p: Int) {
         if (p == adapter.selected) launchSelected() else select(p)
     }
@@ -939,6 +984,7 @@ class MainActivity : Activity() {
             GraphicsPrefs.setFilter(this, (GraphicsPrefs.filter(this) + 1) % GraphicsPrefs.filterNames.size)
             openSettings(menuClicked)
         }
+        item("Tempo dos jogos Android: ${if (PlayTime.hasUsageAccess(this)) "ativo" else "desativado"}") { openUsageSettings() }
         item("Capas online: ${if (prefs.onlineCovers) "ligado" else "desligado"}") {
             prefs.onlineCovers = !prefs.onlineCovers
             resetCovers()

@@ -24,6 +24,7 @@ class CardAdapter(private val act: MainActivity) : RecyclerView.Adapter<CardAdap
         val mini: ImageView = v.findViewById(R.id.mini)
         val top: TextView = v.findViewById(R.id.top)
         val fav: TextView = v.findViewById(R.id.fav)
+        val time: TextView = v.findViewById(R.id.time)
     }
 
     override fun getItemCount() = items.size
@@ -44,6 +45,7 @@ class CardAdapter(private val act: MainActivity) : RecyclerView.Adapter<CardAdap
         h.name.typeface = Fonts.semi(v.context)
         h.name.textSize = 14f
         h.badge.typeface = Fonts.bold(v.context)
+        h.time.typeface = Fonts.semi(v.context)
         v.setOnClickListener {
             val p = h.bindingAdapterPosition
             if (p != RecyclerView.NO_POSITION) act.onCardClick(p)
@@ -75,6 +77,13 @@ class CardAdapter(private val act: MainActivity) : RecyclerView.Adapter<CardAdap
         h.card.setBackgroundResource(R.drawable.card_bg)
         h.top.text = g.title
         h.fav.visibility = if (act.isFavorite(g)) View.VISIBLE else View.GONE
+        // tempo jogado: só jogos (PSP sempre; Android com "Acesso ao uso" liberado)
+        val t = if (wide) null else act.playTimeText(g)
+        h.time.text = t ?: ""
+        h.time.visibility = if (t != null) View.VISIBLE else View.GONE
+        val nlp = h.name.layoutParams as FrameLayout.LayoutParams
+        val nb = if (t != null) (30 * h.card.resources.displayMetrics.density).toInt() else 0
+        if (nlp.bottomMargin != nb) { nlp.bottomMargin = nb; h.name.layoutParams = nlp }
         applySelection(h, position, false)
         h.name.text = g.title
         if (wide && g.pkg != null) {
