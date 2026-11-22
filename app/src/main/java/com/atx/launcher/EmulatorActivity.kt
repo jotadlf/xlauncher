@@ -56,16 +56,14 @@ class EmulatorActivity : ComponentActivity() {
     private lateinit var gameTitle: String
     private lateinit var sfx: Sfx
 
-    private val prefs by lazy { getSharedPreferences("emu", Context.MODE_PRIVATE) }
-
-    private val qualityNames = listOf("Desempenho", "Equilibrado", "Alto", "Máximo")
-    private val filterNames = listOf("Suave", "Nítido", "Realce de bordas")
+    private val qualityNames = GraphicsPrefs.qualityNames
+    private val filterNames = GraphicsPrefs.filterNames
     private var quality: Int
-        get() = prefs.getInt("quality", 1)
-        set(v) { prefs.edit().putInt("quality", v).apply() }
+        get() = GraphicsPrefs.quality(this)
+        set(v) = GraphicsPrefs.setQuality(this, v)
     private var screenFilter: Int
-        get() = prefs.getInt("filter", 0)
-        set(v) { prefs.edit().putInt("filter", v).apply() }
+        get() = GraphicsPrefs.filter(this)
+        set(v) = GraphicsPrefs.setFilter(this, v)
 
     /** Opções do núcleo PPSSPP para cada nível de gráfico. */
     private fun graphics(q: Int): Array<Variable> {

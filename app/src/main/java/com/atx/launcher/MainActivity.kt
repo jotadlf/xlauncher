@@ -297,7 +297,8 @@ class MainActivity : Activity() {
         // Aba única: jogos Android + PSP, em ordem alfabética.
         val games = (lastApps.first + lastRoms[Section.GAMES].orEmpty())
             .sortedBy { it.title.lowercase(Locale.ROOT) }
-        sections = listOf(Section.GAMES to games)
+        val favs = prefs.favorites()
+        sections = listOf(Section.GAMES to games, Section.FAVORITES to games.filter { it.id in favs })
 
         val idx = sections.indexOfFirst { it.first == prevSection }
         secIndex = if (idx >= 0) idx else 0
@@ -447,7 +448,7 @@ class MainActivity : Activity() {
         val g = selectedGame()
         titleView.visibility = if (g == null) View.VISIBLE else View.GONE
         if (g == null) {
-            titleView.text = "Nenhum jogo"
+            titleView.text = if (currentSection() == Section.FAVORITES) "Nenhum favorito · aperte Ⓧ num jogo para marcar" else "Nenhum jogo"
             sub.text = ""
             scheduleBackground()
             return
@@ -653,6 +654,16 @@ class MainActivity : Activity() {
         lastLoad = 0L // atualiza a lista ao voltar (recentes)
     }
 
+    fun isFavorite(g: Game) = prefs.isFavorite(g.id)
+
+    private fun toggleFavorite() {
+        val g = selectedGame() ?: return
+        val on = prefs.toggleFavorite(g.id)
+        sfx.section()
+        toast(if (on) "★ ${g.title} nos favoritos" else "${g.title} saiu dos favoritos")
+        rebuild(null, null, null)
+    }
+
     private fun toggleGameFlag() {
         val g = selectedGame() ?: return
         val pkg = g.pkg
@@ -758,6 +769,16 @@ class MainActivity : Activity() {
             prefs.sounds = !prefs.sounds
             sfx.enabled = prefs.sounds
             renderTopMenu()
+            openSettings(menuClicked)
+        }
+        item("Gráficos PSP: ${GraphicsPrefs.qualityNames[GraphicsPrefs.quality(this)]}") {
+            val q = (GraphicsPrefs.quality(this) + 1) % GraphicsPrefs.qualityNames.size
+            GraphicsPrefs.setQuality(this, q)
+            if (q >= 2) toast("Pode pesar no desempenho")
+            openSettings(menuClicked)
+        }
+        item("Filtro de tela: ${GraphicsPrefs.filterNames[GraphicsPrefs.filter(this)]}") {
+            GraphicsPrefs.setFilter(this, (GraphicsPrefs.filter(this) + 1) % GraphicsPrefs.filterNames.size)
             openSettings(menuClicked)
         }
         item("Capas online: ${if (prefs.onlineCovers) "ligado" else "desligado"}") {
@@ -980,12 +1001,12 @@ class MainActivity : Activity() {
             KeyEvent.KEYCODE_DPAD_LEFT -> moveSel(-1)
             KeyEvent.KEYCODE_BUTTON_R2 -> moveSel(8)
             KeyEvent.KEYCODE_BUTTON_L2 -> moveSel(-8)
-            KeyEvent.KEYCODE_DPAD_DOWN, KeyEvent.KEYCODE_BUTTON_R1 -> if (first) switchSection(1)
+            KeyEvent.KEYCODE_BUTTON_R1 -> if (first) switchSection(1)
             KeyEvent.KEYCODE_DPAD_UP -> if (first) setTopFocus(0)
             KeyEvent.KEYCODE_BUTTON_L1 -> if (first) switchSection(-1)
             KeyEvent.KEYCODE_BUTTON_A, KeyEvent.KEYCODE_DPAD_CENTER,
             KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_NUMPAD_ENTER -> if (first) launchSelected()
-            KeyEvent.KEYCODE_BUTTON_X -> if (first) toggleGameFlag()
+            KeyEvent.KEYCODE_BUTTON_X -> if (first) toggleFavorite()
             KeyEvent.KEYCODE_BUTTON_Y -> if (first) { toast("Atualizando…"); reload(true) }
             KeyEvent.KEYCODE_BUTTON_START, KeyEvent.KEYCODE_BUTTON_SELECT,
             KeyEvent.KEYCODE_MENU -> if (first) { sfx.open(); openSettings() }

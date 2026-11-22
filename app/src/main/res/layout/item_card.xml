@@ -67,6 +67,19 @@
             android:visibility="gone" />
 
         <TextView
+            android:id="@+id/fav"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_gravity="top|right"
+            android:layout_margin="6dp"
+            android:shadowColor="#CC000000"
+            android:shadowRadius="4"
+            android:text="★"
+            android:textColor="#FFD54F"
+            android:textSize="18sp"
+            android:visibility="gone" />
+
+        <TextView
             android:id="@+id/name"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"

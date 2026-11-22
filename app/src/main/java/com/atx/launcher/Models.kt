@@ -5,6 +5,7 @@ import java.io.File
 
 enum class Section(val label: String) {
     GAMES("JOGOS"),
+    FAVORITES("FAVORITOS"),
     APPS("APPS")
 }
 
@@ -82,6 +83,16 @@ class Prefs(ctx: Context) {
         val a = forcedApps().toMutableSet()
         if (game) { g.add(pkg); a.remove(pkg) } else { a.add(pkg); g.remove(pkg) }
         sp.edit().putStringSet("forceGame", g).putStringSet("forceApp", a).apply()
+    }
+
+    fun favorites(): Set<String> = HashSet(sp.getStringSet("favorites", emptySet()) ?: emptySet())
+    fun isFavorite(id: String) = id in (sp.getStringSet("favorites", emptySet()) ?: emptySet())
+    /** Alterna a estrela; devolve o novo estado. */
+    fun toggleFavorite(id: String): Boolean {
+        val f = favorites().toMutableSet()
+        val now = if (id in f) { f.remove(id); false } else { f.add(id); true }
+        sp.edit().putStringSet("favorites", f).apply()
+        return now
     }
 
     fun recent(): List<String> {

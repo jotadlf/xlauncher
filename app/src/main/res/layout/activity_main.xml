@@ -127,7 +127,7 @@
                 android:layout_height="wrap_content"
                 android:layout_marginTop="6dp"
                 android:singleLine="true"
-                android:text="Ⓐ Jogar    Ⓑ Apagar    Ⓨ Reler    ▲ Menu"
+                android:text="Ⓐ Jogar    Ⓑ Apagar    Ⓧ Favorito    L1 R1 Abas    ▲ Menu"
                 android:textColor="@color/dimmer"
                 android:textSize="11sp" />
         </LinearLayout>

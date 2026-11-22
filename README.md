@@ -22,7 +22,8 @@ Outras pastas: START → Pastas de ROMs. ROM nova: **Y**.
 | L2 R2 | Pular 8 |
 | A | Jogar |
 | B | Apagar jogo PSP / desinstalar jogo Android (com confirmação) |
-| X | Remover app Android dos JOGOS |
+| X | Marcar/desmarcar favorito (★) |
+| L1 R1 | Trocar aba: JOGOS / FAVORITOS |
 | Y | Reler pastas |
 | ▲ | Menu superior: Apps · Opções |
 | START | Opções completas |

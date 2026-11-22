@@ -21,6 +21,7 @@ class CardAdapter(private val act: MainActivity) : RecyclerView.Adapter<CardAdap
         val badge: TextView = v.findViewById(R.id.badge)
         val mini: ImageView = v.findViewById(R.id.mini)
         val top: TextView = v.findViewById(R.id.top)
+        val fav: TextView = v.findViewById(R.id.fav)
     }
 
     override fun getItemCount() = items.size
@@ -50,6 +51,7 @@ class CardAdapter(private val act: MainActivity) : RecyclerView.Adapter<CardAdap
     override fun onBindViewHolder(h: VH, position: Int) {
         val g = items[position]
         h.top.text = g.title
+        h.fav.visibility = if (act.isFavorite(g)) View.VISIBLE else View.GONE
         applySelection(h, position, false)
         h.name.text = g.title
         if (g.pkg != null) {
