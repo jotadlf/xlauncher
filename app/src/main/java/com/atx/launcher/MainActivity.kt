@@ -206,7 +206,7 @@ class MainActivity : Activity() {
             val level = b?.getIntExtra(BatteryManager.EXTRA_LEVEL, -1) ?: -1
             val scale = b?.getIntExtra(BatteryManager.EXTRA_SCALE, 100) ?: 100
             clock.text = if (level >= 0 && scale > 0) "${level * 100 / scale}%   $time" else time
-            main.postDelayed(this, 30_000)
+            main.postDelayed(this, 60_000)
         }
     }
 
@@ -255,9 +255,12 @@ class MainActivity : Activity() {
 
     private fun reload(force: Boolean) {
         if (loading) return
-        if (!force && sections.isNotEmpty() && SystemClock.elapsedRealtime() - lastLoad < 20_000) {
-            rebuild(null, null, null)
-            return
+        if (!force && sections.isNotEmpty()) {
+            // Voltar à tela inicial: só confere os apps (rápido). Pastas de ROMs: no máximo a cada 15 min ou com Ⓨ.
+            if (SystemClock.elapsedRealtime() - lastLoad < 15 * 60_000L) {
+                refreshApps { }
+                return
+            }
         }
         loading = true
         io.execute {

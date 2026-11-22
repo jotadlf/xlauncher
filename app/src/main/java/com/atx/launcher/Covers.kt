@@ -316,6 +316,13 @@ class CoverManager(ctx: Context) {
 
     // ---------- rede ----------
 
+    /** Sem rede: evita novas tentativas por 30 min (economiza bateria). */
+    @Volatile private var offlineUntil = 0L
+    private fun offline() = System.currentTimeMillis() < offlineUntil
+    private fun markOffline(e: Throwable) {
+        if (e is java.io.IOException) offlineUntil = System.currentTimeMillis() + 30 * 60_000L
+    }
+
     private fun open(url: String): HttpURLConnection {
         val c = URL(url).openConnection() as HttpURLConnection
         c.connectTimeout = 10000
@@ -325,6 +332,7 @@ class CoverManager(ctx: Context) {
     }
 
     private fun httpText(url: String, github: Boolean = true): String? {
+        if (offline()) return null
         var c: HttpURLConnection? = null
         return try {
             c = open(url)
@@ -335,7 +343,8 @@ class CoverManager(ctx: Context) {
             }
             if (c.responseCode != 200) null
             else c.inputStream.bufferedReader().use { it.readText() }
-        } catch (_: Throwable) {
+        } catch (e: Throwable) {
+            markOffline(e)
             null
         } finally {
             c?.disconnect()
@@ -347,6 +356,7 @@ class CoverManager(ctx: Context) {
             URLEncoder.encode(name, "UTF-8").replace("+", "%20") + ".png", dest, maxW)
 
     private fun downloadUrl(url: String, dest: File, maxW: Int): Boolean {
+        if (offline()) return false
         var c: HttpURLConnection? = null
         try {
             c = open(url)
@@ -366,7 +376,8 @@ class CoverManager(ctx: Context) {
             FileOutputStream(tmp).use { bmp.compress(Bitmap.CompressFormat.JPEG, 85, it) }
             bmp.recycle()
             return tmp.renameTo(dest)
-        } catch (_: Throwable) {
+        } catch (e: Throwable) {
+            markOffline(e)
             return false
         } finally {
             c?.disconnect()

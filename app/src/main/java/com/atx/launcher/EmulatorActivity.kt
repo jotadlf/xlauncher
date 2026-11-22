@@ -52,6 +52,24 @@ class EmulatorActivity : ComponentActivity() {
     private var retro: GLRetroView? = null
     private var pad: TouchPad? = null
     private var physicalInput = false
+    private val ui = android.os.Handler(android.os.Looper.getMainLooper())
+    private var lastInput = android.os.SystemClock.uptimeMillis()
+    private var paused = false
+
+    /** Tela acesa só enquanto se joga: pausado ou 5 min sem toque/botão, o Android pode apagar a tela. */
+    private val idleCheck = object : Runnable {
+        override fun run() {
+            val idle = android.os.SystemClock.uptimeMillis() - lastInput > 5 * 60_000L
+            retro?.keepScreenOn = !paused && !idle
+            ui.postDelayed(this, 30_000)
+        }
+    }
+
+    private fun touched() {
+        lastInput = android.os.SystemClock.uptimeMillis()
+        val v = retro ?: return
+        if (!paused && !v.keepScreenOn) v.keepScreenOn = true
+    }
     private val inputListener = object : android.hardware.input.InputManager.InputDeviceListener {
         override fun onInputDeviceAdded(deviceId: Int) { physicalInput = false; updatePad() }
         override fun onInputDeviceRemoved(deviceId: Int) { physicalInput = false; updatePad() }
@@ -217,8 +235,8 @@ class EmulatorActivity : ComponentActivity() {
         // controle virtual por cima do jogo
         val tp = TouchPad(
             this,
-            onKey = { k, down -> retro?.sendKeyEvent(if (down) KeyEvent.ACTION_DOWN else KeyEvent.ACTION_UP, k, 0) },
-            onStick = { x, y -> retro?.sendMotionEvent(GLRetroView.MOTION_SOURCE_ANALOG_LEFT, x, y, 0) },
+            onKey = { k, down -> touched(); retro?.sendKeyEvent(if (down) KeyEvent.ACTION_DOWN else KeyEvent.ACTION_UP, k, 0) },
+            onStick = { x, y -> touched(); retro?.sendMotionEvent(GLRetroView.MOTION_SOURCE_ANALOG_LEFT, x, y, 0) },
             onMenu = { openMenu() }
         )
         tp.analog = GraphicsPrefs.padAnalog(this)
@@ -226,6 +244,7 @@ class EmulatorActivity : ComponentActivity() {
         container.addView(tp, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
         pad = tp
         updatePad()
+        ui.postDelayed(idleCheck, 30_000)
         (getSystemService(Context.INPUT_SERVICE) as? android.hardware.input.InputManager)?.registerInputDeviceListener(inputListener, null)
 
         lifecycleScope.launch {
@@ -295,6 +314,7 @@ class EmulatorActivity : ComponentActivity() {
     }
 
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        touched()
         val view = retro ?: return super.dispatchKeyEvent(event)
         if (menu != null) return super.dispatchKeyEvent(event)
         val k = event.keyCode
@@ -327,6 +347,7 @@ class EmulatorActivity : ComponentActivity() {
     }
 
     override fun dispatchGenericMotionEvent(event: MotionEvent): Boolean {
+        touched()
         val view = retro
         if (view != null && menu == null && (event.source and android.view.InputDevice.SOURCE_JOYSTICK) == android.view.InputDevice.SOURCE_JOYSTICK) {
             view.sendMotionEvent(GLRetroView.MOTION_SOURCE_DPAD, event.getAxisValue(MotionEvent.AXIS_HAT_X), event.getAxisValue(MotionEvent.AXIS_HAT_Y), 0)
@@ -341,13 +362,18 @@ class EmulatorActivity : ComponentActivity() {
 
     private fun pauseEmu() {
         pad?.releaseAll()
+        paused = true
         val v = retro ?: return
+        v.keepScreenOn = false
         v.audioEnabled = false
         v.onPause()
     }
 
     private fun resumeEmu() {
+        paused = false
+        lastInput = android.os.SystemClock.uptimeMillis()
         val v = retro ?: return
+        v.keepScreenOn = true
         v.onResume()
         v.audioEnabled = true
         hideSystemUi()
@@ -422,7 +448,19 @@ class EmulatorActivity : ComponentActivity() {
         finish()
     }
 
+    /** Saiu pelo botão Início ou trocou de app: salva o ponto e fecha o emulador (não fica gastando em segundo plano). */
+    override fun onStop() {
+        super.onStop()
+        if (!isFinishing && !isChangingConfigurations && retro != null) {
+            saveState("auto", null)
+            // tela apagada (botão de energia): mantém o jogo; foi para outro app/Início: fecha
+            val pm = getSystemService(Context.POWER_SERVICE) as? android.os.PowerManager
+            if (pm?.isInteractive != false) finish()
+        }
+    }
+
     override fun onDestroy() {
+        ui.removeCallbacksAndMessages(null)
         try { (getSystemService(Context.INPUT_SERVICE) as? android.hardware.input.InputManager)?.unregisterInputDeviceListener(inputListener) } catch (_: Exception) { }
         super.onDestroy()
         try { sfx.release() } catch (_: Exception) { }
