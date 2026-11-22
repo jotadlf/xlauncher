@@ -45,3 +45,9 @@ Interno (núcleo PPSSPP do libretro, já dentro do APK). Não precisa instalar n
 
 ## Fonte
 Rajdhani (Indian Type Foundry), SIL Open Font License 1.1.
+
+## Dados e backup
+Tudo fica em `Armazenamento/XLauncher/` e sobrevive a desinstalar:
+- `PSP/SAVEDATA` — saves dos jogos
+- `states/` — ponto automático e estados salvos
+- `config/backup.json` — favoritos, apps, tempo jogado, configurações (restaurado sozinho ao reinstalar)

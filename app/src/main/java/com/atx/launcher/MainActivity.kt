@@ -167,7 +167,14 @@ class MainActivity : Activity() {
         super.onResume()
         hideSystemUi()
         tick.run()
-        reload(false)
+        // reinstalação: recupera favoritos, apps, tempo jogado e configurações da pasta XLauncher
+        if (hasStorage() && !Backup.checked(this) && Backup.restoreIfNeeded(this)) {
+            toast("Configurações recuperadas da pasta XLauncher")
+            sfx.enabled = prefs.sounds
+            GraphicsPrefs.applyBrightness(this)
+            lastLoad = 0L
+            reload(true)
+        } else reload(false)
         refreshPlayTimes()
         maybeAskHome()
     }
@@ -176,6 +183,7 @@ class MainActivity : Activity() {
         super.onPause()
         main.removeCallbacks(tick)
         currentSection()?.let { prefs.lastSection = it.name }
+        if (hasStorage()) io.execute { Backup.export(this) }
     }
 
     override fun onDestroy() {

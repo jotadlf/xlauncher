@@ -173,7 +173,20 @@ class EmulatorActivity : ComponentActivity() {
         }
     }
 
-    private val statesDir by lazy { File(filesDir, "states").apply { mkdirs() } }
+    /** Estados em Armazenamento/XLauncher/states (não somem ao desinstalar); copia os antigos da memória interna. */
+    private val statesDir by lazy {
+        val ext = File(Backup.root(), "states")
+        val internal = File(filesDir, "states")
+        try {
+            ext.mkdirs()
+            if (ext.isDirectory && ext.canWrite()) {
+                internal.listFiles()?.forEach { f -> val t = File(ext, f.name); if (!t.exists()) f.copyTo(t) }
+                ext
+            } else internal.apply { mkdirs() }
+        } catch (_: Exception) {
+            internal.apply { mkdirs() }
+        }
+    }
     private fun stateFile(slot: String) = File(statesDir, Integer.toHexString(gamePath.hashCode()) + "_$slot.state")
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -467,6 +480,8 @@ class EmulatorActivity : ComponentActivity() {
 
     private fun exitGame() {
         saveState("auto", null)
+        clockStop()
+        Backup.export(this)
         menu = null
         finish()
     }
@@ -476,6 +491,8 @@ class EmulatorActivity : ComponentActivity() {
         super.onStop()
         if (!isFinishing && !isChangingConfigurations && retro != null) {
             saveState("auto", null)
+            clockStop()
+            Backup.export(this)
             // tela apagada (botão de energia): mantém o jogo; foi para outro app/Início: fecha
             val pm = getSystemService(Context.POWER_SERVICE) as? android.os.PowerManager
             if (pm?.isInteractive != false) finish()
