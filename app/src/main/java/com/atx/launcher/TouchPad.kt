@@ -63,10 +63,23 @@ class TouchPad(
 
     private val fill = Paint(Paint.ANTI_ALIAS_FLAG)
     private val stroke = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
-    private val text = Paint(Paint.ANTI_ALIAS_FLAG).apply { textAlign = Paint.Align.CENTER; color = Color.WHITE }
+    private val text = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        textAlign = Paint.Align.CENTER
+        color = Color.WHITE
+        setShadowLayer(4f, 0f, 1f, 0xCC000000.toInt())
+    }
+    /** contorno escuro por fora: mantém o botão visível em fundo claro */
+    private val outline = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; color = 0x99000000.toInt() }
+
+    // cores: miolo escuro translúcido + borda branca (aparece em fundo claro e escuro)
+    private val cFill = 0x59000000
+    private val cFillOn = 0xB37CC4FF.toInt()
+    private val cStroke = 0xD9FFFFFF.toInt()
+    private val cStrokeOn = 0xFFFFFFFF.toInt()
 
     init {
         isClickable = true
+        setLayerType(LAYER_TYPE_SOFTWARE, null) // sombra do texto
         text.typeface = Fonts.bold(ctx)
     }
 
@@ -90,7 +103,8 @@ class TouchPad(
         menuBtn.apply { cx = w / 2f; cy = u * 0.08f; r = br * 0.6f }
         modeBtn.apply { cx = padCx + padR * 1.15f; cy = padCy + padR * 1.05f; r = br * 0.45f }
         text.textSize = br * 0.9f
-        stroke.strokeWidth = u * 0.004f
+        stroke.strokeWidth = u * 0.005f
+        outline.strokeWidth = u * 0.004f
     }
 
     // ------------------------------------------------------------------ desenho
@@ -101,11 +115,13 @@ class TouchPad(
     }
 
     private fun drawBtn(c: Canvas, b: Btn, on: Boolean) {
-        fill.color = if (on) 0x8C7CC4FF.toInt() else 0x40FFFFFF
-        stroke.color = if (on) 0xFF7CC4FF.toInt() else 0x80FFFFFF.toInt()
+        fill.color = if (on) cFillOn else cFill
+        stroke.color = if (on) cStrokeOn else cStroke
         if (b.pill) {
             val rr = pillRect(b)
+            val o = RectF(rr).apply { inset(-stroke.strokeWidth, -stroke.strokeWidth) }
             c.drawRoundRect(rr, rr.height() / 2, rr.height() / 2, fill)
+            c.drawRoundRect(o, o.height() / 2, o.height() / 2, outline)
             c.drawRoundRect(rr, rr.height() / 2, rr.height() / 2, stroke)
             val old = text.textSize
             if (b.label.length > 2) text.textSize = old * 0.5f
@@ -113,6 +129,7 @@ class TouchPad(
             text.textSize = old
         } else {
             c.drawCircle(b.cx, b.cy, b.r, fill)
+            c.drawCircle(b.cx, b.cy, b.r + stroke.strokeWidth, outline)
             c.drawCircle(b.cx, b.cy, b.r, stroke)
             c.drawText(b.label, b.cx, b.cy - (text.descent() + text.ascent()) / 2, text)
         }
@@ -121,23 +138,31 @@ class TouchPad(
     override fun onDraw(c: Canvas) {
         for (b in buttons) drawBtn(c, b, b.key in pressed)
         // menu
-        fill.color = 0x40FFFFFF
+        fill.color = cFill
+        stroke.color = cStroke
         c.drawCircle(menuBtn.cx, menuBtn.cy, menuBtn.r, fill)
+        c.drawCircle(menuBtn.cx, menuBtn.cy, menuBtn.r, stroke)
         c.drawText(menuBtn.label, menuBtn.cx, menuBtn.cy - (text.descent() + text.ascent()) / 2, text)
         // alternar direcional / analógico
         c.drawCircle(modeBtn.cx, modeBtn.cy, modeBtn.r, fill)
+        c.drawCircle(modeBtn.cx, modeBtn.cy, modeBtn.r, stroke)
         val old = text.textSize
         text.textSize = old * 0.55f
         c.drawText(if (analog) "✚" else "◎", modeBtn.cx, modeBtn.cy - (text.descent() + text.ascent()) / 2, text)
         text.textSize = old
 
         if (analog) {
-            fill.color = 0x30FFFFFF
-            stroke.color = 0x80FFFFFF.toInt()
+            fill.color = 0x40000000
+            stroke.color = cStroke
             c.drawCircle(padCx, padCy, padR, fill)
+            c.drawCircle(padCx, padCy, padR + stroke.strokeWidth, outline)
             c.drawCircle(padCx, padCy, padR, stroke)
-            fill.color = if (stickPointer >= 0) 0x8C7CC4FF.toInt() else 0x66FFFFFF
-            c.drawCircle(padCx + stickX * padR * 0.6f, padCy + stickY * padR * 0.6f, padR * 0.42f, fill)
+            val kx = padCx + stickX * padR * 0.6f
+            val ky = padCy + stickY * padR * 0.6f
+            fill.color = if (stickPointer >= 0) cFillOn else 0x99000000.toInt()
+            c.drawCircle(kx, ky, padR * 0.42f, fill)
+            c.drawCircle(kx, ky, padR * 0.42f + stroke.strokeWidth, outline)
+            c.drawCircle(kx, ky, padR * 0.42f, stroke)
         } else {
             val arm = padR * 0.36f
             val dirs = listOf(
@@ -146,12 +171,14 @@ class TouchPad(
             )
             for ((k, dx, dy) in dirs) {
                 val on = k in pressed
-                fill.color = if (on) 0x8C7CC4FF.toInt() else 0x40FFFFFF
-                stroke.color = if (on) 0xFF7CC4FF.toInt() else 0x80FFFFFF.toInt()
+                fill.color = if (on) cFillOn else cFill
+                stroke.color = if (on) cStrokeOn else cStroke
                 val cx = padCx + dx * padR * 0.62f
                 val cy = padCy + dy * padR * 0.62f
                 val rr = RectF(cx - arm, cy - arm, cx + arm, cy + arm)
+                val o = RectF(rr).apply { inset(-stroke.strokeWidth, -stroke.strokeWidth) }
                 c.drawRoundRect(rr, arm * 0.35f, arm * 0.35f, fill)
+                c.drawRoundRect(o, arm * 0.4f, arm * 0.4f, outline)
                 c.drawRoundRect(rr, arm * 0.35f, arm * 0.35f, stroke)
             }
         }
