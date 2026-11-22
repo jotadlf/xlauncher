@@ -2,7 +2,6 @@ package com.atx.launcher
 
 import android.Manifest
 import android.app.Activity
-import android.app.AlertDialog
 import android.app.role.RoleManager
 import android.content.ComponentName
 import android.content.Intent
@@ -72,6 +71,8 @@ class MainActivity : Activity() {
 
     var cardW = 0
     var cardH = 0
+    var wideW = 0
+    var wideH = 0
 
     private var sections: List<Pair<Section, List<Game>>> = emptyList()
     private var secIndex = 0
@@ -106,11 +107,18 @@ class MainActivity : Activity() {
         sub = findViewById(R.id.sub)
         status = findViewById(R.id.status)
         clock = findViewById(R.id.clock)
+        titleView.typeface = Fonts.bold(this)
+        sub.typeface = Fonts.medium(this)
+        status.typeface = Fonts.medium(this)
+        clock.typeface = Fonts.semi(this)
+        findViewById<TextView>(R.id.hint).typeface = Fonts.medium(this)
 
         val dm = resources.displayMetrics
         val shortSide = minOf(dm.widthPixels, dm.heightPixels)
         cardH = (shortSide * 0.58f).toInt()
         cardW = (cardH * 0.72f).toInt()
+        wideH = (cardH * 0.80f).toInt()
+        wideW = (wideH * 16f / 9f).toInt()
 
         adapter = CardAdapter(this)
         lm = CarouselLayoutManager(this)
@@ -122,8 +130,7 @@ class MainActivity : Activity() {
         rv.descendantFocusability = android.view.ViewGroup.FOCUS_BLOCK_DESCENDANTS
         rv.addOnLayoutChangeListener { _, l, _, r, _, oldL, _, oldR, _ ->
             if (r - l != oldR - oldL) {
-                val pad = ((r - l) / 2 - cardW / 2 - dp(4)).coerceAtLeast(0)
-                rv.setPadding(pad, 0, pad, 0)
+                updatePadding()
                 rv.post { centerOn(adapter.selected, false) }
             }
         }
@@ -215,12 +222,10 @@ class MainActivity : Activity() {
         if (hasStorage() || askedStorage) return
         askedStorage = true
         if (Build.VERSION.SDK_INT >= 30) {
-            AlertDialog.Builder(this, android.R.style.Theme_Material_Dialog_Alert)
-                .setTitle("Acesso às ROMs")
-                .setMessage("Para ler a pasta de ROMs, permita \"Acesso a todos os arquivos\" na próxima tela.")
-                .setPositiveButton("Permitir") { _, _ -> openAllFilesSettings() }
-                .setNegativeButton("Agora não", null)
-                .show()
+            StyledMenu.show(this, "Acesso às ROMs", listOf(
+                Pair("Permitir", { openAllFilesSettings() }),
+                Pair("Agora não", {})
+            ), message = "Para ler a pasta de ROMs, permita \"Acesso a todos os arquivos\" na próxima tela.")
         } else if (Build.VERSION.SDK_INT >= 23) {
             requestPermissions(arrayOf(Manifest.permission.READ_EXTERNAL_STORAGE), 7)
         }
@@ -272,6 +277,14 @@ class MainActivity : Activity() {
         }
     }
 
+    /** Relê só a lista de apps (rápido) e depois executa [after]. */
+    private fun refreshApps(after: () -> Unit) {
+        io.execute {
+            val apps = Library.scanApps(this, prefs)
+            main.post { rebuild(apps, lastRoms, romRoots); after() }
+        }
+    }
+
     private var lastApps: Pair<List<Game>, List<Game>> = emptyList<Game>() to emptyList()
     private var lastRoms: Map<Section, List<Game>> = emptyMap()
 
@@ -308,9 +321,12 @@ class MainActivity : Activity() {
         // Aba única: jogos Android + PSP, em ordem alfabética.
         val games = (lastApps.first + lastRoms[Section.GAMES].orEmpty())
             .sortedBy { it.title.lowercase(Locale.ROOT) }
+        val pinned = prefs.appsTab()
+        val byPkg = lastApps.second.groupBy { it.pkg }
+        val appsTab = pinned.mapNotNull { byPkg[it]?.firstOrNull() }
         val favs = prefs.favorites()
-        val favList = games.filter { it.id in favs }
-        sections = listOf(Section.FAVORITES to favList, Section.GAMES to games)
+        val favList = (games + appsTab).filter { it.id in favs }
+        sections = listOf(Section.FAVORITES to favList, Section.GAMES to games, Section.APPS to appsTab)
 
         // Abre em FAVORITOS; sem favoritos ainda, cai em JOGOS.
         val target = if (starting == Section.FAVORITES && favList.isEmpty()) Section.GAMES else prevSection
@@ -331,12 +347,12 @@ class MainActivity : Activity() {
         sections.forEachIndexed { i, (sec, _) ->
             val t = TextView(this)
             t.text = sec.label
-            t.textSize = 13f
-            t.letterSpacing = 0.08f
+            t.textSize = 16f
+            t.letterSpacing = 0.10f
             t.setPadding(dp(10), dp(6), dp(10), dp(6))
             val on = i == secIndex
             t.setTextColor(if (on) 0xFFF2F3F5.toInt() else 0xFF5F626B.toInt())
-            t.typeface = if (on) Typeface.DEFAULT_BOLD else Typeface.DEFAULT
+            t.typeface = if (on) Fonts.bold(this) else Fonts.semi(this)
             t.setOnClickListener { secIndex = i; sfx.section(); renderTabs(); showSection(false) }
             tabs.addView(t)
         }
@@ -355,7 +371,6 @@ class MainActivity : Activity() {
 
     private val topItems: List<TopItem> by lazy {
         listOf(
-            TopItem({ R.drawable.ic_apps }, "Apps") { openAllApps() },
             TopItem({ R.drawable.ic_settings }, "Opções") { sfx.open(); openSettings() }
         )
     }
@@ -376,7 +391,8 @@ class MainActivity : Activity() {
             row.addView(icon, LinearLayout.LayoutParams(dp(18), dp(18)))
             val t = TextView(this)
             t.text = item.label
-            t.textSize = 12f
+            t.textSize = 14f
+            t.typeface = Fonts.semi(this)
             t.setTextColor(if (sel) 0xFFF2F3F5.toInt() else 0xFF8A8D96.toInt())
             t.setPadding(dp(6), 0, 0, 0)
             row.addView(t)
@@ -421,6 +437,8 @@ class MainActivity : Activity() {
 
     private fun showSection(animate: Boolean) {
         val (sec, items) = sections.getOrNull(secIndex) ?: return
+        adapter.wide = sec == Section.APPS
+        updatePadding()
         adapter.items = items
         val selId = selById[sec]
         val pos = items.indexOfFirst { it.id == selId }
@@ -428,6 +446,15 @@ class MainActivity : Activity() {
         adapter.notifyDataSetChanged()
         rv.post { centerOn(adapter.selected, animate) }
         updateInfo()
+    }
+
+    /** Recuo lateral para o card em foco ficar no centro (cards de app são mais largos). */
+    private fun updatePadding() {
+        val w = rv.width
+        if (w <= 0) return
+        val itemW = if (adapter.wide) wideW else cardW
+        val pad = (w / 2 - itemW / 2 - dp(4)).coerceAtLeast(0)
+        if (rv.paddingLeft != pad) rv.setPadding(pad, 0, pad, 0)
     }
 
     private fun centerOn(pos: Int, smooth: Boolean) {
@@ -472,7 +499,11 @@ class MainActivity : Activity() {
         val g = selectedGame()
         titleView.visibility = if (g == null) View.VISIBLE else View.GONE
         if (g == null) {
-            titleView.text = if (currentSection() == Section.FAVORITES) "Nenhum favorito · aperte Ⓧ num jogo para marcar" else "Nenhum jogo"
+            titleView.text = when (currentSection()) {
+                Section.FAVORITES -> "Nenhum favorito · aperte Ⓧ num jogo para marcar"
+                Section.APPS -> "Nenhum app · Opções → Todos os apps → Adicionar aos APPS"
+                else -> "Nenhum jogo"
+            }
             sub.text = ""
             scheduleBackground()
             return
@@ -568,6 +599,64 @@ class MainActivity : Activity() {
     }
 
     // ------------------------------------------------------------------ imagens
+
+    // ---------- aba APPS: banner de TV ou fundo com a cor do app
+
+    private val banners = HashMap<String, Drawable?>()
+    private val brandColors = HashMap<String, Int>()
+
+    fun bannerFor(g: Game): Drawable? {
+        if (banners.containsKey(g.id)) return banners[g.id]
+        val pkg = g.pkg ?: return null
+        val act = g.activity
+        val b = try {
+            (if (act != null) packageManager.getActivityBanner(ComponentName(pkg, act)) else null)
+                ?: packageManager.getApplicationBanner(pkg)
+        } catch (_: Exception) { null }
+        banners[g.id] = b
+        return b
+    }
+
+    /** Cor dominante do ícone (por faixa de matiz), escurecida para fundo. */
+    private fun brandColor(d: Drawable): Int {
+        val n = 24
+        val bmp = Bitmap.createBitmap(n, n, Bitmap.Config.ARGB_8888)
+        val dd = d.constantState?.newDrawable()?.mutate() ?: d
+        dd.setBounds(0, 0, n, n)
+        dd.draw(Canvas(bmp))
+        val weight = FloatArray(12)
+        val r = FloatArray(12); val gr = FloatArray(12); val bl = FloatArray(12)
+        val hsv = FloatArray(3)
+        for (y in 0 until n) for (x in 0 until n) {
+            val c = bmp.getPixel(x, y)
+            if (android.graphics.Color.alpha(c) < 200) continue
+            android.graphics.Color.colorToHSV(c, hsv)
+            val w = hsv[1] * hsv[2]
+            if (w < 0.15f) continue
+            val k = ((hsv[0] / 30f).toInt()).coerceIn(0, 11)
+            weight[k] += w
+            r[k] += android.graphics.Color.red(c) * w; gr[k] += android.graphics.Color.green(c) * w; bl[k] += android.graphics.Color.blue(c) * w
+        }
+        bmp.recycle()
+        val k = weight.indices.maxByOrNull { weight[it] } ?: 0
+        if (weight[k] <= 0f) return 0xFF2A2D35.toInt()
+        val c = android.graphics.Color.rgb((r[k] / weight[k]).toInt(), (gr[k] / weight[k]).toInt(), (bl[k] / weight[k]).toInt())
+        android.graphics.Color.colorToHSV(c, hsv)
+        hsv[2] = hsv[2].coerceAtMost(0.62f)
+        return android.graphics.Color.HSVToColor(hsv)
+    }
+
+    fun brandBackground(g: Game): Drawable {
+        val icon = icons[g.id]
+        val c = brandColors[g.id] ?: icon?.let { brandColor(it).also { col -> brandColors[g.id] = col } } ?: 0xFF2A2D35.toInt()
+        val hsv = FloatArray(3)
+        android.graphics.Color.colorToHSV(c, hsv)
+        hsv[2] *= 0.45f
+        val dark = android.graphics.Color.HSVToColor(hsv)
+        val gd = android.graphics.drawable.GradientDrawable(android.graphics.drawable.GradientDrawable.Orientation.TL_BR, intArrayOf(c, dark))
+        gd.cornerRadius = dp(10).toFloat()
+        return gd
+    }
 
     fun iconFor(g: Game): Drawable? {
         icons[g.id]?.let { return it }
@@ -764,8 +853,6 @@ class MainActivity : Activity() {
 
     // ------------------------------------------------------------------ opções
 
-    private fun dialog(): AlertDialog.Builder = AlertDialog.Builder(this, R.style.XLDialog)
-
     /** Índice do último item escolhido num menu (para reabrir no mesmo lugar). */
     private var menuClicked = 0
 
@@ -852,11 +939,10 @@ class MainActivity : Activity() {
             sb.append("\nRecusados:\n")
             rej.take(10).forEach { sb.append("  ").append(it).append("\n") }
         }
-        dialog().setTitle("Diagnóstico")
-            .setMessage(sb.toString())
-            .setPositiveButton("Reler pastas") { _, _ -> reload(true) }
-            .setNegativeButton("Fechar", null)
-            .show()
+        StyledMenu.show(this, "Diagnóstico", listOf(
+            Pair("Reler pastas", { reload(true) }),
+            Pair("Fechar", {})
+        ), onFocus = { sfx.move() }, message = sb.toString().trim())
     }
 
     // ---------- pastas
@@ -869,17 +955,16 @@ class MainActivity : Activity() {
         item("↻ Reler pastas agora") { toast("Relendo pastas…"); reload(true) }
         for (path in folders) {
             item("✕  $path") {
-                dialog().setTitle("Remover pasta?")
-                    .setMessage(path)
-                    .setPositiveButton("Remover") { _, _ ->
+                StyledMenu.show(this, "Remover pasta?", listOf(
+                    Pair("Não, voltar", { openFolders() }),
+                    Pair("Sim, remover da lista", {
                         val list = currentRoots().map { it.absolutePath }.filter { it != path }
                         prefs.romFolders = list
                         if (list.isEmpty()) toast("Sem pastas: volta à detecção automática")
                         reload(true)
                         openFolders()
-                    }
-                    .setNegativeButton("Cancelar") { _, _ -> openFolders() }
-                    .show()
+                    })
+                ), onFocus = { sfx.move() }, message = "$path\n(os arquivos não são apagados)")
             }
         }
         menu("Pastas de ROMs", entries)
@@ -924,24 +1009,39 @@ class MainActivity : Activity() {
         else -> v
     }
 
-    /** Lista de todos os apps; permite abrir ou adicionar/remover dos JOGOS. */
-    private fun openAllApps() {
+    /** Lista de todos os apps: abrir, ou colocar/tirar das abas JOGOS e APPS. */
+    private fun openAllApps(focus: Int = 0) {
         val all = (lastApps.first + lastApps.second).sortedBy { it.title.lowercase(Locale.ROOT) }
+        val pinned = prefs.appsTab().toSet()
         val entries = ArrayList<Pair<String, () -> Unit>>()
-        for (g in all) {
+        all.forEachIndexed { idx, g ->
+            val pkg = g.pkg ?: return@forEachIndexed
             val inGames = g.section == Section.GAMES
+            val inApps = pkg in pinned
+            val where = when { inGames -> "JOGOS"; inApps -> "APPS"; else -> null }
             val action: () -> Unit = {
                 val sub = ArrayList<Pair<String, () -> Unit>>()
                 sub.add(Pair("Abrir", { launch(g) }))
-                sub.add(Pair(if (inGames) "Remover dos JOGOS" else "Adicionar aos JOGOS", {
-                    g.pkg?.let { prefs.markAsGame(it, !inGames) }
-                    reload(true)
+                if (!inGames) sub.add(Pair("Adicionar aos JOGOS", {
+                    prefs.setInAppsTab(pkg, false); prefs.markAsGame(pkg, true)
+                    toast("${g.title} → JOGOS"); refreshApps { openAllApps(idx) }
                 }))
+                if (!inApps) sub.add(Pair("Adicionar aos APPS", {
+                    prefs.markAsGame(pkg, false); prefs.setInAppsTab(pkg, true)
+                    toast("${g.title} → APPS"); refreshApps { openAllApps(idx) }
+                }))
+                if (inGames) sub.add(Pair("Remover dos JOGOS", {
+                    prefs.markAsGame(pkg, false); refreshApps { openAllApps(idx) }
+                }))
+                if (inApps) sub.add(Pair("Remover dos APPS", {
+                    prefs.setInAppsTab(pkg, false); refreshApps { openAllApps(idx) }
+                }))
+                sub.add(Pair("Voltar", { openAllApps(idx) }))
                 menu(g.title, sub)
             }
-            entries.add(Pair((if (inGames) "★  " else "     ") + g.title, action))
+            entries.add(Pair(if (where != null) "${g.title.replace(": ", " - ")}: $where" else g.title.replace(": ", " - "), action))
         }
-        menu("Todos os apps", entries)
+        menu("Todos os apps", entries, focus)
     }
 
     // ---------- tela inicial
@@ -956,11 +1056,10 @@ class MainActivity : Activity() {
     private fun maybeAskHome() {
         if (prefs.askedHome || !hasStorage() || isDefaultHome()) return
         prefs.askedHome = true
-        dialog().setTitle("Usar como tela inicial?")
-            .setMessage("Ao desbloquear o celular ou apertar Início, os jogos aparecem direto. Dá para mudar depois em START → Tela inicial.")
-            .setPositiveButton("Sim") { _, _ -> requestHome() }
-            .setNegativeButton("Agora não", null)
-            .show()
+        StyledMenu.show(this, "Usar como tela inicial?", listOf(
+            Pair("Sim", { requestHome() }),
+            Pair("Agora não", {})
+        ), onFocus = { sfx.move() }, message = "Ao desbloquear o celular ou apertar Início, os jogos aparecem direto. Dá para mudar depois em Opções → Tela inicial.")
     }
 
     private fun requestHome() {

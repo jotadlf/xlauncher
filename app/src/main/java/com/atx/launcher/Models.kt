@@ -85,6 +85,16 @@ class Prefs(ctx: Context) {
         sp.edit().putStringSet("forceGame", g).putStringSet("forceApp", a).apply()
     }
 
+    /** Apps fixados na aba APPS, na ordem em que foram adicionados. */
+    fun appsTab(): List<String> = (sp.getString("appsTab", "") ?: "").split('\n').filter { it.isNotBlank() }
+
+    fun setInAppsTab(pkg: String, on: Boolean) {
+        val l = appsTab().toMutableList()
+        l.remove(pkg)
+        if (on) l.add(pkg)
+        sp.edit().putString("appsTab", l.joinToString("\n")).apply()
+    }
+
     fun favorites(): Set<String> = HashSet(sp.getStringSet("favorites", emptySet()) ?: emptySet())
     fun isFavorite(id: String) = id in (sp.getStringSet("favorites", emptySet()) ?: emptySet())
     /** Alterna a estrela; devolve o novo estado. */

@@ -1,6 +1,6 @@
 # XLauncher
 
-Launcher minimalista para Android 5.0+. Uma aba só, **JOGOS**: jogos Android e PSP juntos, em cards com capa. Feito para controle (GameSir X5 Lite).
+Launcher minimalista para Android 5.0+. Abas **FAVORITOS · JOGOS · APPS**: jogos Android e PSP com capa, e apps escolhidos (YouTube, Prime Video…) em cards largos. Feito para controle (GameSir X5 Lite).
 
 ## Baixar
 Aba **Releases** → `XLauncher.apk`.
@@ -28,6 +28,12 @@ Outras pastas: START → Pastas de ROMs. ROM nova: **Y**.
 | ▲ | Menu superior: Apps · Opções |
 | START | Opções completas |
 
+## Aba APPS
+Opções → Todos os apps → escolha o app → Adicionar aos APPS (ou aos JOGOS).
+
+## Controle na tela
+No emulador, aparece sozinho sem controle físico (menu do jogo → Controle na tela: Automático / Sempre / Nunca). O botão ◎/✚ alterna direcional e analógico.
+
 ## Emulador
 Interno (núcleo PPSSPP do libretro, já dentro do APK). Não precisa instalar nada.
 - START + SELECT (ou Voltar): menu do jogo — continuar, salvar/carregar estado, reiniciar, sair.
@@ -36,3 +42,6 @@ Interno (núcleo PPSSPP do libretro, já dentro do APK). Não precisa instalar n
 - Filtro de tela: Suave, Nítido, Realce de bordas.
 - Texturas HD: `Armazenamento/XLauncher/PSP/TEXTURES/<ID do jogo>/` (saves também ficam em `XLauncher/PSP`).
 - Alternativa: START → Emulador PSP → PPSSPP / RetroArch externos.
+
+## Fonte
+Rajdhani (Indian Type Foundry), SIL Open Font License 1.1.

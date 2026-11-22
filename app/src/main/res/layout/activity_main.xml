@@ -76,7 +76,7 @@
                 android:singleLine="true"
                 android:ellipsize="middle"
                 android:textColor="@color/dimmer"
-                android:textSize="11sp" />
+                android:textSize="12sp" />
 
             <TextView
                 android:id="@+id/clock"
@@ -129,7 +129,7 @@
                 android:singleLine="true"
                 android:text="Ⓐ Jogar    Ⓑ Apagar    Ⓧ Favorito    L1 R1 Abas    ▲ Menu"
                 android:textColor="@color/dimmer"
-                android:textSize="11sp" />
+                android:textSize="12sp" />
         </LinearLayout>
     </LinearLayout>
 </FrameLayout>

@@ -12,6 +12,8 @@ class CardAdapter(private val act: MainActivity) : RecyclerView.Adapter<CardAdap
 
     var items: List<Game> = emptyList()
     var selected = 0
+    /** Cards largos (16:9) da aba APPS. */
+    var wide = false
 
     class VH(v: View) : RecyclerView.ViewHolder(v) {
         val card: FrameLayout = v.findViewById(R.id.card)
@@ -37,6 +39,11 @@ class CardAdapter(private val act: MainActivity) : RecyclerView.Adapter<CardAdap
         lp.height = act.cardH
         h.card.layoutParams = lp
         h.card.clipToOutline = true
+        h.top.typeface = Fonts.bold(v.context)
+        h.top.textSize = 18f
+        h.name.typeface = Fonts.semi(v.context)
+        h.name.textSize = 14f
+        h.badge.typeface = Fonts.bold(v.context)
         v.setOnClickListener {
             val p = h.bindingAdapterPosition
             if (p != RecyclerView.NO_POSITION) act.onCardClick(p)
@@ -48,13 +55,44 @@ class CardAdapter(private val act: MainActivity) : RecyclerView.Adapter<CardAdap
         if (payloads.isEmpty()) onBindViewHolder(holder, position) else applySelection(holder, position, true)
     }
 
+    private fun size(v: View, w: Int, hgt: Int) {
+        val lp = v.layoutParams
+        if (lp.width != w || lp.height != hgt) { lp.width = w; lp.height = hgt; v.layoutParams = lp }
+    }
+
     override fun onBindViewHolder(h: VH, position: Int) {
         val g = items[position]
+        val cw = if (wide) act.wideW else act.cardW
+        size(h.card, cw, if (wide) act.wideH else act.cardH)
+        size(h.top, cw, h.top.layoutParams.height)
+        val iconSize = if (wide) (act.wideH * 0.40f).toInt() else (64 * h.card.resources.displayMetrics.density).toInt()
+        size(h.icon, iconSize, iconSize)
+        h.card.setBackgroundResource(R.drawable.card_bg)
         h.top.text = g.title
         h.fav.visibility = if (act.isFavorite(g)) View.VISIBLE else View.GONE
         applySelection(h, position, false)
         h.name.text = g.title
-        if (g.pkg != null) {
+        if (wide && g.pkg != null) {
+            h.badge.visibility = View.GONE
+            h.mini.setImageDrawable(null)
+            h.mini.visibility = View.GONE
+            val banner = act.bannerFor(g)
+            if (banner != null) {
+                h.cover.scaleType = ImageView.ScaleType.CENTER_CROP
+                h.cover.setImageDrawable(banner)
+                h.cover.visibility = View.VISIBLE
+                h.icon.setImageDrawable(null)
+                h.icon.visibility = View.GONE
+                h.name.visibility = View.GONE
+            } else {
+                h.card.background = act.brandBackground(g)
+                h.cover.setImageDrawable(null)
+                h.cover.visibility = View.GONE
+                h.icon.setImageDrawable(act.iconFor(g))
+                h.icon.visibility = View.VISIBLE
+                h.name.visibility = View.VISIBLE
+            }
+        } else if (g.pkg != null) {
             h.badge.visibility = View.GONE
             val icon = act.iconFor(g)
             val art = act.coverFor(g)

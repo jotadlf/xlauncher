@@ -50,6 +50,32 @@ class EmulatorActivity : ComponentActivity() {
     }
 
     private var retro: GLRetroView? = null
+    private var pad: TouchPad? = null
+    private var physicalInput = false
+    private val inputListener = object : android.hardware.input.InputManager.InputDeviceListener {
+        override fun onInputDeviceAdded(deviceId: Int) { physicalInput = false; updatePad() }
+        override fun onInputDeviceRemoved(deviceId: Int) { physicalInput = false; updatePad() }
+        override fun onInputDeviceChanged(deviceId: Int) { updatePad() }
+    }
+
+    private fun hasGamepad(): Boolean = android.view.InputDevice.getDeviceIds().any { id ->
+        val d = android.view.InputDevice.getDevice(id) ?: return@any false
+        val s = d.sources
+        !d.isVirtual && ((s and android.view.InputDevice.SOURCE_GAMEPAD) == android.view.InputDevice.SOURCE_GAMEPAD ||
+            (s and android.view.InputDevice.SOURCE_JOYSTICK) == android.view.InputDevice.SOURCE_JOYSTICK)
+    }
+
+    /** Mostra ou esconde o controle na tela conforme a opção e o controle físico. */
+    private fun updatePad() {
+        val p = pad ?: return
+        val show = when (GraphicsPrefs.padMode(this)) {
+            1 -> true
+            2 -> false
+            else -> !hasGamepad() && !physicalInput
+        }
+        if (!show) p.releaseAll()
+        p.visibility = if (show) View.VISIBLE else View.GONE
+    }
     private var menu: Dialog? = null
     private val held = HashSet<Int>()
     private lateinit var gamePath: String
@@ -188,6 +214,20 @@ class EmulatorActivity : ComponentActivity() {
         )
         view.isFocusable = false
 
+        // controle virtual por cima do jogo
+        val tp = TouchPad(
+            this,
+            onKey = { k, down -> retro?.sendKeyEvent(if (down) KeyEvent.ACTION_DOWN else KeyEvent.ACTION_UP, k, 0) },
+            onStick = { x, y -> retro?.sendMotionEvent(GLRetroView.MOTION_SOURCE_ANALOG_LEFT, x, y, 0) },
+            onMenu = { openMenu() }
+        )
+        tp.analog = GraphicsPrefs.padAnalog(this)
+        tp.onModeChanged = { GraphicsPrefs.setPadAnalog(this, it) }
+        container.addView(tp, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
+        pad = tp
+        updatePad()
+        (getSystemService(Context.INPUT_SERVICE) as? android.hardware.input.InputManager)?.registerInputDeviceListener(inputListener, null)
+
         lifecycleScope.launch {
             view.getGLRetroErrors().collect { code -> onCoreError(code) }
         }
@@ -263,6 +303,7 @@ class EmulatorActivity : ComponentActivity() {
             return true
         }
         if (k !in padKeys) return super.dispatchKeyEvent(event)
+        if (!physicalInput && pad?.visibility == View.VISIBLE) { physicalInput = true; updatePad() }
         when (event.action) {
             KeyEvent.ACTION_DOWN -> {
                 if (event.repeatCount > 0) return true
@@ -299,6 +340,7 @@ class EmulatorActivity : ComponentActivity() {
     // ------------------------------------------------------------------ menu de pausa
 
     private fun pauseEmu() {
+        pad?.releaseAll()
         val v = retro ?: return
         v.audioEnabled = false
         v.onPause()
@@ -328,6 +370,13 @@ class EmulatorActivity : ComponentActivity() {
             retro?.shader = shaderFor(screenFilter)
             menu = null
             openMenu(2)
+        }))
+        entries.add(Pair("Controle na tela: ${GraphicsPrefs.padNames[GraphicsPrefs.padMode(this)]}", {
+            GraphicsPrefs.setPadMode(this, (GraphicsPrefs.padMode(this) + 1) % GraphicsPrefs.padNames.size)
+            physicalInput = false
+            updatePad()
+            menu = null
+            openMenu(3)
         }))
         entries.add(Pair("Salvar estado", { saveState("slot1", "Estado salvo"); closeMenu() }))
         if (stateFile("slot1").isFile) entries.add(Pair("Carregar estado", { loadState("slot1"); closeMenu() }))
@@ -374,6 +423,7 @@ class EmulatorActivity : ComponentActivity() {
     }
 
     override fun onDestroy() {
+        try { (getSystemService(Context.INPUT_SERVICE) as? android.hardware.input.InputManager)?.unregisterInputDeviceListener(inputListener) } catch (_: Exception) { }
         super.onDestroy()
         try { sfx.release() } catch (_: Exception) { }
         if (isFinishing) {
