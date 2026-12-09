@@ -291,6 +291,9 @@ class MainActivity : Activity() {
     }
 
     /** Relê só a lista de apps (rápido) e depois executa [after]. */
+    /** Jogos embutidos no XLauncher. */
+    private val builtins = listOf(Game(com.atx.launcher.salto.SaltoActivity.GAME_ID, "Salto Neon", Section.GAMES, builtin = "salto"))
+
     private fun refreshApps(after: () -> Unit) {
         io.execute {
             val apps = Library.scanApps(this, prefs)
@@ -315,6 +318,7 @@ class MainActivity : Activity() {
             lastApps.first.forEach { allById[it.id] = it }
             lastApps.second.forEach { allById[it.id] = it }
             lastRoms.values.forEach { l -> l.forEach { allById[it.id] = it } }
+            builtins.forEach { allById[it.id] = it }
 
             status.text = when {
                 !hasStorage() -> "Sem permissão de arquivos · START"
@@ -332,7 +336,7 @@ class MainActivity : Activity() {
         pendingSection = null
 
         // Aba única: jogos Android + PSP, em ordem alfabética.
-        val games = (lastApps.first + lastRoms[Section.GAMES].orEmpty())
+        val games = (lastApps.first + lastRoms[Section.GAMES].orEmpty() + builtins)
             .sortedBy { it.title.lowercase(Locale.ROOT) }
         val pinned = prefs.appsTab()
         val byPkg = lastApps.second.groupBy { it.pkg }
@@ -522,7 +526,9 @@ class MainActivity : Activity() {
             return
         }
         titleView.text = g.title
-        sub.text = if (g.pkg != null) {
+        sub.text = if (g.builtin != null) {
+            "Jogo do XLauncher"
+        } else if (g.pkg != null) {
             "Android"
         } else {
             "${g.platform?.label ?: g.section.label}   ·   ${g.platform?.let { emuLabel(it) } ?: ""}"
@@ -645,7 +651,7 @@ class MainActivity : Activity() {
         if (pkg != null && currentSection() == Section.APPS) entries.add(Pair("Remover dos APPS", {
             prefs.setInAppsTab(pkg, false); refreshApps { }
         }))
-        entries.add(Pair(if (pkg != null) "Desinstalar" else "Apagar jogo", { deleteSelected() }))
+        if (g.builtin == null) entries.add(Pair(if (pkg != null) "Desinstalar" else "Apagar jogo", { deleteSelected() }))
         entries.add(Pair("Voltar", {}))
         menu(g.title, entries)
     }
@@ -672,7 +678,7 @@ class MainActivity : Activity() {
 
     /** Texto do tempo jogado, ou null quando não se aplica (apps, ou Android sem permissão). */
     fun playTimeText(g: Game): String? {
-        if (g.file != null) return PlayTime.format(romTimes[g.id] ?: 0L)
+        if (g.file != null || g.builtin != null) return PlayTime.format(romTimes[g.id] ?: 0L)
         val pkg = g.pkg ?: return null
         if (g.section != Section.GAMES || !usageAccess) return null
         return PlayTime.format(appTimes[pkg] ?: 0L)
@@ -781,6 +787,15 @@ class MainActivity : Activity() {
     fun coverFor(g: Game): android.graphics.Bitmap? {
         val key = "c:" + g.id
         Images.get(key)?.let { return it }
+        if (g.builtin != null) {
+            // capa embutida no APK
+            val o = android.graphics.BitmapFactory.Options()
+            o.inSampleSize = if (cardW in 1..360) 2 else 1
+            o.inPreferredConfig = android.graphics.Bitmap.Config.RGB_565
+            val b = try { android.graphics.BitmapFactory.decodeResource(resources, R.drawable.cover_salto, o) } catch (_: Throwable) { null }
+            if (b != null) Images.put(key, b)
+            return b
+        }
         if (g.cover == null && g.coverState == 2) return null
         if (g.cover == null && g.coverState == 1 && !prefs.onlineCovers) return null
         if (g.pkg != null && g.section != Section.GAMES) return null
@@ -846,7 +861,9 @@ class MainActivity : Activity() {
         sfx.launch()
         prefs.addRecent(g.id)
         try {
-            if (g.pkg != null) {
+            if (g.builtin != null) {
+                startActivity(Intent(this, com.atx.launcher.salto.SaltoActivity::class.java))
+            } else if (g.pkg != null) {
                 val i = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
                     .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED)
                 if (g.activity != null) i.setClassName(g.pkg, g.activity) else i.setPackage(g.pkg)
@@ -907,6 +924,7 @@ class MainActivity : Activity() {
 
     private fun deleteSelected() {
         val g = selectedGame() ?: return
+        if (g.builtin != null) { toast("Jogo do XLauncher: não dá para apagar"); return }
         sfx.open()
         val entries = ArrayList<Pair<String, () -> Unit>>()
         entries.add(Pair("Não, voltar", {}))

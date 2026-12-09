@@ -13,7 +13,7 @@ import java.io.File
  */
 object Backup {
 
-    private val names = listOf("launcher", "emu", "playtime")
+    private val names = listOf("launcher", "emu", "playtime", "minigames")
     private const val CHECKED = "_backupChecked"
 
     @Suppress("DEPRECATION")

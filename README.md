@@ -51,3 +51,7 @@ Tudo fica em `Armazenamento/XLauncher/` e sobrevive a desinstalar:
 - `PSP/SAVEDATA` — saves dos jogos
 - `states/` — ponto automático e estados salvos
 - `config/backup.json` — favoritos, apps, tempo jogado, configurações (restaurado sozinho ao reinstalar)
+
+## Salto Neon (jogo embutido)
+Plataforma original com 3 fases (`tools/levels.py` gera `salto/Levels.kt`). Ⓐ pula (segure = mais alto), Ⓑ corre, START pausa; botões na tela sem controle.
+Recordes e fases liberadas entram no backup (`minigames`).

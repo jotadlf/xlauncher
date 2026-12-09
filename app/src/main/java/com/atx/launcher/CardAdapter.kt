@@ -133,7 +133,7 @@ class CardAdapter(private val act: MainActivity) : RecyclerView.Adapter<CardAdap
             h.mini.visibility = View.GONE
             h.icon.setImageDrawable(null)
             h.icon.visibility = View.GONE
-            h.cover.scaleType = if (g.platform?.crop == true) ImageView.ScaleType.CENTER_CROP else ImageView.ScaleType.FIT_CENTER
+            h.cover.scaleType = if (g.platform?.crop == true || g.builtin != null) ImageView.ScaleType.CENTER_CROP else ImageView.ScaleType.FIT_CENTER
             val bmp = act.coverFor(g)
             if (bmp != null) {
                 h.cover.setImageBitmap(bmp)

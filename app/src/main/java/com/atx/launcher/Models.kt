@@ -33,7 +33,9 @@ class Game(
     val platform: Platform? = null,
     val root: File? = null,
     /** Nome da pasta própria do jogo (ROMs/Nome do Jogo/jogo.iso), se houver. */
-    val altName: String? = null
+    val altName: String? = null,
+    /** Jogo embutido no XLauncher (ex.: "salto"). */
+    val builtin: String? = null
 ) {
     @Volatile var cover: File? = null
     /** 0 = não verificado, 1 = sem capa local, 2 = busca concluída */
