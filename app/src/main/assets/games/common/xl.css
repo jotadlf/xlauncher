@@ -1,0 +1,27 @@
+html, body { margin: 0; padding: 0; width: 100%; height: 100%; background: #000; overflow: hidden;
+  touch-action: none; user-select: none; -webkit-user-select: none; -webkit-tap-highlight-color: transparent; }
+#game { position: fixed; inset: 0; }
+#game canvas { display: block; }
+
+/* controle na tela */
+#xltouch { position: fixed; inset: 0; z-index: 10; pointer-events: none;
+  font-family: "Roboto Condensed", Roboto, Arial, sans-serif; font-weight: bold; }
+#xltouch .dpad, #xltouch .btn, #xltouch .pause { pointer-events: auto; position: absolute; }
+#xltouch .dpad { left: 4vh; bottom: 5vh; width: 34vh; height: 34vh; border-radius: 50%;
+  background: rgba(255,255,255,.07); border: 2px solid rgba(255,255,255,.16); }
+#xltouch .dpad i { position: absolute; width: 0; height: 0; border: 3.4vh solid transparent; opacity: .55; }
+#xltouch .dpad .u { left: 50%; top: 2.5vh; margin-left: -3.4vh; border-bottom: 4.6vh solid #fff; border-top: 0; }
+#xltouch .dpad .d { left: 50%; bottom: 2.5vh; margin-left: -3.4vh; border-top: 4.6vh solid #fff; border-bottom: 0; }
+#xltouch .dpad .l { top: 50%; left: 2.5vh; margin-top: -3.4vh; border-right: 4.6vh solid #fff; border-left: 0; }
+#xltouch .dpad .r { top: 50%; right: 2.5vh; margin-top: -3.4vh; border-left: 4.6vh solid #fff; border-right: 0; }
+#xltouch .dpad.u .u, #xltouch .dpad.d .d, #xltouch .dpad.l .l, #xltouch .dpad.r .r { opacity: 1; }
+#xltouch .btn { width: 15vh; height: 15vh; border-radius: 50%; display: flex; align-items: center; justify-content: center;
+  font-size: 6vh; color: rgba(255,255,255,.85); background: rgba(255,255,255,.09); border: 2px solid rgba(255,255,255,.22); }
+#xltouch .btn.on { background: rgba(255,255,255,.32); }
+#xltouch .b0 { right: 5vh; bottom: 8vh; }
+#xltouch .b1 { right: 23vh; bottom: 4vh; }
+#xltouch .b2 { right: 13vh; bottom: 25vh; }
+#xltouch .b3 { right: 31vh; bottom: 22vh; }
+#xltouch .pause { top: 3vh; right: 3vh; width: 9vh; height: 9vh; border-radius: 2vh; display: flex; align-items: center;
+  justify-content: center; font-size: 4vh; color: rgba(255,255,255,.7); background: rgba(255,255,255,.08); }
+#xltouch .pause.on { background: rgba(255,255,255,.3); }

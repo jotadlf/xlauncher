@@ -292,7 +292,9 @@ class MainActivity : Activity() {
 
     /** Relê só a lista de apps (rápido) e depois executa [after]. */
     /** Jogos embutidos no XLauncher. */
-    private val builtins = listOf(Game(com.atx.launcher.salto.SaltoActivity.GAME_ID, "Salto Neon", Section.GAMES, builtin = "salto"))
+    private val builtins = com.atx.launcher.games.WebGameActivity.GAMES.map { (k, title) ->
+        Game(com.atx.launcher.games.WebGameActivity.gameId(k), title, Section.GAMES, builtin = k)
+    }
 
     private fun refreshApps(after: () -> Unit) {
         io.execute {
@@ -792,7 +794,8 @@ class MainActivity : Activity() {
             val o = android.graphics.BitmapFactory.Options()
             o.inSampleSize = if (cardW in 1..360) 2 else 1
             o.inPreferredConfig = android.graphics.Bitmap.Config.RGB_565
-            val b = try { android.graphics.BitmapFactory.decodeResource(resources, R.drawable.cover_salto, o) } catch (_: Throwable) { null }
+            val res = if (g.builtin == "vigilia") R.drawable.cover_vigilia else R.drawable.cover_salto
+            val b = try { android.graphics.BitmapFactory.decodeResource(resources, res, o) } catch (_: Throwable) { null }
             if (b != null) Images.put(key, b)
             return b
         }
@@ -862,7 +865,8 @@ class MainActivity : Activity() {
         prefs.addRecent(g.id)
         try {
             if (g.builtin != null) {
-                startActivity(Intent(this, com.atx.launcher.salto.SaltoActivity::class.java))
+                startActivity(Intent(this, com.atx.launcher.games.WebGameActivity::class.java)
+                    .putExtra(com.atx.launcher.games.WebGameActivity.EXTRA_GAME, g.builtin))
             } else if (g.pkg != null) {
                 val i = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
                     .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED)
