@@ -23,7 +23,7 @@ jobs:
         with:
           gradle-version: '8.7'
 
-      - name: Núcleo PPSSPP (libretro) e arquivos de sistema
+      - name: Núcleos libretro (PPSSPP, FCEUmm, Snes9x) e arquivos de sistema
         shell: bash
         run: |
           set -e
@@ -31,6 +31,11 @@ jobs:
           curl -fsSL -o core.zip https://buildbot.libretro.com/nightly/android/latest/arm64-v8a/ppsspp_libretro_android.so.zip
           unzip -o -q core.zip -d core
           mv core/ppsspp_libretro_android.so app/src/main/jniLibs/arm64-v8a/libppsspp_libretro_android.so
+          for c in fceumm snes9x; do
+            curl -fsSL -o $c.zip https://buildbot.libretro.com/nightly/android/latest/arm64-v8a/${c}_libretro_android.so.zip
+            unzip -o -q $c.zip -d core
+            mv core/${c}_libretro_android.so app/src/main/jniLibs/arm64-v8a/lib${c}_libretro_android.so
+          done
           curl -fsSL -o app/src/main/assets/ppsspp_system.zip https://buildbot.libretro.com/assets/system/PPSSPP.zip
           ls -la app/src/main/jniLibs/arm64-v8a app/src/main/assets
           unzip -l app/src/main/assets/ppsspp_system.zip | head -5
@@ -54,8 +59,8 @@ jobs:
 
       - uses: softprops/action-gh-release@v2
         with:
-          tag_name: v4.2.${{ github.run_number }}
-          name: XLauncher 4.2.${{ github.run_number }}
+          tag_name: v4.3.${{ github.run_number }}
+          name: XLauncher 4.3.${{ github.run_number }}
           files: XLauncher.apk
 
       - name: Publicar log de erro

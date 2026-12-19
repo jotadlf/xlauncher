@@ -24,7 +24,9 @@ class TouchPad(
     ctx: Context,
     private val onKey: (keyCode: Int, down: Boolean) -> Unit,
     private val onStick: (x: Float, y: Float) -> Unit,
-    private val onMenu: () -> Unit
+    private val onMenu: () -> Unit,
+    /** Rótulos dos botões de ação: topo, direita, baixo, esquerda. */
+    labels: List<String> = listOf("△", "○", "×", "□")
 ) : View(ctx) {
 
     /** true = analógico no lado esquerdo; false = direcional. */
@@ -35,10 +37,10 @@ class TouchPad(
     private class Btn(val key: Int, val label: String, var cx: Float = 0f, var cy: Float = 0f, var r: Float = 0f, val pill: Boolean = false)
 
     private val face = listOf(
-        Btn(KeyEvent.KEYCODE_BUTTON_X, "△"),   // topo
-        Btn(KeyEvent.KEYCODE_BUTTON_A, "○"),   // direita
-        Btn(KeyEvent.KEYCODE_BUTTON_B, "×"),   // baixo
-        Btn(KeyEvent.KEYCODE_BUTTON_Y, "□")    // esquerda
+        Btn(KeyEvent.KEYCODE_BUTTON_X, labels[0]),   // topo
+        Btn(KeyEvent.KEYCODE_BUTTON_A, labels[1]),   // direita
+        Btn(KeyEvent.KEYCODE_BUTTON_B, labels[2]),   // baixo
+        Btn(KeyEvent.KEYCODE_BUTTON_Y, labels[3])    // esquerda
     )
     private val shoulderL = Btn(KeyEvent.KEYCODE_BUTTON_L1, "L", pill = true)
     private val shoulderR = Btn(KeyEvent.KEYCODE_BUTTON_R1, "R", pill = true)

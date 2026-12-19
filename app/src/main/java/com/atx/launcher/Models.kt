@@ -9,7 +9,7 @@ enum class Section(val label: String) {
     APPS("APPS")
 }
 
-/** Sistema de uma ROM. Só PSP. */
+/** Sistema de uma ROM. Todos rodam no emulador interno (núcleos libretro dentro do APK). */
 enum class Platform(
     val label: String,
     val section: Section,
@@ -20,7 +20,14 @@ enum class Platform(
     val crop: Boolean = false
 ) {
     PSP("PSP", Section.GAMES, setOf("psp", "playstation portable"),
-        setOf("iso", "cso", "zso", "pbp", "chd"), listOf("Sony_-_PlayStation_Portable"), "ppsspp", true)
+        setOf("iso", "cso", "zso", "pbp", "chd"), listOf("Sony_-_PlayStation_Portable"), "ppsspp", true),
+    NES("NES", Section.GAMES, setOf("nes", "famicom", "fc", "nintendo nes"),
+        setOf("nes", "fds", "unf", "unif"), listOf("Nintendo_-_Nintendo_Entertainment_System"), "fceumm"),
+    SNES("SNES", Section.GAMES, setOf("snes", "sfc", "super nintendo", "super famicom", "supernes"),
+        setOf("sfc", "smc", "swc", "fig"), listOf("Nintendo_-_Super_Nintendo_Entertainment_System"), "snes9x");
+
+    /** Arquivo do núcleo libretro empacotado no APK (jniLibs). */
+    val coreLib: String? get() = core?.let { "lib${it}_libretro_android.so" }
 }
 
 class Game(

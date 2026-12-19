@@ -25,7 +25,7 @@ import java.io.File
 import java.util.zip.ZipInputStream
 
 /**
- * Emulador de PSP interno (núcleo PPSSPP do libretro via LibretroDroid).
+ * Emulador interno (núcleos libretro via LibretroDroid): PSP (PPSSPP), NES (FCEUmm) e SNES (Snes9x).
  * Roda em processo próprio (":emu") para não afetar o launcher.
  */
 class EmulatorActivity : ComponentActivity() {
@@ -33,11 +33,11 @@ class EmulatorActivity : ComponentActivity() {
     companion object {
         const val EXTRA_PATH = "path"
         const val EXTRA_TITLE = "title"
-        private const val CORE = "libppsspp_libretro_android.so"
+        const val EXTRA_PLATFORM = "platform"
         private const val SYSTEM_VERSION = "1"
 
-        fun coreFile(ctx: Context) = File(ctx.applicationInfo.nativeLibraryDir, CORE)
-        fun available(ctx: Context) = coreFile(ctx).isFile
+        fun coreFile(ctx: Context, p: Platform) = File(ctx.applicationInfo.nativeLibraryDir, p.coreLib ?: "none")
+        fun available(ctx: Context, p: Platform?) = p != null && coreFile(ctx, p).isFile
 
         fun start(ctx: Context, g: Game) {
             val f = g.file ?: return
@@ -45,6 +45,7 @@ class EmulatorActivity : ComponentActivity() {
                 Intent(ctx, EmulatorActivity::class.java)
                     .putExtra(EXTRA_PATH, f.absolutePath)
                     .putExtra(EXTRA_TITLE, g.title)
+                    .putExtra(EXTRA_PLATFORM, (g.platform ?: Platform.PSP).name)
             )
         }
     }
@@ -117,6 +118,8 @@ class EmulatorActivity : ComponentActivity() {
     private val held = HashSet<Int>()
     private lateinit var gamePath: String
     private lateinit var gameTitle: String
+    private var platform = Platform.PSP
+    private val isPsp get() = platform == Platform.PSP
     private lateinit var sfx: Sfx
 
     private val qualityNames = GraphicsPrefs.qualityNames
@@ -128,8 +131,9 @@ class EmulatorActivity : ComponentActivity() {
         get() = GraphicsPrefs.filter(this)
         set(v) = GraphicsPrefs.setFilter(this, v)
 
-    /** Opções do núcleo PPSSPP para cada nível de gráfico. */
+    /** Opções do núcleo para cada nível de gráfico (só o PSP tem). */
     private fun graphics(q: Int): Array<Variable> {
+        if (!isPsp) return emptyArray()
         val res = listOf("480x272", "960x544", "1440x816", "1920x1088")[q.coerceIn(0, 3)]
         val texScale = listOf("disabled", "disabled", "2x", "3x")[q.coerceIn(0, 3)]
         val aniso = listOf("4x", "16x", "16x", "16x")[q.coerceIn(0, 3)]
@@ -159,7 +163,14 @@ class EmulatorActivity : ComponentActivity() {
     /** Pasta visível (memory stick): saves e pacotes de textura HD em PSP/TEXTURES/<ID do jogo>/. */
     private fun savesDir(): File {
         @Suppress("DEPRECATION")
-        val ext = File(Environment.getExternalStorageDirectory(), "XLauncher")
+        val root = File(Environment.getExternalStorageDirectory(), "XLauncher")
+        if (!isPsp) {
+            // NES/SNES: saves de bateria em Armazenamento/XLauncher/NES ou SNES
+            val d = File(root, platform.name)
+            return try { d.mkdirs(); if (d.isDirectory && d.canWrite()) d else File(filesDir, "saves/" + platform.name).apply { mkdirs() } }
+            catch (_: Exception) { File(filesDir, "saves/" + platform.name).apply { mkdirs() } }
+        }
+        val ext = root
         val internal = File(filesDir, "saves")
         return try {
             ext.mkdirs()
@@ -193,6 +204,7 @@ class EmulatorActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         gamePath = intent.getStringExtra(EXTRA_PATH) ?: run { finish(); return }
         gameTitle = intent.getStringExtra(EXTRA_TITLE) ?: File(gamePath).nameWithoutExtension
+        platform = try { Platform.valueOf(intent.getStringExtra(EXTRA_PLATFORM) ?: "PSP") } catch (_: Exception) { Platform.PSP }
         sfx = Sfx(this)
 
         val container = FrameLayout(this)
@@ -201,17 +213,40 @@ class EmulatorActivity : ComponentActivity() {
         hideSystemUi()
         GraphicsPrefs.applyBrightness(this)
 
-        if (!available(this)) {
-            Toast.makeText(this, "Núcleo PSP não encontrado neste APK", Toast.LENGTH_LONG).show()
+        if (!available(this, platform)) {
+            Toast.makeText(this, "Núcleo ${platform.label} não encontrado neste APK", Toast.LENGTH_LONG).show()
             finish()
             return
         }
 
         lifecycleScope.launch {
-            val system = withContext(Dispatchers.IO) { prepareSystem() }
+            val system = withContext(Dispatchers.IO) { if (isPsp) prepareSystem() else File(filesDir, "system").apply { mkdirs() } }
             val saves = withContext(Dispatchers.IO) { savesDir() }
-            startCore(container, system, saves)
+            val rom = withContext(Dispatchers.IO) { romFile() }
+            if (rom == null) {
+                Toast.makeText(this@EmulatorActivity, "Não achei a ROM dentro do arquivo", Toast.LENGTH_LONG).show()
+                finish()
+                return@launch
+            }
+            startCore(container, system, saves, rom)
         }
+    }
+
+    /** ROM a abrir: o próprio arquivo, ou a ROM extraída de um .zip (NES/SNES). */
+    private fun romFile(): String? {
+        val f = File(gamePath)
+        if (!f.name.lowercase(java.util.Locale.ROOT).endsWith(".zip")) return gamePath
+        return try {
+            java.util.zip.ZipFile(f).use { z ->
+                val e = z.entries().asSequence().firstOrNull { en ->
+                    !en.isDirectory && en.name.substringAfterLast('.', "").lowercase(java.util.Locale.ROOT) in platform.exts
+                } ?: return null
+                val dir = File(cacheDir, "rom").apply { deleteRecursively(); mkdirs() }
+                val out = File(dir, File(e.name).name)
+                z.getInputStream(e).use { inp -> out.outputStream().use { inp.copyTo(it) } }
+                out.absolutePath
+            }
+        } catch (_: Exception) { null }
     }
 
     /** Extrai os arquivos de sistema do PPSSPP (fontes, flash0) uma vez. */
@@ -245,10 +280,10 @@ class EmulatorActivity : ComponentActivity() {
         return sys
     }
 
-    private fun startCore(container: FrameLayout, system: File, saves: File) {
+    private fun startCore(container: FrameLayout, system: File, saves: File, rom: String) {
         val data = GLRetroViewData(this).apply {
-            coreFilePath = coreFile(this@EmulatorActivity).absolutePath
-            gameFilePath = gamePath
+            coreFilePath = coreFile(this@EmulatorActivity, platform).absolutePath
+            gameFilePath = rom
             systemDirectory = system.absolutePath
             savesDirectory = saves.absolutePath
             variables = graphics(quality)
@@ -270,7 +305,8 @@ class EmulatorActivity : ComponentActivity() {
             this,
             onKey = { k, down -> touched(); retro?.sendKeyEvent(if (down) KeyEvent.ACTION_DOWN else KeyEvent.ACTION_UP, k, 0) },
             onStick = { x, y -> touched(); retro?.sendMotionEvent(GLRetroView.MOTION_SOURCE_ANALOG_LEFT, x, y, 0) },
-            onMenu = { openMenu() }
+            onMenu = { openMenu() },
+            labels = if (isPsp) listOf("△", "○", "×", "□") else listOf("X", "A", "B", "Y")
         )
         tp.analog = GraphicsPrefs.padAnalog(this)
         tp.onModeChanged = { GraphicsPrefs.setPadAnalog(this, it) }
@@ -301,7 +337,7 @@ class EmulatorActivity : ComponentActivity() {
 
     private fun onCoreError(code: Int) {
         val msg = when (code) {
-            GLRetroView.ERROR_LOAD_LIBRARY -> "Não foi possível carregar o núcleo PSP"
+            GLRetroView.ERROR_LOAD_LIBRARY -> "Não foi possível carregar o núcleo ${platform.label}"
             GLRetroView.ERROR_LOAD_GAME -> "Não foi possível abrir este jogo"
             GLRetroView.ERROR_GL_NOT_COMPATIBLE -> "Gráficos do aparelho incompatíveis"
             GLRetroView.ERROR_SERIALIZATION -> { toast("Falha ao carregar o estado salvo"); return }
@@ -420,7 +456,7 @@ class EmulatorActivity : ComponentActivity() {
         if (focus == 0) { pauseEmu(); sfx.open() }
         val entries = ArrayList<Pair<String, () -> Unit>>()
         entries.add(Pair("Continuar", { closeMenu() }))
-        entries.add(Pair("Gráficos: ${qualityNames[quality.coerceIn(0, 3)]}", {
+        if (isPsp) entries.add(Pair("Gráficos: ${qualityNames[quality.coerceIn(0, 3)]}", {
             quality = (quality + 1) % qualityNames.size
             retro?.updateVariables(*graphics(quality))
             toast("Gráficos: ${qualityNames[quality]}" + if (quality >= 2) " · pode pesar no desempenho" else "")
@@ -431,14 +467,14 @@ class EmulatorActivity : ComponentActivity() {
             screenFilter = (screenFilter + 1) % filterNames.size
             retro?.shader = shaderFor(screenFilter)
             menu = null
-            openMenu(2)
+            openMenu(if (isPsp) 2 else 1)
         }))
         entries.add(Pair("Controle na tela: ${GraphicsPrefs.padNames[GraphicsPrefs.padMode(this)]}", {
             GraphicsPrefs.setPadMode(this, (GraphicsPrefs.padMode(this) + 1) % GraphicsPrefs.padNames.size)
             physicalInput = false
             updatePad()
             menu = null
-            openMenu(3)
+            openMenu(if (isPsp) 3 else 2)
         }))
         entries.add(Pair("Salvar estado", { saveState("slot1", "Estado salvo"); closeMenu() }))
         if (stateFile("slot1").isFile) entries.add(Pair("Carregar estado", { loadState("slot1"); closeMenu() }))

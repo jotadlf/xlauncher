@@ -70,6 +70,7 @@ object Emulators {
     )
     private fun list(p: Platform): List<Emu> = when (p) {
         Platform.PSP -> listOf(ppsspp) + (p.core?.let { listOf(retroArch(it)) } ?: emptyList())
+        Platform.NES, Platform.SNES -> p.core?.let { listOf(retroArch(it)) } ?: emptyList()
     }
 
     private val cache = HashMap<Platform, List<Emu>>()

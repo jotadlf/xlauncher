@@ -335,7 +335,7 @@ class MainActivity : Activity() {
         val prevSection = currentSection() ?: pendingSection
         pendingSection = null
 
-        // Aba única: jogos Android + PSP, em ordem alfabética.
+        // Aba única: jogos Android + ROMs (PSP, NES, SNES), em ordem alfabética.
         val games = (lastApps.first + lastRoms[Section.GAMES].orEmpty() + builtins)
             .sortedBy { it.title.lowercase(Locale.ROOT) }
         val pinned = prefs.appsTab()
@@ -862,11 +862,11 @@ class MainActivity : Activity() {
                 startActivity(i)
             } else {
                 val pref = g.platform?.let { prefs.emu(it) } ?: "auto"
-                if ((pref == "auto" || pref == INTERNAL) && EmulatorActivity.available(this)) {
+                if ((pref == "auto" || pref == INTERNAL) && EmulatorActivity.available(this, g.platform)) {
                     EmulatorActivity.start(this, g)
                 } else when (Emulators.launch(this, g, prefs)) {
                     Emulators.Result.OK -> { }
-                    Emulators.Result.NO_EMULATOR -> noEmulator(g, "Nenhum emulador de PSP instalado")
+                    Emulators.Result.NO_EMULATOR -> noEmulator(g, "Nenhum emulador de ${g.platform?.label ?: "jogos"} instalado")
                     Emulators.Result.FAILED -> noEmulator(g, "O emulador não abriu o jogo")
                 }
             }
@@ -889,7 +889,7 @@ class MainActivity : Activity() {
     private fun toggleGameFlag() {
         val g = selectedGame() ?: return
         val pkg = g.pkg
-        if (pkg == null) { toast("Jogos PSP saem da lista apagando ou movendo o arquivo"); return }
+        if (pkg == null) { toast("Jogos de ROM saem da lista apagando ou movendo o arquivo"); return }
         val toGame = g.section != Section.GAMES
         prefs.markAsGame(pkg, toGame)
         toast(if (toGame) "${g.title} adicionado aos JOGOS" else "${g.title} removido dos JOGOS")
@@ -898,7 +898,7 @@ class MainActivity : Activity() {
 
     private fun noEmulator(g: Game, why: String) {
         val entries = ArrayList<Pair<String, () -> Unit>>()
-        entries.add(Pair("Instalar PPSSPP (Play Store)", { Emulators.openStore(this, "org.ppsspp.ppsspp") }))
+        if (g.platform == Platform.PSP) entries.add(Pair("Instalar PPSSPP (Play Store)", { Emulators.openStore(this, "org.ppsspp.ppsspp") }))
         entries.add(Pair("Abrir com outro app…", {
             try { Emulators.openWith(this, g) } catch (_: Exception) { toast("Nenhum app abre esse arquivo") }
         }))
@@ -1037,7 +1037,7 @@ class MainActivity : Activity() {
         }
         for (p in prefs.romFolders) if (roots.none { it.absolutePath == p }) sb.append("  ").append(p).append(" → não existe\n")
         sb.append("\nSubpastas: ").append(st.dirs).append("   Arquivos: ").append(st.files).append("\n")
-        sb.append("Jogos PSP aceitos: ").append(st.accepted).append("\n")
+        sb.append("Jogos aceitos (PSP, NES, SNES): ").append(st.accepted).append("\n")
         val top = st.byExt.entries.sortedByDescending { it.value }.take(8).joinToString("  ") { ".${it.key}: ${it.value}" }
         if (top.isNotEmpty()) sb.append("Extensões: ").append(top).append("\n")
         val arch = ArrayList(st.archives)
@@ -1103,13 +1103,13 @@ class MainActivity : Activity() {
     private val INTERNAL = "Interno"
 
     private fun emuOptions(p: Platform): List<String> =
-        listOf("auto") + (if (EmulatorActivity.available(this)) listOf(INTERNAL) else emptyList()) +
+        listOf("auto") + (if (EmulatorActivity.available(this, p)) listOf(INTERNAL) else emptyList()) +
             Emulators.installed(this, p).map { it.name } + listOf("ask")
 
     /** Nome do emulador que vai abrir o jogo. */
     private fun emuLabel(p: Platform): String {
         val v = prefs.emu(p)
-        if ((v == "auto" || v == INTERNAL) && EmulatorActivity.available(this)) return "Emulador interno"
+        if ((v == "auto" || v == INTERNAL) && EmulatorActivity.available(this, p)) return "Emulador interno"
         return Emulators.label(this, p, prefs)
     }
 

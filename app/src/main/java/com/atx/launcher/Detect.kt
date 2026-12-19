@@ -5,13 +5,15 @@ import java.io.RandomAccessFile
 import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
 
-/** Confirma se um arquivo é jogo de PSP pelo conteúdo. */
+/** Descobre o sistema de um arquivo (PSP confirmado pelo conteúdo; NES/SNES pela extensão, também dentro de .zip). */
 object Detect {
 
     private val cache = ConcurrentHashMap<String, Boolean>()
 
 
-    val allExts: Set<String> = Platform.PSP.exts
+    val allExts: Set<String> = Platform.values().flatMap { it.exts }.toSet()
+
+    private fun byExt(e: String): Platform? = Platform.values().firstOrNull { e in it.exts }
 
     /** Estatísticas da última leitura (para o diagnóstico). */
     object Stats {
@@ -26,13 +28,20 @@ object Detect {
 
     private val archiveExts = setOf("zip", "7z", "rar")
 
-    /** Registra o arquivo e devolve PSP se for jogo. */
+    /** Registra o arquivo e devolve o sistema se for jogo. */
     fun platform(f: File, hint: Platform?): Platform? {
         val e = f.extension.lowercase(Locale.ROOT)
         Stats.files++
         if (e.isNotEmpty()) Stats.byExt.merge(e, 1, Int::plus)
+        if (e == "zip") {
+            val p = zipPlatform(f)
+            if (p != null) { Stats.accepted++; return p }
+            if (Stats.archives.size < 50) Stats.archives.add(f.name)
+            return null
+        }
         if (e in archiveExts) { if (Stats.archives.size < 50) Stats.archives.add(f.name); return null }
-        if (e !in allExts) return null
+        val p = byExt(e) ?: return null
+        if (p != Platform.PSP) { Stats.accepted++; return p }
         // dentro de uma pasta "psp": aceita direto (comportamento da 1.4)
         val reason = if (hint == Platform.PSP) null else reject(f, e)
         if (reason != null) {
@@ -41,6 +50,24 @@ object Detect {
         }
         Stats.accepted++
         return Platform.PSP
+    }
+
+    private val zipCache = ConcurrentHashMap<String, String>()
+
+    /** ZIP com uma ROM de NES/SNES dentro (até 16 MB): devolve o sistema. */
+    private fun zipPlatform(f: File): Platform? {
+        if (f.length() > 16L * 1024 * 1024) return null
+        val key = f.absolutePath + "|" + f.length() + "|" + f.lastModified()
+        zipCache[key]?.let { return if (it.isEmpty()) null else Platform.valueOf(it) }
+        val p = try {
+            java.util.zip.ZipFile(f).use { z ->
+                z.entries().asSequence().filter { !it.isDirectory }
+                    .mapNotNull { byExt(it.name.substringAfterLast('.', "").lowercase(Locale.ROOT)) }
+                    .firstOrNull { it != Platform.PSP }
+            }
+        } catch (_: Throwable) { null }
+        zipCache[key] = p?.name ?: ""
+        return p
     }
 
     private fun reject(f: File, e: String): String? {
