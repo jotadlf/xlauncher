@@ -292,9 +292,7 @@ class MainActivity : Activity() {
 
     /** Relê só a lista de apps (rápido) e depois executa [after]. */
     /** Jogos embutidos no XLauncher. */
-    private val builtins = com.atx.launcher.games.WebGameActivity.GAMES.map { (k, title) ->
-        Game(com.atx.launcher.games.WebGameActivity.gameId(k), title, Section.GAMES, builtin = k)
-    }
+    private val builtins = emptyList<Game>()
 
     private fun refreshApps(after: () -> Unit) {
         io.execute {
@@ -789,16 +787,7 @@ class MainActivity : Activity() {
     fun coverFor(g: Game): android.graphics.Bitmap? {
         val key = "c:" + g.id
         Images.get(key)?.let { return it }
-        if (g.builtin != null) {
-            // capa embutida no APK
-            val o = android.graphics.BitmapFactory.Options()
-            o.inSampleSize = if (cardW in 1..360) 2 else 1
-            o.inPreferredConfig = android.graphics.Bitmap.Config.RGB_565
-            val res = if (g.builtin == "vigilia") R.drawable.cover_vigilia else R.drawable.cover_salto
-            val b = try { android.graphics.BitmapFactory.decodeResource(resources, res, o) } catch (_: Throwable) { null }
-            if (b != null) Images.put(key, b)
-            return b
-        }
+        if (g.builtin != null) return null
         if (g.cover == null && g.coverState == 2) return null
         if (g.cover == null && g.coverState == 1 && !prefs.onlineCovers) return null
         if (g.pkg != null && g.section != Section.GAMES) return null
@@ -865,8 +854,7 @@ class MainActivity : Activity() {
         prefs.addRecent(g.id)
         try {
             if (g.builtin != null) {
-                startActivity(Intent(this, com.atx.launcher.games.WebGameActivity::class.java)
-                    .putExtra(com.atx.launcher.games.WebGameActivity.EXTRA_GAME, g.builtin))
+                return
             } else if (g.pkg != null) {
                 val i = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
                     .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED)

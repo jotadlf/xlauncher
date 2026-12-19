@@ -11,8 +11,8 @@ android {
         applicationId = "com.atx.launcher"
         minSdk = 21
         targetSdk = 34
-        versionCode = 41
-        versionName = "4.1"
+        versionCode = 42
+        versionName = "4.2"
         ndk { abiFilters += listOf("arm64-v8a") }
     }
 
