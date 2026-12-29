@@ -113,7 +113,7 @@ shot 7-app-na-barra
 log "8. toque no Pânico (agora na grade) abre a folha do pânico"
 tap $(it s:panic); shot 8-panico
 log "   folha: '$(J "(document.querySelector('.sheet-title') || {}).textContent || ''")'"
-back
+back; back   # 1º Voltar fecha o teclado, 2º fecha a folha
 log "9. toque num módulo abre"
 M2=$(ids top | tr ' ' '\n' | grep '^m:' | head -1)
 log "   folhas abertas antes: $(J "document.querySelectorAll('.sheet').length")"
