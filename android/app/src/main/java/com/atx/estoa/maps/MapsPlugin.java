@@ -152,6 +152,9 @@ public class MapsPlugin extends Plugin {
     public void info(PluginCall call) {
         JSObject r = new JSObject();
         finishDownloadIfDone(r);
+        // Antes de listar: o que terminou de baixar já entra na lista
+        JSObject bulk = checkBulk();
+        if (bulk != null) r.put("bulk", bulk);
         com.getcapacitor.JSArray maps = listMaps();
         long total = 0;
         long updated = 0;
@@ -166,8 +169,6 @@ public class MapsPlugin extends Plugin {
         r.put("maps", maps);
         r.put("path", dir().getAbsolutePath());
         r.put("storage", Storage.info(getContext()));
-        JSObject bulk = checkBulk();
-        if (bulk != null) r.put("bulk", bulk);
         r.put("updated", updated);
         call.resolve(r);
     }

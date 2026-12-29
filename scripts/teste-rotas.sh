@@ -67,6 +67,7 @@ log "  arquivos: $(adb shell ls -l /sdcard/Android/data/$PKG/files/routing/segme
 
 log "== 1a. Vários mapas juntos (como o Brasil completo, aqui só Amapá e Roraima)"
 log "  $(cdp "await P('Maps','downloadMany',{id:'brasil-completo',items:[{id:'br-ap',url:'https://github.com/jotadlf/xlauncher/releases/download/mapas/br-ap.pmtiles'},{id:'br-rr',url:'https://github.com/jotadlf/xlauncher/releases/download/mapas/br-rr.pmtiles'}]}); for (let i=0;i<120;i++){const m=await P('Maps','info'); if(!m.bulk||m.bulk.status!=='baixando'&&m.bulk.status!=='pausado') return 'fim: '+JSON.stringify(m.bulk||null)+' mapas='+m.maps.map(x=>x.id).join(','); await new Promise(r=>setTimeout(r,3000));} return 'demorou'")"
+log "  mapas no aparelho: $(cdp "return (await P('Maps','info')).maps.map(x=>x.id+' '+Math.round(x.size/1048576)+' MB').join(', ')")"
 log "  guardar em: $(cdp "return JSON.stringify((await P('Maps','info')).storage)")"
 
 log "== 1b. Senha do Estoa (o Bunker, onde fica o Mapa, só abre com ela)"
