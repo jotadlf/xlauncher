@@ -62,6 +62,8 @@ dependencies {
     // Arquivos: gerar e ler QR do ID do aparelho
     implementation "com.google.zxing:core:3.5.3"
     implementation("com.journeyapps:zxing-android-embedded:4.3.0") { transitive = false }
+    // Arquivos: ler o config.zip exportado pelo Syncthing-Fork (com ou sem senha)
+    implementation "net.lingala.zip4j:zip4j:2.11.6"
     testImplementation "junit:junit:$junitVersion"
     androidTestImplementation "androidx.test.ext:junit:$androidxJunitVersion"
     androidTestImplementation "androidx.test.espresso:espresso-core:$androidxEspressoCoreVersion"

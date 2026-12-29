@@ -1,5 +1,6 @@
 import type { EstoaModule } from './types';
 import { BookIcon, ChatIcon, MapIcon, SyncIcon } from './icons';
+import { SyncScreen } from './sync/SyncScreen';
 
 /**
  * Módulos offline. Cada etapa troca o placeholder pela tela real
@@ -13,6 +14,7 @@ export const modules: EstoaModule[] = [
     subtitle: 'Sincronizar fotos e pastas',
     stage: 2,
     icon: SyncIcon,
+    Screen: SyncScreen,
     planned: ['Syncthing embutido', 'Pastas e aparelhos', 'Enviar e receber, só enviar, só receber'],
   },
   {

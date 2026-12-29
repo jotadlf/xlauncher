@@ -13,12 +13,28 @@ Stack: React + Vite + Capacitor 9. Plugins nativos em Java, em `android/app/src/
 | Etapa | Módulo | Estado |
 |---|---|---|
 | 1 | Base: tela inicial, abas, gaveta de apps, favoritos | feito |
-| 2 | Arquivos: Syncthing embutido (pastas, aparelhos, enviar/receber) | planejado |
+| 2 | Arquivos: Syncthing embutido (pastas, aparelhos, enviar/receber) | feito |
 | 3 | Biblioteca: Kiwix via libkiwix, página inicial por grupos | planejado |
 | 4 | Mapas: MapLibre offline (Goiás) | planejado |
 | 5 | Mensagens: núcleo Briar/Bramble + Tor, tudo salvo no celular | planejado |
 
 Cada módulo fica em `src/modules/registry.ts`. Para ligar um módulo, preencha `Screen` com a tela real.
+
+## Arquivos (Syncthing embutido)
+
+O motor é o Syncthing oficial (v2.2.0), compilado no CI para Android arm64
+(`scripts/build-syncthing.sh`) e levado no APK como `libsyncthing.so`.
+Ele roda num serviço em primeiro plano (`android/.../sync/SyncService.java`)
+e a interface fala com ele pela API local em `127.0.0.1:8385`.
+
+- Pastas: nome, ID, caminho, tipo (enviar e receber, só enviar, só receber), aparelhos.
+- Aparelhos: adicionar por QR ou ID colado, aceitar pedidos, renomear, remover.
+- Opções: só no Wi-Fi, liga junto com o celular, importar o `config.zip` do Syncthing-Fork
+  (mantém o ID do aparelho), exportar a identidade, registro do motor.
+- Sem versionamento no celular (fica no PC).
+
+Permissões que o Android pede: acesso a todos os arquivos (para DCIM, Documents etc.),
+notificação (aviso fixo do serviço) e, de preferência, sair da economia de bateria.
 
 ## Usar
 

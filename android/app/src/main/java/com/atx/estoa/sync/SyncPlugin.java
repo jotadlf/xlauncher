@@ -27,6 +27,9 @@ import com.google.zxing.common.BitMatrix;
 import com.google.zxing.qrcode.QRCodeWriter;
 import com.journeyapps.barcodescanner.ScanIntentResult;
 import com.journeyapps.barcodescanner.ScanOptions;
+import net.lingala.zip4j.ZipFile;
+import net.lingala.zip4j.exception.ZipException;
+import net.lingala.zip4j.model.FileHeader;
 import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.FileInputStream;
@@ -222,16 +225,50 @@ public class SyncPlugin extends Plugin {
     }
 
     /**
-     * Copia cert.pem, key.pem e config.xml de uma pasta (ex.: exportação do
-     * Syncthing-Fork) para o Estoa. O aparelho fica com o mesmo ID e as mesmas
-     * pastas; o banco de dados é refeito do zero (só reindexa, não baixa de novo).
+     * Traz cert.pem, key.pem e config.xml para o Estoa, de uma pasta ou do
+     * config.zip exportado pelo Syncthing-Fork (com senha, se ele tiver uma).
+     * O aparelho fica com o mesmo ID e as mesmas pastas; o banco de dados é
+     * refeito do zero (só reindexa, não baixa de novo).
      */
     @PluginMethod
     public void importIdentity(PluginCall call) {
-        String dir = call.getString("path");
+        String path = call.getString("path");
+        String password = call.getString("password", "");
         io.execute(() -> {
             Context c = ctx();
-            File src = new File(dir == null ? "" : dir);
+            File given = new File(path == null ? "" : path);
+            File src = given;
+            if (given.isFile() && given.getName().toLowerCase().endsWith(".zip")) {
+                src = new File(c.getCacheDir(), "import-identity");
+                deleteTree(src);
+                //noinspection ResultOfMethodCallIgnored
+                src.mkdirs();
+                try {
+                    ZipFile z = password == null || password.isEmpty()
+                            ? new ZipFile(given) : new ZipFile(given, password.toCharArray());
+                    for (String n : IDENTITY) {
+                        FileHeader h = z.getFileHeader(n);
+                        if (h == null) {
+                            for (FileHeader x : z.getFileHeaders()) {
+                                if (x.getFileName().endsWith("/" + n)) h = x;
+                            }
+                        }
+                        if (h == null) {
+                            call.reject("Faltou " + n + " dentro de " + given.getName());
+                            return;
+                        }
+                        if (h.isEncrypted() && (password == null || password.isEmpty())) {
+                            call.reject("Esse arquivo tem senha. Digite a senha da exportação do Fork.");
+                            return;
+                        }
+                        z.extractFile(h, src.getAbsolutePath(), n);
+                    }
+                } catch (ZipException e) {
+                    String m = String.valueOf(e.getMessage());
+                    call.reject(m.toLowerCase().contains("password") ? "Senha errada." : "Não consegui abrir o zip: " + m);
+                    return;
+                }
+            }
             for (String n : IDENTITY) {
                 if (!new File(src, n).isFile()) {
                     call.reject("Faltou " + n + " em " + src.getAbsolutePath());
@@ -259,6 +296,8 @@ public class SyncPlugin extends Plugin {
             } catch (Exception e) {
                 call.reject("Erro ao copiar: " + e.getMessage());
                 return;
+            } finally {
+                if (src != given) deleteTree(src); // não deixa a chave solta no cache
             }
             if (wasEnabled) {
                 try {

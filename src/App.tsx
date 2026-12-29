@@ -55,7 +55,11 @@ export default function App() {
       Launcher.addListener('appsChanged', () => refresh()),
       CapApp.addListener('resume', () => refresh()),
       // Com este listener o botão Voltar não fecha a tela inicial.
-      CapApp.addListener('backButton', () => setOverlay({ kind: 'none' })),
+      CapApp.addListener('backButton', () => {
+        // Um módulo pode segurar o Voltar para sair de uma subtela (preventDefault).
+        if (!window.dispatchEvent(new Event('estoaback', { cancelable: true }))) return;
+        setOverlay({ kind: 'none' });
+      }),
     ];
     const onHome = () => setOverlay({ kind: 'none' });
     window.addEventListener('estoahome', onHome);

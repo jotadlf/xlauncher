@@ -23,7 +23,8 @@ export interface SyncPlugin {
   openBatterySettings(): Promise<void>;
   requestNotifications(): Promise<void>;
   log(): Promise<{ text: string }>;
-  importIdentity(o: { path: string }): Promise<void>;
+  /** path: pasta com cert.pem/key.pem/config.xml ou o config.zip do Syncthing-Fork. */
+  importIdentity(o: { path: string; password?: string }): Promise<void>;
   exportIdentity(o: { path: string }): Promise<{ path: string }>;
 }
 
