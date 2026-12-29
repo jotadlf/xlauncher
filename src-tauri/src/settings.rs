@@ -12,6 +12,8 @@ pub struct Settings {
     pub api_key: Option<String>,
     /// Biblioteca: pastas (tree:/caminho) e arquivos (file:/caminho) com ZIM.
     pub lib_sources: Vec<String>,
+    /// Mensagens: apelido escolhido ao criar a conta (o núcleo do PC não informa).
+    pub msg_name: Option<String>,
 }
 
 fn path(app: &AppHandle) -> PathBuf {

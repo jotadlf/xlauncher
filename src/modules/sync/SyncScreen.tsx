@@ -396,19 +396,21 @@ function DeviceForm({
           <div className="input static mono small">{device.deviceID}</div>
         ) : (
           <>
-            <textarea className="input mono small" data-nav rows={3} value={id} onChange={(e) => setId(e.target.value)} placeholder={isDesktop ? 'Cole o ID do outro aparelho' : 'Cole o ID ou leia o QR'} />
-{!isDesktop && (
-            <button
+            <textarea className="input mono small" data-nav rows={3} value={id} onChange={(e) => setId(e.target.value)} placeholder="Cole o ID ou leia o QR" />
+<button
               className="btn ghost"
               data-nav
               onClick={async () => {
-                const r = await Sync.scan();
-                if (r.text) setId(r.text.trim());
+                try {
+                  const r = await Sync.scan();
+                  if (r.text) setId(r.text.trim());
+                } catch (e) {
+                  setErr((e as Error).message ?? String(e));
+                }
               }}
             >
-              Ler QR
+              {isDesktop ? 'Ler QR de uma imagem' : 'Ler QR'}
             </button>
-            )}
           </>
         )}
       </Field>

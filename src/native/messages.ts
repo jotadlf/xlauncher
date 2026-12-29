@@ -1,4 +1,6 @@
 import { Capacitor, registerPlugin, type PluginListenerHandle } from '@capacitor/core';
+import { isDesktop } from '../platform';
+import { desktopMessages } from './desktop';
 
 /** Etapa 5: ponte com o núcleo do Briar (android/.../messages/MessagesPlugin.java). */
 
@@ -158,7 +160,9 @@ function makeMock(): MessagesPlugin {
 
 export const Messages: MessagesPlugin = Capacitor.isNativePlatform()
   ? registerPlugin<MessagesPlugin>('Messages')
-  : makeMock();
+  : isDesktop
+    ? desktopMessages
+    : makeMock();
 
 export function errMsg(e: unknown): string {
   const m = (e as { message?: string })?.message;

@@ -1,11 +1,12 @@
 //! Estoa para PC.
 //!
 //! A interface (React) é a mesma do APK. Aqui ficam as pontes que no celular
-//! são plugins Java: Arquivos (motor de sincronização embutido), Mapas e Biblioteca.
+//! são plugins Java: Arquivos (motor de sincronização embutido), Mapas, Biblioteca e Mensagens.
 //! Tudo fica neste computador, em ~/.local/share/com.atx.estoa.
 
 mod library;
 mod maps;
+mod messages;
 mod settings;
 mod sync;
 
@@ -26,6 +27,7 @@ pub fn run() {
         .manage(sync::Engine::default())
         .manage(maps::MapsState::default())
         .manage(library::LibState::default())
+        .manage(messages::MsgState::default())
         .setup(|app| {
             if let Some(w) = app.get_webview_window("main") {
                 if let Ok(icon) = tauri::image::Image::from_bytes(include_bytes!("../icons/128x128@2x.png")) {
@@ -47,6 +49,7 @@ pub fn run() {
             sync::sync_qr,
             sync::sync_log,
             sync::sync_export,
+            sync::qr_scan_image,
             maps::maps_info,
             maps::maps_remove,
             maps::maps_download,
@@ -66,6 +69,21 @@ pub fn run() {
             library::library_download,
             library::library_downloads,
             library::library_cancel_download,
+            messages::msg_status,
+            messages::msg_create_account,
+            messages::msg_sign_in,
+            messages::msg_shutdown,
+            messages::msg_profile,
+            messages::msg_contacts,
+            messages::msg_add_contact,
+            messages::msg_remove_pending,
+            messages::msg_remove_contact,
+            messages::msg_rename_contact,
+            messages::msg_messages,
+            messages::msg_set_open,
+            messages::msg_send,
+            messages::msg_events,
+            messages::msg_debug_log,
         ])
         .build(tauri::generate_context!())
         .expect("erro ao abrir o Estoa");
@@ -74,6 +92,7 @@ pub fn run() {
         if let RunEvent::Exit = ev {
             sync::stop(h);
             library::stop(h);
+            messages::stop(h);
         }
     });
 }
