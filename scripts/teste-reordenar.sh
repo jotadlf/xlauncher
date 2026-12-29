@@ -17,42 +17,26 @@ cdp() {
   adb forward tcp:9222 localabstract:webview_devtools_remote_$PID >/dev/null
   node scripts/cdp.mjs "$1"
 }
-# centro do elemento com texto exato $1 (o n-ésimo, $2)
-xy() {
-  dump
-  python3 - "$1" "${2:-1}" "$OUT/ui.xml" <<'PY'
-import re, sys, xml.etree.ElementTree as ET
-want, nth = sys.argv[1], int(sys.argv[2])
-try: root = ET.parse(sys.argv[3]).getroot()
-except Exception: sys.exit(0)
-k = 0
-for n in root.iter('node'):
-    t = (n.get('text') or n.get('content-desc') or '').strip()
-    if t == want:
-        a, b, c, d = map(int, re.findall(r'\d+', n.get('bounds')))
-        if c > a and d > b:
-            k += 1
-            if k == nth: print((a + c) // 2, (b + d) // 2); break
-PY
+# Lê a tela pelo DevTools (build de depuração); os toques são de verdade (adb).
+J() { cdp "return ($1)"; }
+OX=0; OY=0; DPR=1
+calibra() {
+  J 'window.__p = null, addEventListener("pointerdown", (e) => (window.__p = [e.clientX, e.clientY]), { capture: true, once: true }), 1' > /dev/null
+  adb shell input tap 20 $(( SH / 9 )); sleep 1
+  read CX CY DPR <<< "$(J '(window.__p || [0,0]).join(" ") + " " + devicePixelRatio')"
+  OX=$(python3 -c "print(round(20 - $CX * $DPR))"); OY=$(python3 -c "print(round($(( SH / 9 )) - $CY * $DPR))")
+  log "calibrado: dpr=$DPR deslocamento=$OX,$OY"
 }
-# textos na tela entre o título $1 e o título $2 (ordem dos ícones)
-order() {
-  dump
-  python3 - "$1" "$2" "$OUT/ui.xml" <<'PY'
-import sys, xml.etree.ElementTree as ET
-a, b = sys.argv[1], sys.argv[2]
-root = ET.parse(sys.argv[3]).getroot()
-on, out = False, []
-for n in root.iter('node'):
-    t = (n.get('text') or '').strip()
-    if not t: continue
-    if t == a: on = True; continue
-    if t == b: break
-    if on and t not in out: out.append(t)
-print(' | '.join(out))
-PY
+# centro, em px da tela, do n-ésimo (0..) elemento do grupo $1, ou do seletor $1
+pos() {
+  local sel="$1"; case "$1" in bunker|favorites|drawer) sel="[data-sort-group=$1]";; esac
+  J "(() => { const e = document.querySelectorAll('$sel')[${2:-0}]; if (!e) return ''; const r = e.getBoundingClientRect();
+      return Math.round((r.left + r.width / 2) * $DPR + $OX) + ' ' + Math.round((r.top + r.height / 2) * $DPR + $OY); })()"
 }
-tap() { local p; p=$(xy "$1"); [ -n "$p" ] && adb shell input tap $p && return 0; log "  não achou '$1'"; return 1; }
+order() { J "[...document.querySelectorAll('[data-sort-group=$1]')].map((e) => e.textContent.trim()).join(' | ')"; }
+zone() { J "(() => { const e = document.querySelector('.drop-zone'); return e ? e.textContent.trim() : '' })()"; }
+tap() { adb shell input tap $1 $2; sleep 2; }
+# segura em (x1,y1), espera, arrasta até (x2,y2) em passos e solta. $5 = conferir área de soltar
 # segura em (x1,y1), espera, arrasta até (x2,y2) em passos e solta
 drag() {
   adb shell input motionevent DOWN $1 $2
@@ -68,78 +52,78 @@ drag() {
 # segura e solta sem arrastar
 hold() { adb shell input motionevent DOWN $1 $2; sleep 1; adb shell input motionevent UP $1 $2; sleep 1.5; }
 
+SH=$(adb shell wm size | grep -o '[0-9]*x[0-9]*' | tail -1 | cut -dx -f2)
 adb install -r "$APK" > /dev/null
-D=$(adb shell wm density | grep -o '[0-9]*' | tail -1); D=${D:-420}
-px() { echo $(( $1 * D / 160 )); } # px de CSS para px da tela
 adb shell monkey -p $PKG -c android.intent.category.LAUNCHER 1 > /dev/null
 sleep 15
+calibra
 shot 1-inicio
-log "Bunker antes: $(order Bunker Favoritos)"
-B1=$(order Bunker Favoritos | awk -F' \\| ' '{print $1}')
-B3=$(order Bunker Favoritos | awk -F' \\| ' '{print $3}')
-log "arrasta '$B1' para o lugar de '$B3'"
-drag $(xy "$B1") $(xy "$B3")
+log "Bunker antes: $(order bunker)"
+drag $(pos bunker 0) $(pos bunker 2)
 shot 2-bunker-arrastado
-BUNKER_DEPOIS=$(order Bunker Favoritos)
-log "Bunker depois: $BUNKER_DEPOIS"
+log "Bunker depois de arrastar o 1º para o lugar do 3º: $(order bunker)"
 
 # toque rápido ainda abre o módulo
-tap "$B3" && sleep 4 && shot 3-modulo-aberto && log "toque rápido abriu: $(dump; grep -c 'Fechar\|Voltar' $OUT/ui.xml) marcas de tela aberta"
+tap $(pos bunker 0); shot 3-modulo-aberto
+log "toque rápido abriu módulo: $(J '(document.querySelector(".panel-title") || {}).textContent || "nenhum"')"
 adb shell input keyevent KEYCODE_BACK; sleep 2
 
 # gaveta
-tap Apps; sleep 3
-shot 4-gaveta
-G=$(order "Fechar" "zzz-fim")
-log "gaveta antes: $G"
-A1=$(echo "$G" | awk -F' \\| ' '{print $1}')
-A2=$(echo "$G" | awk -F' \\| ' '{print $2}')
-A4=$(echo "$G" | awk -F' \\| ' '{print $4}')
-log "arrasta '$A1' para o lugar de '$A4' na gaveta"
-drag $(xy "$A1") $(xy "$A4")
+tap $(pos '.dock button' 1); shot 4-gaveta
+log "gaveta antes: $(order drawer | cut -c1-200)"
+G0=$(J "document.querySelectorAll('[data-sort-group=drawer]')[0].textContent")
+G1=$(J "document.querySelectorAll('[data-sort-group=drawer]')[1].textContent")
+drag $(pos drawer 0) $(pos drawer 3)
 shot 5-gaveta-reordenada
-log "gaveta depois: $(order "Fechar" "zzz-fim")"
+log "gaveta depois de arrastar '$G0' para o 4º lugar: $(order drawer | cut -c1-200)"
+log "prefs.drawerOrder salvo: $(J 'JSON.parse(localStorage.getItem("estoa.prefs.v1") || "{}").drawerOrder?.length || 0') itens"
 
-# sobe dois apps para a tela inicial (área de soltar no topo)
-read X Y <<< "$(xy "$A2")"; drag $X $Y $X $(px 50)
-shot 6-subiu-1
-read X Y <<< "$(xy "$A1")"; drag $X $Y $X $(px 50)
+# sobe dois apps para a tela inicial (área no topo)
+read X Y <<< "$(pos drawer 0)"
+adb shell input motionevent DOWN $X $Y; sleep 0.9; adb shell input motionevent MOVE $X $(( Y - 30 )); sleep 0.3
+read ZX ZY <<< "$(pos .drop-zone)"; log "área de soltar na gaveta: '$(zone)'"; shot 6-area-topo
+for i in 1 2 3 4; do adb shell input motionevent MOVE $X $(( Y + (ZY - Y) * i / 4 )); sleep 0.15; done
+adb shell input motionevent UP $X $ZY; sleep 1.5
+read X Y <<< "$(pos drawer 1)"
+adb shell input motionevent DOWN $X $Y; sleep 0.9; adb shell input motionevent MOVE $X $(( Y - 30 )); sleep 0.3
+for i in 1 2 3 4; do adb shell input motionevent MOVE $X $(( Y + (ZY - Y) * i / 4 )); sleep 0.15; done
+adb shell input motionevent UP $X $ZY; sleep 1.5
 adb shell input keyevent KEYCODE_BACK; sleep 2
 shot 7-inicio-com-favoritos
-FAV=$(order Favoritos Jogos)
-log "favoritos depois de subir '$A2' e '$A1': $FAV"
+log "favoritos depois de subir 2 apps: $(order favorites)"
 
 # reordena os favoritos
-F1=$(echo "$FAV" | awk -F' \\| ' '{print $1}')
-F2=$(echo "$FAV" | awk -F' \\| ' '{print $2}')
-drag $(xy "$F1") $(xy "$F2")
-log "favoritos depois de trocar: $(order Favoritos Jogos)"
+drag $(pos favorites 0) $(pos favorites 1)
+log "favoritos depois de trocar: $(order favorites)"
 
-# segurar e soltar abre o menu do app
-read X Y <<< "$(xy "$F1")"; hold $X $Y
+# segurar e soltar abre o menu do app (uma vez só)
+read X Y <<< "$(pos favorites 0)"; hold $X $Y
 shot 8-menu
-log "menu ao segurar: $(dump; grep -o 'Tirar da tela inicial' $OUT/ui.xml | head -1)"
+log "menu ao segurar: $(J "document.querySelectorAll('.sheet').length") folha(s), título '$(J "(document.querySelector('.sheet-title') || {}).textContent || ''")'"
 adb shell input keyevent KEYCODE_BACK; sleep 2
 
 # desce um favorito para a gaveta (área acima da dock)
-read X Y <<< "$(xy "$F2")"; read JX JY <<< "$(xy Jogos)"
-drag $X $Y $X $(( JY - $(px 115) ))
+read X Y <<< "$(pos favorites 1)"
+adb shell input motionevent DOWN $X $Y; sleep 0.9; adb shell input motionevent MOVE $X $(( Y + 30 )); sleep 0.3
+read ZX ZY <<< "$(pos .drop-zone)"; log "área de soltar na tela inicial: '$(zone)'"; shot 9-area-baixo
+for i in 1 2 3 4; do adb shell input motionevent MOVE $X $(( Y + (ZY - Y) * i / 4 )); sleep 0.15; done
+adb shell input motionevent UP $X $ZY; sleep 1.5
 shot 9-desceu
-log "favoritos depois de descer '$F2': $(order Favoritos Jogos)"
+log "favoritos depois de descer o 2º: $(order favorites)"
+log "gaveta abriu sem querer ao arrastar? $(J '!!document.querySelector(".panel")')"
 
-log "prefs: $(cdp 'return localStorage.getItem("estoa.prefs.v1")')"
-BUNKER_ANTES_REINSTALAR=$(order Bunker Favoritos)
-FAV_ANTES_REINSTALAR=$(order Favoritos Jogos)
+log "prefs: $(J 'localStorage.getItem("estoa.prefs.v1")' | cut -c1-400)"
+BUNKER_ANTES=$(order bunker); FAV_ANTES=$(order favorites)
 
 # reinstala por cima e confere que a ordem ficou
 adb install -r "$APK" > /dev/null
 adb shell monkey -p $PKG -c android.intent.category.LAUNCHER 1 > /dev/null
 sleep 15
 shot 10-depois-de-reinstalar
-B_R=$(order Bunker Favoritos); F_R=$(order Favoritos Jogos)
+B_R=$(order bunker); F_R=$(order favorites)
 log "depois de reinstalar: Bunker: $B_R"
 log "depois de reinstalar: Favoritos: $F_R"
-[ "$B_R" = "$BUNKER_ANTES_REINSTALAR" ] && [ "$F_R" = "$FAV_ANTES_REINSTALAR" ] && log "ORDEM MANTIDA" || log "ORDEM MUDOU"
-adb logcat -d | grep -iE "chromium.*(Uncaught|Error)|FATAL" | tail -40 > "$OUT/erros.txt"
+[ -n "$B_R" ] && [ "$B_R" = "$BUNKER_ANTES" ] && [ "$F_R" = "$FAV_ANTES" ] && log "ORDEM MANTIDA" || log "ORDEM MUDOU"
+adb logcat -d | grep -iE "Uncaught|FATAL" | tail -40 > "$OUT/erros.txt"
 log "erros JS: $(wc -l < "$OUT/erros.txt")"
 echo fim
