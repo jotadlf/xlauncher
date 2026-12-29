@@ -3,6 +3,7 @@ import { HomeScreen } from '../home/HomeScreen';
 import { ModuleScreen } from '../components/ModuleScreen';
 import { Sheet } from '../components/Sheet';
 import type { EstoaModule } from '../modules/types';
+import { modules } from '../modules/registry';
 import { moveFocus } from '../nav';
 import '../home/home.css';
 import './desktop.css';
@@ -30,8 +31,18 @@ export default function DesktopApp() {
       e.preventDefault();
       moveFocus(e.key as 'ArrowUp', document.querySelector('.scrim, .panel') ?? document);
     };
+    // Um módulo pede para abrir outro (ex.: Mensagens → Mapas), igual ao celular.
+    const onOpen = (e: Event) => {
+      const id = (e as CustomEvent<{ module: string }>).detail?.module;
+      const m = modules.find((x) => x.id === id);
+      if (m) setMod(m);
+    };
     window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
+    window.addEventListener('estoaopen', onOpen);
+    return () => {
+      window.removeEventListener('keydown', onKey);
+      window.removeEventListener('estoaopen', onOpen);
+    };
   }, []);
 
   return (

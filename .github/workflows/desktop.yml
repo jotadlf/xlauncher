@@ -2,7 +2,9 @@ name: Build PC (Linux)
 
 on:
   push:
-    branches: [ main, estoa-pc-mensagens ]
+    branches: [ main ]
+  # Todo PR testa o build do PC (as telas são as mesmas do celular).
+  pull_request:
   workflow_dispatch:
 
 permissions:
