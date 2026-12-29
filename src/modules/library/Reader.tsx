@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState, type MutableRefObject } from 
 import { Library, pageUrl, type Hit, type ZimBook } from '../../native/library';
 import { Sheet, SheetItem } from '../../components/Sheet';
 import { SearchIcon } from '../icons';
+import { isDesktop } from '../../platform';
 
 interface Props {
   book: ZimBook;
@@ -101,7 +102,14 @@ export function Reader({ book, origin, startPath, backRef, onClose }: Props) {
       {external && (
         <Sheet title="Link para a internet" onClose={() => setExternal(null)}>
           <div className="lib-ext">{external}</div>
-          <SheetItem onClick={() => { const u = external; setExternal(null); window.location.href = u; }}>Abrir no navegador</SheetItem>
+          <SheetItem onClick={async () => {
+            const u = external;
+            setExternal(null);
+            if (isDesktop) {
+              const { openUrl } = await import('@tauri-apps/plugin-opener');
+              openUrl(u).catch(() => {});
+            } else window.location.href = u;
+          }}>Abrir no navegador</SheetItem>
           <SheetItem muted onClick={() => setExternal(null)}>Ficar aqui</SheetItem>
         </Sheet>
       )}

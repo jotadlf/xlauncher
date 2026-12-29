@@ -1,4 +1,6 @@
 import { Capacitor, registerPlugin } from '@capacitor/core';
+import { isDesktop } from '../platform';
+import { desktopLibrary } from './desktop';
 
 /** Um arquivo ZIM aberto na Biblioteca. */
 export interface ZimBook {
@@ -47,7 +49,7 @@ export interface DownloadItem {
 
 /**
  * Ponte da Biblioteca. No Android é o plugin nativo (libkiwix).
- * O app de PC pode implementar a mesma interface (ex.: kiwix-serve) e reusar a tela.
+ * No PC é src-tauri/src/library.rs (kiwix-serve), com a mesma interface e a mesma tela.
  */
 export interface LibraryBackend {
   list(): Promise<{ books: ZimBook[]; origin: string }>;
@@ -82,7 +84,11 @@ const webMock: LibraryBackend = {
   async cancelDownload() {},
 };
 
-export const Library: LibraryBackend = Capacitor.isNativePlatform() ? registerPlugin<LibraryBackend>('Library') : webMock;
+export const Library: LibraryBackend = Capacitor.isNativePlatform()
+  ? registerPlugin<LibraryBackend>('Library')
+  : isDesktop
+    ? desktopLibrary
+    : webMock;
 
 /** Monta a URL de uma página do livro (cada parte do caminho codificada). */
 export function pageUrl(origin: string, id: string, path = ''): string {

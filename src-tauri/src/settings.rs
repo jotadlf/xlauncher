@@ -10,6 +10,8 @@ pub struct Settings {
     pub sync_enabled: bool,
     pub sync_configured: bool,
     pub api_key: Option<String>,
+    /// Biblioteca: pastas (tree:/caminho) e arquivos (file:/caminho) com ZIM.
+    pub lib_sources: Vec<String>,
 }
 
 fn path(app: &AppHandle) -> PathBuf {

@@ -2,7 +2,7 @@ name: Build PC (Linux)
 
 on:
   push:
-    branches: [ main, estoa-pc-v2 ]
+    branches: [ main, estoa-pc-biblioteca ]
   workflow_dispatch:
 
 permissions:
@@ -34,6 +34,9 @@ jobs:
 
       - name: Motor de sincronização (Syncthing v2.2.0 oficial, SHA-256 conferido)
         run: bash scripts/fetch-sync-engine.sh
+
+      - name: Leitor de ZIM (kiwix-serve oficial, SHA-256 conferido)
+        run: bash scripts/fetch-kiwix.sh
 
       - name: Build
         run: |

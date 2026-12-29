@@ -2,6 +2,7 @@ import { invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
 import type { SyncPlugin } from './sync';
 import type { MapsPlugin } from '../modules/maps/native';
+import type { LibraryBackend } from './library';
 
 /**
  * Estoa para PC (Tauri): as mesmas interfaces dos plugins Android,
@@ -48,4 +49,20 @@ export const desktopMaps: MapsPlugin = {
     const un = await listen('maps:' + event, (ev) => fn(ev.payload as never));
     return { remove: async () => un() };
   }) as MapsPlugin['addListener'],
+};
+
+export const desktopLibrary: LibraryBackend = {
+  list: () => invoke('library_list'),
+  sources: () => invoke('library_sources'),
+  addFolder: () => invoke('library_add_folder'),
+  addFile: () => invoke('library_add_file'),
+  removeSource: (o) => invoke('library_remove_source', { key: o.key }),
+  deleteBook: (o) => invoke('library_delete_book', { id: o.id }),
+  suggest: (o) => invoke('library_suggest', { id: o.id, text: o.text, limit: o.limit ?? null }),
+  search: (o) => invoke('library_search', { id: o.id, text: o.text, start: o.start ?? null, count: o.count ?? null }),
+  random: (o) => invoke('library_random', { id: o.id }),
+  catalog: (o) => invoke('library_catalog', { query: o.query }),
+  download: (o) => invoke('library_download', { url: o.url, title: o.title }),
+  downloads: () => invoke('library_downloads'),
+  cancelDownload: (o) => invoke('library_cancel_download', { id: o.id }),
 };

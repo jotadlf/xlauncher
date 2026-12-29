@@ -1,9 +1,10 @@
 //! Estoa para PC.
 //!
 //! A interface (React) é a mesma do APK. Aqui ficam as pontes que no celular
-//! são plugins Java: Arquivos (motor de sincronização embutido) e Mapas.
+//! são plugins Java: Arquivos (motor de sincronização embutido), Mapas e Biblioteca.
 //! Tudo fica neste computador, em ~/.local/share/com.atx.estoa.
 
+mod library;
 mod maps;
 mod settings;
 mod sync;
@@ -24,6 +25,7 @@ pub fn run() {
         .plugin(tauri_plugin_opener::init())
         .manage(sync::Engine::default())
         .manage(maps::MapsState::default())
+        .manage(library::LibState::default())
         .setup(|app| {
             if let Some(w) = app.get_webview_window("main") {
                 if let Ok(icon) = tauri::image::Image::from_bytes(include_bytes!("../icons/128x128@2x.png")) {
@@ -51,6 +53,19 @@ pub fn run() {
             maps::maps_cancel,
             maps::maps_pick_file,
             maps::maps_read,
+            library::library_list,
+            library::library_sources,
+            library::library_add_folder,
+            library::library_add_file,
+            library::library_remove_source,
+            library::library_delete_book,
+            library::library_suggest,
+            library::library_search,
+            library::library_random,
+            library::library_catalog,
+            library::library_download,
+            library::library_downloads,
+            library::library_cancel_download,
         ])
         .build(tauri::generate_context!())
         .expect("erro ao abrir o Estoa");
@@ -58,6 +73,7 @@ pub fn run() {
     app.run(|h, ev| {
         if let RunEvent::Exit = ev {
             sync::stop(h);
+            library::stop(h);
         }
     });
 }
