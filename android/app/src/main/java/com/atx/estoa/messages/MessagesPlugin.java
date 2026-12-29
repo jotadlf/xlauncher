@@ -24,6 +24,7 @@ public class MessagesPlugin extends Plugin {
 
     @Override
     public void load() {
+        if (((com.atx.estoa.EstoaApp) getContext().getApplicationContext()).getMessagesComponent() == null) return;
         engine = MessagesEngine.get(getContext());
         engine.setListener((what, data) -> {
             data.put("what", what);
@@ -32,6 +33,11 @@ public class MessagesPlugin extends Plugin {
     }
 
     private <T> void run(PluginCall call, MessagesEngine.Result<T> r) {
+        if (engine == null) {
+            String e = ((com.atx.estoa.EstoaApp) getContext().getApplicationContext()).getMessagesError();
+            call.reject("Mensagens indisponíveis: " + e);
+            return;
+        }
         engine.async(r, (v, err) -> {
             if (err != null) call.reject(err);
             else if (v instanceof JSObject) call.resolve((JSObject) v);
@@ -64,6 +70,7 @@ public class MessagesPlugin extends Plugin {
     @PluginMethod
     public void shutdown(PluginCall call) {
         call.resolve();
+        if (engine == null) return;
         engine.shutdown();
     }
 
@@ -115,7 +122,7 @@ public class MessagesPlugin extends Plugin {
 
     @PluginMethod
     public void setOpen(PluginCall call) {
-        engine.setOpenContact(call.getInt("id", -1));
+        if (engine != null) engine.setOpenContact(call.getInt("id", -1));
         call.resolve();
     }
 

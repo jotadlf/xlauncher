@@ -1,6 +1,7 @@
 package com.atx.estoa;
 
 import android.app.Application;
+import android.util.Log;
 
 import com.atx.estoa.messages.DaggerMessagesComponent;
 import com.atx.estoa.messages.MessagesComponent;
@@ -20,17 +21,29 @@ import org.briarproject.briar.BriarCoreEagerSingletons;
 public class EstoaApp extends Application implements BrambleApplication {
 
     private MessagesComponent messages;
+    private String messagesError;
 
     @Override
     public void onCreate() {
         super.onCreate();
-        messages = DaggerMessagesComponent.builder()
-                .messagesModule(new MessagesModule(this))
-                .build();
-        // Como no Briar: os "eager singletons" logo depois de montar
-        BrambleCoreEagerSingletons.Helper.injectEagerSingletons(messages);
-        BrambleAndroidEagerSingletons.Helper.injectEagerSingletons(messages);
-        BriarCoreEagerSingletons.Helper.injectEagerSingletons(messages);
+        // Se o núcleo das Mensagens falhar, o launcher continua funcionando.
+        try {
+            MessagesComponent c = DaggerMessagesComponent.builder()
+                    .messagesModule(new MessagesModule(this))
+                    .build();
+            // Como no Briar: os "eager singletons" logo depois de montar
+            BrambleCoreEagerSingletons.Helper.injectEagerSingletons(c);
+            BrambleAndroidEagerSingletons.Helper.injectEagerSingletons(c);
+            BriarCoreEagerSingletons.Helper.injectEagerSingletons(c);
+            messages = c;
+        } catch (Throwable t) {
+            messagesError = t.toString();
+            Log.e("Estoa", "Mensagens indisponíveis", t);
+        }
+    }
+
+    public String getMessagesError() {
+        return messagesError;
     }
 
     public MessagesComponent getMessagesComponent() {

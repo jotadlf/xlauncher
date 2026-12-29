@@ -45,7 +45,7 @@ export function MessagesScreen({ onClose }: { onClose: () => void }) {
   const [tick, setTick] = useState(0);
 
   const refresh = useCallback(() => {
-    Messages.status().then(setStatus).catch(() => {});
+    Messages.status().then(setStatus).catch((e) => setStatus({ state: 'error', error: errMsg(e) }));
     setTick((t) => t + 1);
   }, []);
 
@@ -102,6 +102,9 @@ export function MessagesScreen({ onClose }: { onClose: () => void }) {
           <p>{status.error}</p>
           <button className="msg-btn" data-nav onClick={() => Messages.shutdown()}>
             Reiniciar o Estoa
+          </button>
+          <button className="msg-btn ghost msg-gap" data-nav onClick={() => Messages.openBriar().catch(() => {})}>
+            Abrir o app Briar
           </button>
         </div>
       ) : view.kind === 'chat' ? (
