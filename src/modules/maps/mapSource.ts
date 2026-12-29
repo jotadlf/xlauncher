@@ -1,5 +1,5 @@
 import * as maplibregl from 'maplibre-gl';
-import { FileSource, PMTiles, Protocol, type RangeResponse, type Source } from 'pmtiles';
+import { FileSource, PMTiles, type RangeResponse, type Source } from 'pmtiles';
 import { layers, namedFlavor } from '@protomaps/basemaps';
 import type { StyleSpecification } from 'maplibre-gl';
 import { Maps } from './native';
@@ -10,37 +10,70 @@ maplibregl.setWorkerUrl(workerUrl);
 
 export const MAP_KEY = 'estoa-mapa';
 
-/** Lê o PMTiles guardado no celular, em pedaços, pelo plugin nativo. */
+/** Lê um PMTiles guardado no aparelho, em pedaços, pelo plugin nativo. */
 class NativeSource implements Source {
+  constructor(private id: string) {}
   getKey() {
-    return MAP_KEY;
+    return 'estoa:' + this.id;
   }
   async getBytes(offset: number, length: number): Promise<RangeResponse> {
-    const { data } = await Maps.read({ offset, length });
+    const { data } = await Maps.read({ id: this.id, offset, length });
     const buf = await (await fetch('data:application/octet-stream;base64,' + data)).arrayBuffer();
     return { data: buf };
   }
 }
 
-/** Arquivo escolhido no navegador/PC (input de arquivo). */
-class NamedFileSource extends FileSource {
-  getKey() {
-    return MAP_KEY;
-  }
-}
+/**
+ * Vários mapas (mundo leve, estados, países) viram um mapa só: para cada
+ * quadradinho, usa o arquivo mais detalhado que o tenha.
+ */
+let archives: { id: string; p: PMTiles; maxZoom: number; area: number }[] = [];
+let ready: Promise<void> = Promise.resolve();
+let registered = false;
 
-let protocol: Protocol | null = null;
-
-/** Registra o protocolo pmtiles:// no MapLibre apontando para o mapa local. */
-export function registerLocalMap(file?: File): PMTiles {
-  if (!protocol) {
-    protocol = new Protocol();
-    maplibregl.addProtocol('pmtiles', protocol.tile);
+export function registerLocalMaps(ids: string[], file?: File) {
+  const list = file ? [{ id: 'arquivo', p: new PMTiles(new FileSource(file)) }] : ids.map((id) => ({ id, p: new PMTiles(new NativeSource(id)) }));
+  ready = Promise.all(
+    list.map(async (a) => {
+      try {
+        const h = await a.p.getHeader();
+        return { ...a, maxZoom: h.maxZoom, area: (h.maxLon - h.minLon) * (h.maxLat - h.minLat) };
+      } catch (e) {
+        console.error('Mapa ' + a.id + ' não abriu', e);
+        return null;
+      }
+    }),
+  ).then((l) => {
+    // mais detalhe primeiro; empate: o menor (mais específico)
+    archives = l.filter((a): a is NonNullable<typeof a> => !!a).sort((a, b) => b.maxZoom - a.maxZoom || a.area - b.area);
+  });
+  if (!registered) {
+    registered = true;
+    maplibregl.addProtocol('pmtiles', async (params) => {
+      await ready;
+      if (params.type === 'json') {
+        if (!archives.length) throw new Error('Nenhum mapa PMTiles válido no aparelho');
+        const hs = await Promise.all(archives.map((a) => a.p.getHeader()));
+        return {
+          data: {
+            tiles: [params.url + '/{z}/{x}/{y}'],
+            minzoom: Math.min(...hs.map((h) => h.minZoom)),
+            maxzoom: Math.max(...hs.map((h) => h.maxZoom)),
+            bounds: [Math.min(...hs.map((h) => h.minLon)), Math.min(...hs.map((h) => h.minLat)), Math.max(...hs.map((h) => h.maxLon)), Math.max(...hs.map((h) => h.maxLat))],
+          },
+        };
+      }
+      const m = params.url.match(/\/(\d+)\/(\d+)\/(\d+)$/);
+      if (!m) throw new Error('Endereço de mapa inválido');
+      const [z, x, y] = [+m[1], +m[2], +m[3]];
+      for (const a of archives) {
+        if (z > a.maxZoom) continue;
+        const t = await a.p.getZxy(z, x, y);
+        if (t) return { data: new Uint8Array(t.data) };
+      }
+      return { data: new Uint8Array() };
+    });
   }
-  protocol.tiles.delete(MAP_KEY);
-  const p = new PMTiles(file ? new NamedFileSource(file) : new NativeSource());
-  protocol.add(p);
-  return p;
 }
 
 const assets = () => new URL('map-assets/', location.href).href;

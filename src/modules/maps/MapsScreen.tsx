@@ -5,20 +5,21 @@ import 'maplibre-gl/dist/maplibre-gl.css';
 import { Messages } from '../../native/messages';
 import './maps.css';
 import { Sheet, SheetItem } from '../../components/Sheet';
-import { DEFAULT_MAP_URL, isNative, Maps, watchLocation, type Fix, type MapInfo } from './native';
-import { buildStyle, transformRequest, registerLocalMap } from './mapSource';
+import { isDesktop } from '../../platform';
+import { isNative, Maps, mapsOf, watchLocation, type DownloadState, type Fix, type MapFile, type MapInfo } from './native';
+import { buildStyle, transformRequest, registerLocalMaps } from './mapSource';
+import catalogo, { urlDoMapa, type MapaCatalogo } from './catalogo';
 import { loadPoints, loadView, savePoints, saveView, type SavedPoint } from './storage';
 import { search, type Hit } from './search';
 
-const GOIAS: [number, number, number, number] = [-55.5, -21.5, -43.5, -10.5];
-const mb = (n: number) => (n / 1048576).toFixed(n > 1048576 * 100 ? 0 : 1) + ' MB';
+const mb = (n: number) => (n >= 1e9 ? (n / 1073741824).toFixed(1).replace('.', ',') + ' GB' : Math.max(1, Math.round(n / 1048576)) + ' MB');
 
 export default function MapsScreen({ onClose }: { onClose: () => void }) {
   const [info, setInfo] = useState<MapInfo | null>(null);
   const [webFile, setWebFile] = useState<File | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [menu, setMenu] = useState(false);
+  const [view, setView] = useState<'mapa' | 'baixar'>('mapa');
 
   const refresh = useCallback(async () => {
     if (!isNative) {
@@ -39,18 +40,17 @@ export default function MapsScreen({ onClose }: { onClose: () => void }) {
   }, [refresh]);
 
   // Enquanto baixa, atualiza o andamento.
-  const downloading = info?.download && (info.download.status === 'baixando' || info.download.status === 'pausado');
+  const downloading = !!info?.download && (info.download.status === 'baixando' || info.download.status === 'pausado');
   useEffect(() => {
     if (!downloading) return;
     const t = setInterval(refresh, 1000);
     return () => clearInterval(t);
   }, [downloading, refresh]);
 
-  const startDownload = async () => {
+  const startDownload = async (m: MapaCatalogo) => {
     setError(null);
-    setMenu(false);
     try {
-      await Maps.download({ url: DEFAULT_MAP_URL });
+      await Maps.download({ url: urlDoMapa(m), id: m.id });
       await refresh();
     } catch (e) {
       setError(String((e as Error).message ?? e));
@@ -59,12 +59,16 @@ export default function MapsScreen({ onClose }: { onClose: () => void }) {
 
   const pick = async () => {
     setError(null);
-    setMenu(false);
     if (!isNative) {
       const input = document.createElement('input');
       input.type = 'file';
       input.accept = '.pmtiles';
-      input.onchange = () => input.files?.[0] && setWebFile(input.files[0]);
+      input.onchange = () => {
+        if (input.files?.[0]) {
+          setWebFile(input.files[0]);
+          setView('mapa');
+        }
+      };
       input.click();
       return;
     }
@@ -82,24 +86,24 @@ export default function MapsScreen({ onClose }: { onClose: () => void }) {
     }
   };
 
-  const [confirmRemove, setConfirmRemove] = useState(false);
-  const remove = async () => {
-    if (!confirmRemove) return setConfirmRemove(true);
-    setConfirmRemove(false);
-    setMenu(false);
-    await Maps.remove();
+  const remove = async (id: string) => {
+    await Maps.remove({ id });
     refresh();
   };
 
-  const ready = !!webFile || !!info?.exists;
+  const files = mapsOf(info);
+  const ids = files.map((f) => f.id).sort();
+  const ready = !!webFile || files.length > 0;
+  const showMap = ready && view === 'mapa';
+  const mapKey = webFile ? webFile.name : ids.join(',') + ':' + files.reduce((t, f) => t + (f.updated ?? 0) + f.size, 0);
 
   return (
     <div className="panel maps-panel">
       <div className="panel-head">
         <div className="panel-title">Mapas</div>
-        {ready && isNative && (
-          <button className="text-btn" data-nav onClick={() => setMenu(true)}>
-            Opções
+        {ready && (
+          <button className="text-btn" data-nav onClick={() => setView(showMap ? 'baixar' : 'mapa')}>
+            {showMap ? 'Baixar mapas' : 'Ver mapa'}
           </button>
         )}
         <button className="text-btn" data-nav autoFocus={!ready} onClick={onClose}>
@@ -107,58 +111,112 @@ export default function MapsScreen({ onClose }: { onClose: () => void }) {
         </button>
       </div>
 
-      {ready ? (
-        <MapView key={webFile ? webFile.name : String(info?.updated ?? 0)} file={webFile ?? undefined} />
+      {showMap ? (
+        <MapView key={mapKey} ids={ids} file={webFile ?? undefined} />
       ) : (
-        <div className="maps-setup">
-          <div className="card">
-            <div className="row-title">Mapa de Goiás offline</div>
-            <div className="row-sub">
-              Baixe uma vez com internet (Wi-Fi é melhor, o arquivo é grande). Depois o mapa e o GPS funcionam sem internet.
-            </div>
-            {info?.download && downloading ? (
-              <Progress d={info.download} onCancel={() => Maps.cancelDownload().then(refresh)} />
-            ) : busy ? (
-              <div className="row-sub">{busy}</div>
-            ) : (
-              <div className="btns">
-                {isNative && (
-                  <button className="btn" data-nav onClick={startDownload}>
-                    Baixar mapa de Goiás
-                  </button>
-                )}
-                <button className="btn ghost" data-nav onClick={pick}>
-                  Escolher arquivo .pmtiles
-                </button>
-              </div>
-            )}
-            {error && <div className="warn">{error}</div>}
-          </div>
-          <div className="row-sub pad">Dados: © OpenStreetMap (ODbL), no formato da Protomaps.</div>
-        </div>
-      )}
-
-      {menu && info && (
-        <Sheet title={`Mapa no aparelho · ${mb(info.size)}`} onClose={() => { setMenu(false); setConfirmRemove(false); }}>
-          {downloading && info.download ? (
-            <div className="pad-sheet">
-              <Progress d={info.download} onCancel={() => Maps.cancelDownload().then(refresh)} />
-            </div>
-          ) : (
-            <SheetItem onClick={startDownload}>Baixar versão nova do mapa</SheetItem>
-          )}
-          <SheetItem onClick={pick}>Trocar por outro arquivo .pmtiles</SheetItem>
-          <SheetItem onClick={remove}>{confirmRemove ? 'Toque de novo para apagar o mapa' : 'Apagar o mapa'}</SheetItem>
-          {busy && <div className="sheet-foot">{busy}</div>}
-          {error && <div className="sheet-foot">{error}</div>}
-          <div className="sheet-foot">Dados: © OpenStreetMap (ODbL) · Protomaps</div>
-        </Sheet>
+        <Catalog
+          files={files}
+          download={downloading ? info?.download : undefined}
+          busy={busy}
+          error={error}
+          canDownload={(id) => isNative && (!isDesktop || id === 'goias')}
+          onDownload={startDownload}
+          onCancel={() => Maps.cancelDownload().then(refresh)}
+          onRemove={remove}
+          onPick={pick}
+        />
       )}
     </div>
   );
 }
 
-function Progress({ d, onCancel }: { d: NonNullable<MapInfo['download']>; onCancel: () => void }) {
+const GRUPOS = ['Mundo', 'Estados do Brasil', 'Outros países'];
+
+function Catalog(p: {
+  files: MapFile[];
+  download?: DownloadState;
+  busy: string | null;
+  error: string | null;
+  canDownload: (id: string) => boolean;
+  onDownload: (m: MapaCatalogo) => void;
+  onCancel: () => void;
+  onRemove: (id: string) => void;
+  onPick: () => void;
+}) {
+  const [confirm, setConfirm] = useState<string | null>(null);
+  const have = new Map(p.files.map((f) => [f.id, f]));
+  const known = new Set(catalogo.map((m) => m.id));
+  const extras = p.files.filter((f) => !known.has(f.id));
+  const total = p.files.reduce((t, f) => t + f.size, 0);
+  const dl = p.download;
+
+  const row = (m: MapaCatalogo) => {
+    const f = have.get(m.id);
+    const mine = dl && dl.id === m.id;
+    return (
+      <div className="card maps-row" key={m.id}>
+        <div className="row-main">
+          <div className="row-title">{m.nome}</div>
+          <div className="row-sub">
+            {f ? `No aparelho · ${mb(f.size)}` : m.size ? mb(m.size) : 'Tamanho aparece ao baixar'}
+            {m.nota ? ` · ${m.nota}` : ''}
+          </div>
+          {mine && dl && <Progress d={dl} onCancel={p.onCancel} />}
+        </div>
+        {!mine &&
+          (f ? (
+            <button
+              className={'text-btn' + (confirm === m.id ? ' danger' : '')}
+              data-nav
+              onClick={() => (confirm === m.id ? (setConfirm(null), p.onRemove(m.id)) : setConfirm(m.id))}
+            >
+              {confirm === m.id ? 'Apagar mesmo?' : 'Apagar'}
+            </button>
+          ) : (
+            p.canDownload(m.id) && (
+              <button className="btn" data-nav disabled={!!dl} onClick={() => p.onDownload(m)}>
+                Baixar
+              </button>
+            )
+          ))}
+      </div>
+    );
+  };
+
+  return (
+    <div className="maps-setup">
+      <div className="row-sub pad">
+        Baixe com internet (Wi-Fi é melhor). Depois o mapa e o GPS funcionam sem internet. Os mapas baixados aparecem juntos: o mais detalhado
+        vale onde houver.
+        {total > 0 && ` No aparelho: ${mb(total)}.`}
+      </div>
+      {p.error && <div className="warn">{p.error}</div>}
+      {GRUPOS.map((g) => (
+        <div key={g} className="field">
+          <div className="section">{g.toUpperCase()}</div>
+          {catalogo.filter((m) => m.grupo === g).map(row)}
+        </div>
+      ))}
+      <div className="field">
+        <div className="section">OUTROS ARQUIVOS</div>
+        {extras.map((f) => row({ id: f.id, nome: f.id, grupo: '', maxzoom: 0 }))}
+        <div className="card">
+          <div className="row-sub">Tem um arquivo .pmtiles no celular (de outro lugar ou feito no PC)? Copie para o Estoa.</div>
+          {p.busy ? (
+            <div className="row-sub">{p.busy}</div>
+          ) : (
+            <button className="btn ghost" data-nav onClick={p.onPick}>
+              Escolher arquivo .pmtiles
+            </button>
+          )}
+        </div>
+      </div>
+      <div className="row-sub pad">Dados: © colaboradores do OpenStreetMap (ODbL), no formato da Protomaps.</div>
+    </div>
+  );
+}
+
+function Progress({ d, onCancel }: { d: DownloadState; onCancel: () => void }) {
   const pct = d.total > 0 ? Math.floor((d.done / d.total) * 100) : 0;
   return (
     <div className="field">
@@ -178,7 +236,7 @@ function Progress({ d, onCancel }: { d: NonNullable<MapInfo['download']>; onCanc
 
 // ---------------------------------------------------------------- mapa
 
-function MapView({ file }: { file?: File }) {
+function MapView({ ids, file }: { ids: string[]; file?: File }) {
   const box = useRef<HTMLDivElement>(null);
   const mapRef = useRef<MLMap | null>(null);
   const meRef = useRef<Marker | null>(null);
@@ -200,15 +258,14 @@ function MapView({ file }: { file?: File }) {
 
   // Cria o mapa
   useEffect(() => {
-    registerLocalMap(file);
+    registerLocalMaps(ids, file);
     const v = loadView();
     const map = new maplibregl.Map({
       container: box.current!,
       style: buildStyle(),
       center: v ? [v.lon, v.lat] : [-49.6, -16.0],
       zoom: v?.zoom ?? 6,
-      minZoom: 4,
-      maxBounds: GOIAS,
+      minZoom: 1,
       attributionControl: { compact: true },
       transformRequest,
       dragRotate: false,
@@ -246,6 +303,7 @@ function MapView({ file }: { file?: File }) {
       map.remove();
       mapRef.current = null;
     };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [file]);
 
   // Marcadores dos pontos salvos
