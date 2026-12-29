@@ -9,6 +9,9 @@ OUT="$ROOT/src-tauri/binaries/estoa-kiwix-x86_64-unknown-linux-gnu"
 [ -x "$OUT" ] && { echo "leitor já presente: $OUT"; exit 0; }
 WORK="$(mktemp -d)"
 BASE="https://download.kiwix.org/release/kiwix-tools"
+# Fixados: versão e hash lidos do download oficial em 29/12/2026 (o Kiwix não publica .sha256).
+KIWIX_TOOLS_VERSION="${KIWIX_TOOLS_VERSION:-4.0.0}"
+KIWIX_SHA256="${KIWIX_SHA256:-15c1737f506181916b5c1785eec82b0ebb8f0a8b0fece821de2e25d3c83128e5}"
 # Versão: a fixada em KIWIX_TOOLS_VERSION ou a mais nova publicada.
 VERSION="${KIWIX_TOOLS_VERSION:-$(curl -fsSL "$BASE/" | grep -oE 'kiwix-tools_linux-x86_64-[0-9]+\.[0-9]+\.[0-9]+\.tar\.gz' | sed -E 's/.*-([0-9.]+)\.tar\.gz/\1/' | sort -uV | tail -1)}"
 [ -n "$VERSION" ] || { echo "não achei a versão do kiwix-tools"; exit 1; }
