@@ -485,7 +485,7 @@ public class EstoaAtaqueTest extends BriarIntegrationTest<BriarIntegrationTestCo
 		PrivateMessage m = send(c1, contactId0From1, marca + " mensagem secreta");
 		syncMessage(c1, c0, contactId0From1, 1, true);
 		// Controle: o scanner acha a marca num arquivo sem cifra
-		File controle = new File(testDir, "controle.txt");
+		File controle = new File(t0Dir.getParentFile(), "controle.txt");
 		java.nio.file.Files.write(controle.toPath(), (marca + " em texto puro").getBytes(StandardCharsets.UTF_8));
 		assertEquals(1, hits(controle, marca.getBytes(StandardCharsets.UTF_8)));
 		byte[] u8 = marca.getBytes(StandardCharsets.UTF_8);
