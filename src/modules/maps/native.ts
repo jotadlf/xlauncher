@@ -1,4 +1,6 @@
 import { Capacitor, registerPlugin, type PluginListenerHandle } from '@capacitor/core';
+import { isDesktop } from '../../platform';
+import { desktopMaps } from '../../native/desktop';
 
 export interface DownloadState {
   status: 'baixando' | 'pausado' | 'ok' | 'erro';
@@ -40,15 +42,16 @@ export interface MapsPlugin {
   addListener(event: 'copyProgress', fn: (e: { done: number }) => void): Promise<PluginListenerHandle>;
 }
 
-/** No celular é o plugin Java (maps/MapsPlugin.java). No navegador/PC não existe. */
-export const isNative = Capacitor.isNativePlatform();
-export const Maps = registerPlugin<MapsPlugin>('Maps');
+/** Celular: plugin Java (maps/MapsPlugin.java). PC: Rust (src-tauri/src/maps.rs). */
+export const isNative = Capacitor.isNativePlatform() || isDesktop;
+export const Maps: MapsPlugin = isDesktop ? desktopMaps : registerPlugin<MapsPlugin>('Maps');
 
 /** Mapa de Goiás gerado pelo workflow "Mapa de Goiás" (.github/workflows/mapa-goias.yml). */
 export const DEFAULT_MAP_URL = 'https://github.com/jotadlf/xlauncher/releases/download/mapa-goias/goias.pmtiles';
 
 /** GPS: nativo no celular; no navegador usa navigator.geolocation. */
 export async function watchLocation(onFix: (f: Fix) => void, onError: (msg: string) => void): Promise<() => void> {
+  if (isDesktop) throw new Error('Sem GPS no PC');
   if (isNative) {
     const h = await Maps.addListener('location', onFix);
     try {

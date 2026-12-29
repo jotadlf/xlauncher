@@ -60,13 +60,12 @@ Depois: Configurações > Apps > Apps padrão > Tela inicial > Estoa (ou engrena
 
 ## Estoa para PC (Linux Mint)
 
-Mesmo código React, empacotado com Tauri (`src-tauri/`). No PC as abas são **PASTAS · APARELHOS · OFFLINE**:
+Mesmo código React do celular, empacotado com Tauri (`src-tauri/`). Regra: o PC copia o que o Android já tem.
 
-- PASTAS: pastas do Syncthing deste PC. Enviar e receber, só enviar ou só receber; histórico de apagados; com quais aparelhos compartilha; aceitar pastas que o celular oferece. Botão **Criar pasta Estoa** (`~/Estoa`): dados do próprio app, sincronizados com o celular.
-- APARELHOS: ID deste PC (copiar), aceitar ou adicionar o celular, pausar, remover.
-- OFFLINE: Biblioteca, Mapas e Mensagens (etapas 3 a 5).
-
-Usa o Syncthing que já roda no PC (API em 127.0.0.1, chave lida do `config.xml`). Nada sai do computador.
+- Mesma tela inicial e mesmo Bunker. Sem Favoritos, Jogos e Apps (são apps do Android).
+- **Arquivos**: motor de sincronização embutido no pacote (`/usr/bin/estoa-sync`, Syncthing v2.2.0 oficial, MPL-2.0, baixado e conferido por `scripts/fetch-sync-engine.sh`). Não usa nem lê nenhum Syncthing do sistema. Roda enquanto o Estoa está aberto. Configuração, ID e banco em `~/.local/share/com.atx.estoa/sync`. API só local em 127.0.0.1:8385; sincroniza pela porta 22001.
+- **Mapas**: baixa o mapa de Goiás (ou escolhe um `.pmtiles`) e guarda em `~/.local/share/com.atx.estoa/maps`. PC sem GPS.
+- Biblioteca e Mensagens: ainda as telas de teste do navegador (a fazer: Kiwix e Briar no PC).
 
 Instalar: baixe `Estoa-pc.deb` em **Releases** (tag `pc-v…`) e rode:
 
@@ -76,7 +75,7 @@ sudo apt install ./Estoa-pc.deb
 
 Ou, sem instalar: `chmod +x Estoa-pc.AppImage && ./Estoa-pc.AppImage`.
 
-Desenvolver: `npm run desktop` (precisa de Rust e `libwebkit2gtk-4.1-dev`).
+Desenvolver: `scripts/fetch-sync-engine.sh` e depois `npm run desktop` (precisa de Rust e `libwebkit2gtk-4.1-dev`).
 
 ## Chave de assinatura
 

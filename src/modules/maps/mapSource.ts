@@ -3,6 +3,10 @@ import { FileSource, PMTiles, Protocol, type RangeResponse, type Source } from '
 import { layers, namedFlavor } from '@protomaps/basemaps';
 import type { StyleSpecification } from 'maplibre-gl';
 import { Maps } from './native';
+// O worker do MapLibre vai junto no build (sem isso ele tenta carregar um arquivo que não existe).
+import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?url';
+
+maplibregl.setWorkerUrl(workerUrl);
 
 export const MAP_KEY = 'estoa-mapa';
 

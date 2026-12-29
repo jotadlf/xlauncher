@@ -1,4 +1,6 @@
 import { Capacitor, registerPlugin } from '@capacitor/core';
+import { isDesktop } from '../platform';
+import { desktopSync } from './desktop';
 
 export interface SyncInfo {
   available: boolean;     // o motor veio no APK
@@ -64,4 +66,8 @@ const webMock: SyncPlugin = {
   async exportIdentity() { throw new Error('só no celular'); },
 };
 
-export const Sync: SyncPlugin = Capacitor.isNativePlatform() ? registerPlugin<SyncPlugin>('Sync') : webMock;
+export const Sync: SyncPlugin = Capacitor.isNativePlatform()
+  ? registerPlugin<SyncPlugin>('Sync')
+  : isDesktop
+    ? desktopSync
+    : webMock;

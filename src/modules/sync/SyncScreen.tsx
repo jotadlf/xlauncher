@@ -1,10 +1,11 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { Sync } from '../../native/sync';
+import { isDesktop } from '../../platform';
 import { FOLDER_TYPES, formatBytes, newFolderId, stateLabel, type DeviceCfg, type FolderCfg, type FolderType } from './api';
 import { api, useSync } from './useSync';
 
 /**
- * Módulo Arquivos: Syncthing embutido.
+ * Módulo Arquivos: motor de sincronização embutido (Syncthing).
  * Telas: início (liga/desliga, pastas, aparelhos, pedidos), pasta,
  * aparelho, seletor de pasta, meu ID (QR), importar/exportar, registro.
  */
@@ -52,7 +53,7 @@ export function SyncScreen({ onClose }: { onClose: () => void }) {
   return (
     <Panel title="Arquivos" onBack={onClose} back="Fechar">
       {info && !info.available && (
-        <div className="warn">Este APK veio sem o motor de sincronização. Instale a versão mais nova do Estoa.</div>
+        <div className="warn">Esta versão do Estoa veio sem o motor de sincronização. Instale a mais nova.</div>
       )}
 
       <div className="card">
@@ -66,7 +67,7 @@ export function SyncScreen({ onClose }: { onClose: () => void }) {
             sync.refresh();
           }}
         />
-        <Toggle
+        {!isDesktop && <Toggle
           label="Só no Wi-Fi"
           sub="Fora do Wi-Fi as conexões ficam pausadas"
           value={!!info?.wifiOnly}
@@ -74,7 +75,7 @@ export function SyncScreen({ onClose }: { onClose: () => void }) {
             await Sync.setWifiOnly({ value: v });
             sync.refresh();
           }}
-        />
+        />}
       </div>
 
       {info && !info.storage && (
@@ -395,7 +396,8 @@ function DeviceForm({
           <div className="input static mono small">{device.deviceID}</div>
         ) : (
           <>
-            <textarea className="input mono small" data-nav rows={3} value={id} onChange={(e) => setId(e.target.value)} placeholder="Cole o ID ou leia o QR" />
+            <textarea className="input mono small" data-nav rows={3} value={id} onChange={(e) => setId(e.target.value)} placeholder={isDesktop ? 'Cole o ID do outro aparelho' : 'Cole o ID ou leia o QR'} />
+{!isDesktop && (
             <button
               className="btn ghost"
               data-nav
@@ -406,6 +408,7 @@ function DeviceForm({
             >
               Ler QR
             </button>
+            )}
           </>
         )}
       </Field>
@@ -457,7 +460,7 @@ function MyId({ id, onDone }: { id: string; onDone: () => void }) {
           Copiar ID
         </button>
       </div>
-      <div className="row-sub pad center">No outro aparelho: Adicionar aparelho → Ler QR.</div>
+      <div className="row-sub pad center">{isDesktop ? 'No celular: Arquivos → Adicionar aparelho → Ler QR.' : 'No outro aparelho: Adicionar aparelho → Ler QR.'}</div>
     </Panel>
   );
 }
@@ -474,6 +477,7 @@ function More({ sync, onDone, onLog }: { sync: ReturnType<typeof useSync>; onDon
 
   return (
     <Panel title="Mais opções" onBack={onDone}>
+      {!isDesktop && (
       <div className="card">
         <div className="row-title">Trazer o aparelho do Syncthing-Fork</div>
         <div className="row-sub">
@@ -511,10 +515,11 @@ function More({ sync, onDone, onLog }: { sync: ReturnType<typeof useSync>; onDon
           {confirm ? 'Toque de novo para importar' : 'Importar'}
         </button>
       </div>
+      )}
 
       <div className="card">
         <div className="row-title">Guardar a identidade do Estoa</div>
-        <div className="row-sub">Copia o ID e a configuração para uma pasta. Guarde fora do celular.</div>
+        <div className="row-sub">Copia o ID e a configuração para uma pasta. Guarde fora {isDesktop ? 'do PC' : 'do celular'}.</div>
         <input className="input mono small" data-nav value={exp} onChange={(e) => setExp(e.target.value)} />
         <button
           className="btn ghost"
@@ -537,7 +542,7 @@ function More({ sync, onDone, onLog }: { sync: ReturnType<typeof useSync>; onDon
       <button className="row" data-nav onClick={onLog}>
         <span className="row-title">Registro do motor</span>
       </button>
-      <div className="row-sub pad">Syncthing {sync.s.version || '—'} · interface local em 127.0.0.1:8385</div>
+      <div className="row-sub pad">Motor {sync.s.version || '—'} · interface local em 127.0.0.1:8385</div>
     </Panel>
   );
 }

@@ -2,7 +2,7 @@ name: Build PC (Linux)
 
 on:
   push:
-    branches: [ main, estoa-pc ]
+    branches: [ main, estoa-pc-v2 ]
   workflow_dispatch:
 
 permissions:
@@ -32,6 +32,9 @@ jobs:
         with:
           workspaces: src-tauri
 
+      - name: Motor de sincronização (Syncthing v2.2.0 oficial, SHA-256 conferido)
+        run: bash scripts/fetch-sync-engine.sh
+
       - name: Build
         run: |
           npm ci
@@ -54,5 +57,5 @@ jobs:
           tag_name: pc-v0.1.${{ github.run_number }}
           name: Estoa PC 0.1.${{ github.run_number }}
           prerelease: true
-          body: "Estoa para PC (Linux). Instale o .deb ou rode o .AppImage."
+          body: "Estoa para PC (Linux): mesma tela e Bunker do celular, motor de sincronização embutido. Instale o .deb ou rode o .AppImage."
           files: out/*
