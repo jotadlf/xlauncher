@@ -424,7 +424,7 @@ public final class MessagesEngine implements EventListener {
 	// ---------- Imagens (anexos do próprio Briar) ----------
 
 	/**
-	 * Manda uma foto como o app Briar: reduz para no máximo 1280 px, gira pela
+	 * Manda uma foto como o app Briar: reduz até caber no limite (~32 KB), gira pela
 	 * orientação da câmera e grava de novo em JPEG. Gravar de novo tira os
 	 * metadados da foto (local GPS, aparelho, data).
 	 */
@@ -455,8 +455,10 @@ public final class MessagesEngine implements EventListener {
 			BitmapFactory.decodeStream(in, null, bounds);
 		}
 		if (bounds.outWidth <= 0) throw new Exception("Não é uma imagem");
-		int max = 1280, sample = 1;
-		while (Math.max(bounds.outWidth, bounds.outHeight) / sample > max * 2) sample *= 2;
+		// O Briar aceita no máximo ~32 KB por imagem (igual ao app Briar):
+		// começa em 1000 px e vai baixando qualidade e tamanho até caber.
+		int first = 1000, sample = 1;
+		while (Math.max(bounds.outWidth, bounds.outHeight) / (sample * 2) >= first) sample *= 2;
 		BitmapFactory.Options o = new BitmapFactory.Options();
 		o.inSampleSize = sample;
 		Bitmap b;
@@ -471,19 +473,28 @@ public final class MessagesEngine implements EventListener {
 					: or == ExifInterface.ORIENTATION_ROTATE_270 ? 270 : 0;
 		} catch (Exception ignored) {
 		}
-		float scale = Math.min(1f, (float) max / Math.max(b.getWidth(), b.getHeight()));
-		Matrix m = new Matrix();
-		m.postScale(scale, scale);
-		if (rot != 0) m.postRotate(rot);
-		Bitmap out = Bitmap.createBitmap(b, 0, 0, b.getWidth(), b.getHeight(), m, true);
+		int limit = MediaConstants.MAX_IMAGE_SIZE;
 		ByteArrayOutputStream bytes = new ByteArrayOutputStream();
-		for (int q = 85; q >= 30; q -= 10) {
-			bytes.reset();
-			out.compress(Bitmap.CompressFormat.JPEG, q, bytes);
-			if (bytes.size() <= 600 * 1024 && bytes.size() <= MediaConstants.MAX_IMAGE_SIZE) break;
+		for (int dim : new int[]{1000, 800, 640, 480, 360, 240}) {
+			float scale = Math.min(1f, (float) dim / Math.max(b.getWidth(), b.getHeight()));
+			Matrix m = new Matrix();
+			m.postScale(scale, scale);
+			if (rot != 0) m.postRotate(rot);
+			Bitmap out = Bitmap.createBitmap(b, 0, 0, b.getWidth(), b.getHeight(), m, true);
+			for (int q = 80; q >= 10; q -= 10) {
+				bytes.reset();
+				out.compress(Bitmap.CompressFormat.JPEG, q, bytes);
+				if (bytes.size() <= limit) {
+					CrashLog.log("Imagem: " + out.getWidth() + "x" + out.getHeight() + " q" + q + " " + bytes.size() + " bytes");
+					if (out != b) out.recycle();
+					b.recycle();
+					return bytes.toByteArray();
+				}
+			}
+			if (out != b) out.recycle();
 		}
-		if (bytes.size() > MediaConstants.MAX_IMAGE_SIZE) throw new Exception("Imagem grande demais");
-		return bytes.toByteArray();
+		b.recycle();
+		throw new Exception("Não deu para reduzir a imagem");
 	}
 
 	/** A imagem guardada no banco criptografado, como data URL para a tela. */
