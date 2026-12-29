@@ -331,6 +331,19 @@ public final class MessagesEngine implements EventListener {
 		c.contactManager().removePendingContact(new PendingContactId(b));
 	}
 
+	/** Apaga o histórico da conversa só neste celular; o contato continua. */
+	public JSObject clearChat(int id) throws Exception {
+		ContactId cid = new ContactId(id);
+		org.briarproject.briar.api.conversation.DeletionResult r = c.conversationManager().deleteAllMessages(cid);
+		android.content.SharedPreferences p = app.getSharedPreferences("estoa_location", Context.MODE_PRIVATE);
+		p.edit().remove("msg_in_" + id).remove("msg_out_" + id).apply();
+		CrashLog.log("Mensagens: conversa " + id + " apagada, tudo=" + r.allDeleted());
+		JSObject o = new JSObject();
+		o.put("all", r.allDeleted());
+		changed("contacts");
+		return o;
+	}
+
 	public void removeContact(int id) throws Exception {
 		location.forget(id);
 		c.contactManager().removeContact(new ContactId(id));

@@ -458,6 +458,7 @@ function Chat({ contact, tick, onBack }: { contact: Contact; tick: number; onBac
   };
   const [live, setLive] = useState(contact);
   const [locOpen, setLocOpen] = useState(false);
+  const [menu, setMenu] = useState<null | 'menu' | 'clear' | 'remove'>(null);
   useEffect(() => {
     Messages.contacts().then((r) => { const c = r.contacts.find((x) => x.id === contact.id); if (c) setLive(c); }).catch(() => {});
   }, [contact.id, tick]);
@@ -470,8 +471,55 @@ function Chat({ contact, tick, onBack }: { contact: Contact; tick: number; onBac
           <span className="chat-name">{live.name}</span>
           <span className={'chat-status' + (live.connected ? ' on' : '')}>{live.connected ? 'conectado' : 'desligado · a mensagem espera'}</span>
         </span>
-        <button className={'chat-loc-btn' + (live.sharing || live.loc ? ' on' : '')} data-nav aria-label="Localização" onClick={() => setLocOpen((v) => !v)}>📍</button>
+        <button className={'chat-loc-btn' + (live.sharing || live.loc ? ' on' : '')} data-nav aria-label="Localização" onClick={() => { setMenu(null); setLocOpen((v) => !v); }}>📍</button>
+        <button className="chat-menu-btn" data-nav aria-label="Opções da conversa" onClick={() => { setLocOpen(false); setMenu((m) => (m ? null : 'menu')); }}>⋮</button>
       </div>
+      {menu && (
+        <div className="loc-card">
+          {menu === 'menu' ? (
+            <>
+              <button className="chat-opt" data-nav onClick={() => setMenu('clear')}>Apagar mensagens</button>
+              <button className="chat-opt danger" data-nav onClick={() => setMenu('remove')}>Remover contato</button>
+            </>
+          ) : (
+            <>
+              <p className="chat-confirm">
+                {menu === 'clear'
+                  ? `Apagar todas as mensagens com ${live.name}? O contato continua.`
+                  : `Remover ${live.name} e apagar a conversa? Para falar de novo, vocês precisam trocar o QR outra vez.`}
+              </p>
+              <p className="msg-dim msg-small">Apaga só neste celular. No celular de {live.name} tudo continua como está.</p>
+              <div className="loc-row">
+                <button className="msg-btn ghost" data-nav onClick={() => setMenu(null)}>Cancelar</button>
+                <button
+                  className="msg-btn danger"
+                  data-nav
+                  onClick={async () => {
+                    const what = menu;
+                    setMenu(null);
+                    try {
+                      if (what === 'clear') {
+                        const r = await Messages.clearChat({ id: contact.id });
+                        imgCache.clear();
+                        setOutbox([]);
+                        load();
+                        if (!r.all) setErr('Algumas mensagens não puderam ser apagadas (convites ou apresentações em andamento).');
+                      } else {
+                        await Messages.removeContact({ id: contact.id });
+                        onBack();
+                      }
+                    } catch (e) {
+                      setErr(errMsg(e));
+                    }
+                  }}
+                >
+                  {menu === 'clear' ? 'Apagar' : 'Remover'}
+                </button>
+              </div>
+            </>
+          )}
+        </div>
+      )}
       {locOpen && <LocationCard contact={live} onError={setErr} />}
       <div className="chat-body" ref={box}>
         {shown.length === 0 && <p className="chat-empty">Nenhuma mensagem ainda. Mesmo com a pessoa desligada, a mensagem fica guardada e sai quando ela ligar.</p>}

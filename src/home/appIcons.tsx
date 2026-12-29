@@ -13,6 +13,15 @@ interface AppIconSpec {
 }
 
 export const bunkerIcons: Record<string, AppIconSpec> = {
+  stock: {
+    bg: 'linear-gradient(160deg, #c08a5a, #8a5a32)',
+    glyph: (
+      <svg viewBox="0 0 24 24" {...g}>
+        <path d="M3.5 8 12 4l8.5 4v8.5L12 20.5l-8.5-4z" fill="#fff" stroke="none" />
+        <path d="M3.5 8 12 12l8.5-4M12 12v8.5" stroke="#8a5a32" />
+      </svg>
+    ),
+  },
   messages: {
     bg: 'linear-gradient(160deg, #4cd964, #1fa84a)',
     glyph: (

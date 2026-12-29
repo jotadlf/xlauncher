@@ -1,9 +1,10 @@
 import type { EstoaModule } from './types';
-import { BookIcon, ChatIcon, MapIcon, SyncIcon } from './icons';
+import { BookIcon, BoxIcon, ChatIcon, MapIcon, SyncIcon } from './icons';
 import { SyncScreen } from './sync/SyncScreen';
 import { LibraryScreen } from './library/LibraryScreen';
 import { MapsModule } from './maps/MapsModule';
 import { MessagesScreen } from './messages/MessagesScreen';
+import { StockScreen } from './stock/StockScreen';
 
 /**
  * Módulos offline. Cada etapa troca o placeholder pela tela real
@@ -46,5 +47,15 @@ export const modules: EstoaModule[] = [
     icon: ChatIcon,
     Screen: MessagesScreen,
     planned: ['Núcleo Briar (Bramble) com Tor', 'Tudo salvo no celular', 'Caixa de correio no Note 11'],
+  },
+  {
+    id: 'stock',
+    title: 'Estoque',
+    subtitle: 'Água, comida e kit da casa',
+    stage: 6,
+    icon: BoxIcon,
+    Screen: StockScreen,
+    planned: ['Meta por idade e número de pessoas', 'O que tem, o que falta e validade', 'Remédios da família', 'Compartilhar com outro celular'],
+    androidOnly: true,
   },
 ];

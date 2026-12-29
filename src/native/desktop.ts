@@ -131,6 +131,8 @@ function makeDesktopMessages(): MessagesPlugin {
     addContact: (o) => invoke('msg_add_contact', { link: o.link, alias: o.alias }),
     removePending: (o) => invoke('msg_remove_pending', { id: o.id }),
     removeContact: (o) => invoke('msg_remove_contact', { id: o.id }),
+    // Ainda só no celular (regra: o PC copia o que o Android já tem)
+    clearChat: unsupported('Apagar mensagens (por enquanto só no celular)'),
     renameContact: (o) => invoke('msg_rename_contact', { id: o.id, alias: o.alias }),
     messages: (o) => invoke('msg_messages', { id: o.id }),
     setOpen: (o) => invoke('msg_set_open', { id: o.id }),

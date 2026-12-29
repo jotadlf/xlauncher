@@ -54,7 +54,7 @@ export function HomeScreen(p: Props) {
         <section className="home-section">
           <div className="home-section-title">Bunker</div>
           <div className="home-grid">
-            {modules.map((m) => {
+            {modules.filter((m) => !(p.desktop && m.androidOnly)).map((m) => {
               const spec = bunkerIcons[m.id];
               const Fallback = m.icon;
               const icon = spec ? (

@@ -21,3 +21,6 @@ export const SearchIcon = () => (
 export const StarIcon = ({ filled = false }: { filled?: boolean }) => (
   <svg viewBox="0 0 24 24" {...s} fill={filled ? 'currentColor' : 'none'}><path d="m12 3 2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1-4.4-4.3 6.1-.9z" /></svg>
 );
+export const BoxIcon = () => (
+  <svg viewBox="0 0 24 24" {...s}><path d="M3 7.5 12 3l9 4.5v9L12 21l-9-4.5z" /><path d="m3 7.5 9 4.5 9-4.5M12 12v9" /></svg>
+);
