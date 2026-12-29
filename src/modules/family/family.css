@@ -1,0 +1,16 @@
+/* ---------- Família ---------- */
+.fam-map { position: relative; flex: 0 0 44%; margin: 12px -20px 0; overflow: hidden; }
+.fam-list { flex: 1; min-height: 0; overflow-y: auto; scrollbar-width: none; display: flex; flex-direction: column; gap: 8px; padding: 14px 0 24px; }
+.fam-list > * { flex: none; }
+.fam-note { color: #ffd08a; font-size: 13px; text-align: left; padding: 4px; }
+.fam-dot { width: 10px; height: 10px; border-radius: 50%; flex: none; }
+.fam-dot.ok, .fam-pin.ok { background: #6fdc8c; }
+.fam-dot.late, .fam-pin.late { background: #ffcf7c; }
+.fam-dot.old, .fam-pin.old { background: #ff8a8a; }
+.fam-age { flex: none; font-size: 13px; }
+.fam-age.ok { color: #6fdc8c; }
+.fam-age.late { color: #ffcf7c; }
+.fam-age.old { color: #ff8a8a; }
+.fam-pin { width: 30px; height: 30px; border-radius: 50%; border: 3px solid #fff; color: #0b0b0e; display: grid; place-items: center; box-shadow: 0 2px 8px rgba(0, 0, 0, 0.5); }
+.fam-pin.me { width: 18px; height: 18px; background: var(--accent); }
+.fam-pin span { position: absolute; top: calc(100% + 4px); left: 50%; transform: translateX(-50%); white-space: nowrap; background: rgba(11, 11, 14, 0.85); color: #fff; font-size: 12px; padding: 2px 8px; border-radius: 8px; }

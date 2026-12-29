@@ -36,6 +36,19 @@ e a interface fala com ele pela API local em `127.0.0.1:8385`.
 Permissões que o Android pede: acesso a todos os arquivos (para DCIM, Documents etc.),
 notificação (aviso fixo do serviço) e, de preferência, sair da economia de bateria.
 
+## Família
+
+Mostra, num mapa só, quem compartilha a localização com você (`src/modules/family/`,
+`android/.../messages/LocationShare.java`).
+
+- Cada pessoa autoriza no próprio celular, contato por contato, e pode parar quando quiser.
+- Ao abrir, o Estoa pede a posição a quem compartilha com você. Só responde quem autorizou.
+- Cada celular também manda sozinho a cada 30 min, mesmo com o Estoa fechado.
+- Vai pelo mesmo canal das Mensagens (ponta a ponta, Tor ou Wi-Fi local), sem servidor.
+- Só a última posição de cada um fica guardada, cifrada com AES-256-GCM (chave no Android Keystore).
+- A hora mostrada é a da leitura do GPS. Verde: até 30 min. Amarelo: até 2 h. Vermelho: mais velha.
+- Depois de reiniciar o celular, nada é enviado até digitar a senha das Mensagens.
+
 ## Usar
 
 - Toque: abre o app ou o módulo do Bunker.

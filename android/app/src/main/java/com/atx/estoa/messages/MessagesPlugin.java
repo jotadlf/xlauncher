@@ -277,6 +277,18 @@ public class MessagesPlugin extends Plugin {
         run(call, () -> { engine.stopSharing(id); return null; });
     }
 
+    // ---------- Família ----------
+
+    @PluginMethod
+    public void family(PluginCall call) {
+        run(call, () -> engine.family());
+    }
+
+    @PluginMethod
+    public void askFamily(PluginCall call) {
+        run(call, () -> { engine.askFamily(); return null; });
+    }
+
     // ---------- Imagens ----------
 
     /** Escolhe uma imagem da galeria e manda para o contato. */

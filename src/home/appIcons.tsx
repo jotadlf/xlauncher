@@ -39,6 +39,17 @@ export const bunkerIcons: Record<string, AppIconSpec> = {
       </svg>
     ),
   },
+  family: {
+    bg: 'linear-gradient(160deg, #ff8fa3, #d9446a)',
+    glyph: (
+      <svg viewBox="0 0 24 24" fill="#fff">
+        <circle cx="8.5" cy="8" r="3" />
+        <path d="M2.5 18.5c0-3.3 2.7-5.8 6-5.8s6 2.5 6 5.8z" />
+        <circle cx="17" cy="9.5" r="2.3" />
+        <path d="M16 18.5h5.5c0-2.7-2-4.7-4.5-4.7-.9 0-1.7.2-2.4.6 1 1.1 1.4 2.5 1.4 4.1z" />
+      </svg>
+    ),
+  },
   library: {
     bg: 'linear-gradient(160deg, #ffb340, #f0821e)',
     glyph: (
