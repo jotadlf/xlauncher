@@ -148,3 +148,43 @@ jobs:
           git commit -m "build log"
           git push -f origin ci-log
 
+  # Teste num emulador Android de verdade (só no PR dos mapas, por enquanto):
+  # instala o APK, baixa o mapa de Goiás, abre Jataí e guarda os prints no
+  # ramo teste-<ramo do PR>.
+  emulador:
+    needs: build
+    if: github.event_name == 'pull_request' && github.head_ref == 'estoa-mapas-v2'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/download-artifact@v4
+        with:
+          name: Estoa
+      - name: KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          target: google_apis
+          arch: x86_64
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
+          script: bash scripts/teste-emulador.sh Estoa.apk
+      - name: Guardar resultado
+        if: always()
+        shell: bash
+        env:
+          B: teste-${{ github.head_ref }}
+        run: |
+          mkdir -p /tmp/res && cp -r teste/. /tmp/res/ 2>/dev/null || true
+          git config user.name ci
+          git config user.email ci@users.noreply.github.com
+          git checkout --orphan "$B"
+          git rm -rf --cached . > /dev/null
+          rm -rf teste && cp -r /tmp/res teste
+          git add -f teste
+          git commit -m "teste no emulador ${{ github.event.pull_request.head.sha }}"
+          git push -f origin "$B"

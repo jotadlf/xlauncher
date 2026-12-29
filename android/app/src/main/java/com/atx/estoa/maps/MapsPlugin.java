@@ -36,7 +36,8 @@ import java.util.concurrent.Executors;
  * Mapas offline: guarda um arquivo PMTiles no aparelho, entrega pedaços dele
  * para o MapLibre (na interface) e lê o GPS sem internet e sem Google.
  *
- * Arquivo: Android/data/com.atx.estoa/files/maps/mapa.pmtiles
+ * Arquivos: Android/data/com.atx.estoa/files/maps/<id>.pmtiles (um por mapa:
+ * goias, mundo, br-sp...). A interface junta todos num mapa só.
  */
 @CapacitorPlugin(
     name = "Maps",
@@ -46,14 +47,14 @@ import java.util.concurrent.Executors;
 )
 public class MapsPlugin extends Plugin {
 
-    private static final String FILE = "mapa.pmtiles";
+    private static final String OLD_FILE = "mapa.pmtiles";
     private static final String PART = "mapa.baixando";
     private static final String PREFS = "estoa_maps";
 
     private final ExecutorService io = Executors.newFixedThreadPool(4);
     private final ExecutorService copier = Executors.newSingleThreadExecutor();
     private final Object lock = new Object();
-    private FileChannel channel;
+    private final java.util.Map<String, FileChannel> channels = new java.util.HashMap<>();
     private LocationListener locListener;
 
     private File dir() {
@@ -64,32 +65,76 @@ public class MapsPlugin extends Plugin {
         return d;
     }
 
-    private File mapFile() {
-        return new File(dir(), FILE);
+    private static String cleanId(String id) {
+        if (id == null) return "goias";
+        String c = id.toLowerCase(java.util.Locale.ROOT).replaceAll("[^a-z0-9_-]", "-").replaceAll("-+", "-");
+        c = c.replaceAll("^-|-$", "");
+        return c.isEmpty() ? "mapa" : c;
+    }
+
+    private File mapFile(String id) {
+        return new File(dir(), cleanId(id) + ".pmtiles");
+    }
+
+    @Override
+    public void load() {
+        // Versão antiga guardava um mapa só (Goiás) como mapa.pmtiles
+        File old = new File(dir(), OLD_FILE);
+        if (old.exists() && !mapFile("goias").exists()) old.renameTo(mapFile("goias"));
     }
 
     private SharedPreferences prefs() {
         return getContext().getSharedPreferences(PREFS, Context.MODE_PRIVATE);
     }
 
-    private void closeChannel() {
+    private void closeChannel(String id) {
         synchronized (lock) {
-            if (channel != null) {
+            FileChannel ch = channels.remove(cleanId(id));
+            if (ch != null) {
                 try {
-                    channel.close();
+                    ch.close();
                 } catch (Exception ignored) {}
-                channel = null;
             }
         }
     }
 
-    private FileChannel openChannel() throws Exception {
+    private void closeAll() {
         synchronized (lock) {
-            if (channel == null || !channel.isOpen()) {
-                channel = new RandomAccessFile(mapFile(), "r").getChannel();
+            for (FileChannel ch : channels.values()) {
+                try {
+                    ch.close();
+                } catch (Exception ignored) {}
             }
-            return channel;
+            channels.clear();
         }
+    }
+
+    private FileChannel openChannel(String id) throws Exception {
+        synchronized (lock) {
+            String k = cleanId(id);
+            FileChannel ch = channels.get(k);
+            if (ch == null || !ch.isOpen()) {
+                ch = new RandomAccessFile(mapFile(k), "r").getChannel();
+                channels.put(k, ch);
+            }
+            return ch;
+        }
+    }
+
+    private com.getcapacitor.JSArray listMaps() {
+        com.getcapacitor.JSArray a = new com.getcapacitor.JSArray();
+        File[] fs = dir().listFiles();
+        if (fs == null) return a;
+        for (File f : fs) {
+            String n = f.getName();
+            if (!n.endsWith(".pmtiles") || f.length() == 0) continue;
+            JSObject o = new JSObject();
+            o.put("id", n.substring(0, n.length() - 8));
+            o.put("size", f.length());
+            o.put("updated", f.lastModified());
+            a.put(o);
+        }
+        return a;
     }
 
     // ---------- estado ----------
@@ -98,20 +143,36 @@ public class MapsPlugin extends Plugin {
     public void info(PluginCall call) {
         JSObject r = new JSObject();
         finishDownloadIfDone(r);
-        File f = mapFile();
-        r.put("exists", f.exists() && f.length() > 0);
-        r.put("size", f.exists() ? f.length() : 0);
-        r.put("path", f.getAbsolutePath());
-        r.put("source", prefs().getString("source", null));
-        r.put("updated", prefs().getLong("updated", 0));
+        com.getcapacitor.JSArray maps = listMaps();
+        long total = 0;
+        long updated = 0;
+        for (int i = 0; i < maps.length(); i++) {
+            JSObject o = JSObject.fromJSONObject(maps.optJSONObject(i));
+            total += o.optLong("size");
+            updated = Math.max(updated, o.optLong("updated"));
+        }
+        r.put("exists", maps.length() > 0);
+        r.put("size", total);
+        r.put("maps", maps);
+        r.put("path", dir().getAbsolutePath());
+        r.put("updated", updated);
         call.resolve(r);
     }
 
+    /** Apaga um mapa ({id}) ou, sem id, todos. */
     @PluginMethod
     public void remove(PluginCall call) {
-        closeChannel();
-        boolean ok = !mapFile().exists() || mapFile().delete();
-        prefs().edit().remove("source").remove("updated").apply();
+        String id = call.getString("id");
+        boolean ok = true;
+        if (id != null) {
+            closeChannel(id);
+            File f = mapFile(id);
+            ok = !f.exists() || f.delete();
+        } else {
+            closeAll();
+            File[] fs = dir().listFiles();
+            if (fs != null) for (File f : fs) if (f.getName().endsWith(".pmtiles")) ok &= f.delete();
+        }
         JSObject r = new JSObject();
         r.put("removed", ok);
         call.resolve(r);
@@ -138,7 +199,7 @@ public class MapsPlugin extends Plugin {
             .setDestinationUri(Uri.fromFile(part))
             .setAllowedOverMetered(call.getBoolean("mobileData", true));
         long id = dm.enqueue(req);
-        prefs().edit().putLong("downloadId", id).putString("pendingSource", url).apply();
+        prefs().edit().putLong("downloadId", id).putString("pendingSource", url).putString("pendingId", cleanId(call.getString("id", "goias"))).apply();
         JSObject r = new JSObject();
         r.put("id", id);
         call.resolve(r);
@@ -152,7 +213,7 @@ public class MapsPlugin extends Plugin {
             dm.remove(id);
         }
         new File(dir(), PART).delete();
-        prefs().edit().remove("downloadId").remove("pendingSource").apply();
+        prefs().edit().remove("downloadId").remove("pendingSource").remove("pendingId").apply();
         call.resolve();
     }
 
@@ -171,20 +232,20 @@ public class MapsPlugin extends Plugin {
             long done = c.getLong(c.getColumnIndexOrThrow(DownloadManager.COLUMN_BYTES_DOWNLOADED_SO_FAR));
             long total = c.getLong(c.getColumnIndexOrThrow(DownloadManager.COLUMN_TOTAL_SIZE_BYTES));
             int reason = c.getInt(c.getColumnIndexOrThrow(DownloadManager.COLUMN_REASON));
+            String pid = prefs().getString("pendingId", "goias");
+            d.put("id", pid);
             d.put("done", done);
             d.put("total", total);
             d.put("reason", reason);
             switch (status) {
                 case DownloadManager.STATUS_SUCCESSFUL:
-                    closeChannel();
+                    closeChannel(pid);
                     File part = new File(dir(), PART);
-                    File f = mapFile();
+                    File f = mapFile(pid);
                     if (f.exists()) f.delete();
                     boolean ok = part.renameTo(f);
                     d.put("status", ok ? "ok" : "erro");
-                    SharedPreferences.Editor e = prefs().edit().remove("downloadId");
-                    if (ok) e.putString("source", prefs().getString("pendingSource", "download")).putLong("updated", System.currentTimeMillis());
-                    e.remove("pendingSource").apply();
+                    prefs().edit().remove("downloadId").remove("pendingSource").remove("pendingId").apply();
                     break;
                 case DownloadManager.STATUS_FAILED:
                     d.put("status", "erro");
@@ -223,6 +284,13 @@ public class MapsPlugin extends Plugin {
             return;
         }
         Uri uri = data.getData();
+        String name = null;
+        try (Cursor c = getContext().getContentResolver().query(uri, new String[] { android.provider.OpenableColumns.DISPLAY_NAME }, null, null, null)) {
+            if (c != null && c.moveToFirst()) name = c.getString(0);
+        } catch (Exception ignored) {}
+        if (name == null) name = "mapa";
+        if (name.toLowerCase(java.util.Locale.ROOT).endsWith(".pmtiles")) name = name.substring(0, name.length() - 8);
+        final String pickedId = cleanId(name);
         copier.execute(() -> {
             File part = new File(dir(), PART + ".copia");
             try (InputStream in = getContext().getContentResolver().openInputStream(uri); FileOutputStream out = new FileOutputStream(part)) {
@@ -248,12 +316,12 @@ public class MapsPlugin extends Plugin {
                     raf.readFully(magic);
                     if (!new String(magic, 0, 7, "US-ASCII").equals("PMTiles")) throw new Exception("Esse arquivo não é um mapa PMTiles");
                 }
-                closeChannel();
-                File f = mapFile();
+                closeChannel(pickedId);
+                File f = mapFile(pickedId);
                 if (f.exists()) f.delete();
                 if (!part.renameTo(f)) throw new Exception("Não deu para salvar o mapa");
-                prefs().edit().putString("source", "arquivo").putLong("updated", System.currentTimeMillis()).apply();
                 JSObject r = new JSObject();
+                r.put("id", pickedId);
                 r.put("size", f.length());
                 call.resolve(r);
             } catch (Exception e) {
@@ -267,11 +335,14 @@ public class MapsPlugin extends Plugin {
 
     @PluginMethod
     public void read(PluginCall call) {
-        final long offset = call.getLong("offset", 0L);
-        final int length = call.getInt("length", 0);
+        // call.getLong só aceita Long: um número pequeno vem como Integer e virava 0,
+        // e o mapa lia sempre o começo do arquivo (mapa vazio). optLong aceita qualquer número.
+        final long offset = call.getData().optLong("offset", 0L);
+        final int length = (int) call.getData().optLong("length", 0L);
+        final String id = call.getString("id", "goias");
         io.execute(() -> {
             try {
-                FileChannel ch = openChannel();
+                FileChannel ch = openChannel(id);
                 long size = ch.size();
                 int len = (int) Math.max(0, Math.min(length, size - offset));
                 ByteBuffer buf = ByteBuffer.allocate(len);
@@ -379,6 +450,6 @@ public class MapsPlugin extends Plugin {
     @Override
     protected void handleOnDestroy() {
         stopUpdates((LocationManager) getContext().getSystemService(Context.LOCATION_SERVICE));
-        closeChannel();
+        closeAll();
     }
 }
