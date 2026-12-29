@@ -85,6 +85,7 @@ export interface MessagesPlugin {
   scan(o: { prompt?: string }): Promise<{ text: string | null }>;
   startSharing(o: { id: number }): Promise<void>;
   stopSharing(o: { id: number }): Promise<void>;
+  sendLocationNow(): Promise<void>;
   sendImageFromGallery(o: { id: number; text?: string }): Promise<{ cancelled?: boolean }>;
   sendImageFromCamera(o: { id: number; text?: string }): Promise<{ cancelled?: boolean }>;
   image(o: { g: string; id: string; type: string }): Promise<{ ready: boolean; dataUrl?: string }>;
@@ -149,6 +150,7 @@ function makeMock(): MessagesPlugin {
       return { dataUrl: 'data:image/svg+xml;utf8,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><rect width="10" height="10" fill="white"/><rect x="1" y="1" width="3" height="3"/><rect x="6" y="1" width="3" height="3"/><rect x="1" y="6" width="3" height="3"/><rect x="5" y="5" width="2" height="2"/></svg>') };
     },
     async startSharing(o) { const c = contacts.find((c) => c.id === o.id); if (c) c.sharing = true; fire('contacts'); },
+    async sendLocationNow() {},
     async stopSharing(o) { const c = contacts.find((c) => c.id === o.id); if (c) c.sharing = false; fire('contacts'); },
     async sendImageFromGallery() { return { cancelled: true }; },
     async sendImageFromCamera() { return { cancelled: true }; },

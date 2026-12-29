@@ -271,6 +271,13 @@ public class MessagesPlugin extends Plugin {
     }
 
     @PluginMethod
+    public void sendLocationNow(PluginCall call) {
+        if (engine == null) { call.reject("Mensagens indisponíveis"); return; }
+        engine.sendLocationNow();
+        call.resolve();
+    }
+
+    @PluginMethod
     public void stopSharing(PluginCall call) {
         if (engine == null) { call.reject("Mensagens indisponíveis"); return; }
         int id = call.getInt("id", -1);

@@ -822,9 +822,16 @@ function LocationCard({ contact, onError }: { contact: Contact; onError: (m: str
             ? `Você está mandando sua localização a cada 30 min. ${contact.shareProblem ? contact.shareProblem : contact.sentAt ? `Última posição enviada ${ago(contact.sentAt)}.` : 'Procurando a primeira posição…'}`
             : `Mandar sua localização para ${contact.name} a cada 30 min, pelo mesmo caminho criptografado das mensagens.`}
         </span>
-        <button className={'msg-btn' + (contact.sharing ? ' ghost' : '')} data-nav disabled={busy} onClick={toggle}>
-          {contact.sharing ? 'Parar' : 'Compartilhar'}
-        </button>
+        <span className="loc-btns">
+          {contact.sharing && (
+            <button className="msg-btn ghost" data-nav onClick={() => Messages.sendLocationNow().catch((e) => onError(errMsg(e)))}>
+              Mandar agora
+            </button>
+          )}
+          <button className={'msg-btn' + (contact.sharing ? ' ghost' : '')} data-nav disabled={busy} onClick={toggle}>
+            {contact.sharing ? 'Parar' : 'Compartilhar'}
+          </button>
+        </span>
       </div>
       )}
     </div>

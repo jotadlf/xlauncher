@@ -162,6 +162,7 @@ function makeDesktopMessages(): MessagesPlugin {
     // O PC não tem GPS: só recebe e mostra a localização de quem compartilha
     startSharing: unsupported('Mandar a sua localização (o PC não tem GPS)'),
     stopSharing: noop,
+    sendLocationNow: noop,
     sendImageFromGallery: (o) => invoke('msg_send_image', { id: o.id, text: o.text ?? null }),
     sendImageFromCamera: unsupported('Tirar foto (o PC não tem câmera)'),
     image: (o) => invoke('msg_image', { g: o.g, id: o.id, kind: o.type }),

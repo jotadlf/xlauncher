@@ -424,7 +424,9 @@ public final class MessagesEngine implements EventListener {
 	}
 
 	private MessageId sendWith(int id, @Nullable String text, List<AttachmentHeader> headers) throws Exception {
-		CrashLog.log("Mensagens: enviando para o contato " + id + " (" + text.length() + " letras)");
+		// Imagem sem texto chega com text == null: nada de text.length() aqui
+		CrashLog.log("Mensagens: enviando para o contato " + id + " (" + (text == null ? 0 : text.length())
+				+ " letras, " + headers.size() + " imagem(ns))");
 		ContactId cid = new ContactId(id);
 		Contact ct = c.contactManager().getContact(cid);
 		GroupId g = c.messagingManager().getContactGroup(ct).getId();
@@ -482,6 +484,11 @@ public final class MessagesEngine implements EventListener {
 		location.rememberName(id, ct.getAlias() != null ? ct.getAlias() : ct.getAuthor().getName());
 		location.start(id);
 		changed("contacts");
+	}
+
+	/** Para o teste: busca a posição e manda agora, sem esperar os 30 min. */
+	public void sendLocationNow() {
+		location.now();
 	}
 
 	public void stopSharing(int id) {
@@ -678,6 +685,7 @@ public final class MessagesEngine implements EventListener {
 					if (mh instanceof PrivateMessageHeader && ((PrivateMessageHeader) mh).hasText()) {
 						String text = c.messagingManager().getMessageText(mh.getId());
 						if (LocationShare.isLocationText(text)) {
+							CrashLog.log("Localização: chegou do contato " + from.getInt());
 							location.received(from.getInt(), text, mh.getTimestamp());
 							c.conversationManager().setReadFlag(mh.getGroupId(), mh.getId(), true);
 							keepOnlyLatestLocation(from, "in", mh.getId());

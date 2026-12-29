@@ -159,6 +159,12 @@ final class LocationShare {
 		next = scheduler.schedule(this::tick, io, delayMs, TimeUnit.MILLISECONDS);
 	}
 
+	/** Manda já (botão "Mandar agora"); o próximo envio volta a ser daqui a 30 min. */
+	void now() {
+		CrashLog.log("Localização: mandar agora");
+		reschedule(0);
+	}
+
 	private void tick() {
 		try {
 			Set<String> s = sharing();
@@ -168,11 +174,14 @@ final class LocationShare {
 				CrashLog.log("Localização: sem posição agora");
 				prefs.edit().putString("problem", "O celular não achou a posição agora (GPS e rede). Tenta de novo em 30 min.").apply();
 			} else {
+				CrashLog.log("Localização: posição de " + l.getProvider() + " ±" + Math.round(l.getAccuracy()) + " m, "
+						+ ((System.currentTimeMillis() - l.getTime()) / 1000) + " s atrás");
 				String text = format(l);
 				boolean any = false;
 				for (String id : s) {
 					try {
 						engine.sendLocationText(Integer.parseInt(id), text);
+						CrashLog.log("Localização: guardada para sair ao contato " + id);
 						any = true;
 					} catch (Throwable t) {
 						CrashLog.log("Localização: não foi para " + id + ": " + t);
