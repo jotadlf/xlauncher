@@ -1,5 +1,6 @@
 import type { EstoaModule } from './types';
 import { BookIcon, ChatIcon, MapIcon, SyncIcon } from './icons';
+import { LibraryScreen } from './library/LibraryScreen';
 
 /**
  * Módulos offline. Cada etapa troca o placeholder pela tela real
@@ -21,6 +22,7 @@ export const modules: EstoaModule[] = [
     subtitle: 'Wikipédia e livros offline',
     stage: 3,
     icon: BookIcon,
+    Screen: LibraryScreen,
     planned: ['Arquivos ZIM via libkiwix', 'Página inicial por grupos', 'Busca e links entre artigos'],
   },
   {
