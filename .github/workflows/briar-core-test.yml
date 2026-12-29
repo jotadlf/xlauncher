@@ -1,0 +1,30 @@
+name: Teste do núcleo (Mensagens)
+
+# Roda os testes do Estoa sobre o núcleo do Briar com dois perfis (JVM, sem celular).
+on:
+  push:
+    branches: [ main ]
+    paths:
+      - 'android/tests/briar-core/**'
+      - '.github/workflows/briar-core-test.yml'
+  workflow_dispatch:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          submodules: true
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Copia os testes do Estoa para o núcleo
+        run: cp android/tests/briar-core/*.java android/briar/briar-core/src/test/java/org/briarproject/briar/privategroup/invitation/
+      - name: Testes
+        working-directory: android/briar
+        run: ./gradlew --no-daemon :briar-core:test --tests '*EstoaInviteTest*'
+      - name: Resultado
+        if: always()
+        run: cat android/briar/briar-core/build/test-results/test/*.xml 2>/dev/null | head -80 || true

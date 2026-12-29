@@ -740,8 +740,8 @@ public final class MessagesEngine implements EventListener {
 		GroupMessage join = c.groupMessageFactory().createJoinMessage(g.getId(), c.clock().currentTimeMillis(), me);
 		c.privateGroupManager().addPrivateGroup(g, join, true);
 		CrashLog.log("Grupo criado (" + contacts.size() + " convite(s))");
-		if (!contacts.isEmpty()) invite(b64(g.getId().getBytes()), contacts);
 		changed("groups");
+		if (!contacts.isEmpty()) invite(b64(g.getId().getBytes()), contacts);
 		JSObject o = new JSObject();
 		o.put("id", b64(g.getId().getBytes()));
 		return o;
@@ -751,22 +751,31 @@ public final class MessagesEngine implements EventListener {
 	public void invite(String groupId, List<Integer> contacts) throws Exception {
 		GroupId g = new GroupId(unb64(groupId));
 		LocalAuthor me = c.identityManager().getLocalAuthor();
+		int ok = 0;
+		String lastErr = null;
 		for (Integer id : contacts) {
 			ContactId cid = new ContactId(id);
 			try {
 				Contact ct = c.contactManager().getContact(cid);
 				long[] ts = new long[2];
-				c.transactionManager().transaction(true, txn -> {
+				// Transação de escrita: o timer de apagar sozinho grava no banco.
+				// (Na 0.1.88-0.1.93 era só leitura, o Briar recusava e o convite nunca saía.)
+				c.transactionManager().transaction(false, txn -> {
 					ts[0] = c.conversationManager().getTimestampForOutgoingMessage(txn, cid);
 					ts[1] = c.autoDeleteManager().getAutoDeleteTimer(txn, cid, ts[0]);
 				});
+				CrashLog.log("Convite de grupo: assinando para o contato " + id);
 				byte[] sig = c.groupInvitationFactory().signInvitation(ct, g, ts[0], me.getPrivateKey());
 				c.groupInvitationManager().sendInvitation(g, cid, null, ts[0], sig, ts[1]);
-			} catch (Exception e) {
-				CrashLog.log("Convite para o contato " + id + " não saiu: " + e);
+				CrashLog.log("Convite de grupo: guardado para sair ao contato " + id);
+				ok++;
+			} catch (Throwable e) {
+				lastErr = e.getClass().getSimpleName() + (e.getMessage() == null ? "" : ": " + e.getMessage());
+				CrashLog.log("Convite de grupo para o contato " + id + " não saiu: " + CrashLog.stack(e));
 			}
 		}
 		changed("contacts");
+		if (ok == 0 && lastErr != null) throw new Exception("O convite não saiu (" + lastErr + ")");
 	}
 
 	/** Contatos que ainda podem ser convidados para o grupo. */
@@ -1207,6 +1216,8 @@ public final class MessagesEngine implements EventListener {
 			ContactId from = m.getContactId();
 			worker.execute(() -> {
 				try {
+					if (mh instanceof GroupInvitationRequest)
+						CrashLog.log("Convite de grupo: chegou do contato " + from.getInt());
 					if (mh instanceof GroupInvitationRequest && autoAccept(from, (GroupInvitationRequest) mh)) {
 						changed("message", o);
 						return;

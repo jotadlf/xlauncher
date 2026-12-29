@@ -144,7 +144,7 @@ export interface MessagesPlugin {
   sendImageFromGallery(o: { id: number; text?: string; avatar?: boolean }): Promise<{ cancelled?: boolean; avatar?: ImageRef }>;
   sendImageFromCamera(o: { id: number; text?: string; avatar?: boolean }): Promise<{ cancelled?: boolean; avatar?: ImageRef }>;
   groups(): Promise<{ groups: Group[]; invitations: GroupInvite[] }>;
-  createGroup(o: { name: string; contacts: number[] }): Promise<{ id: string }>;
+  createGroup(o: { name: string; contacts: number[] }): Promise<{ id: string; inviteError?: string }>;
   inviteToGroup(o: { group: string; contacts: number[] }): Promise<void>;
   invitable(o: { group: string }): Promise<{ contacts: { id: number; name: string; status: string }[] }>;
   answerInvite(o: { contactId: number; group: string; accept: boolean }): Promise<void>;

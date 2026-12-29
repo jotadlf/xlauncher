@@ -727,6 +727,17 @@ function InviteNote({ m, contact, onError, onDone }: { m: Message; contact: Cont
 }
 
 /** Escolhe nome e contatos; quem cria é quem convida (regra do Briar). */
+/** Recado para a próxima tela (o grupo abre logo depois de criar). */
+let pendingNote = '';
+function alertLater(t: string) {
+  pendingNote = t;
+}
+function takeNote() {
+  const t = pendingNote;
+  pendingNote = '';
+  return t;
+}
+
 function NewGroup({ onDone, onJoin }: { onDone: (g: Group | null) => void; onJoin: () => void }) {
   const [name, setName] = useState('');
   const [contacts, setContacts] = useState<Contact[]>([]);
@@ -742,6 +753,7 @@ function NewGroup({ onDone, onJoin }: { onDone: (g: Group | null) => void; onJoi
     setBusy(true);
     try {
       const r = await Messages.createGroup({ name: name.trim(), contacts: pick });
+      if (r.inviteError) alertLater(`O grupo foi criado, mas o convite não saiu: ${r.inviteError}. Tente em ⋮ › Convidar contatos.`);
       const g = (await Messages.groups()).groups.find((x) => x.id === r.id);
       onDone(g ?? null);
     } catch (e) {
@@ -780,7 +792,8 @@ function GroupChat({ group, tick, onBack }: { group: Group; tick: number; onBack
   const [info, setInfo] = useState({ name: group.name, mine: group.mine, dissolved: group.dissolved });
   const [outbox, setOutbox] = useState<GroupMsg[]>([]);
   const [text, setText] = useState('');
-  const [err, setErr] = useState('');
+  const [err, setErr] = useState(() => pendingNote);
+  useEffect(() => { takeNote(); }, []);
   const [menu, setMenu] = useState<null | 'menu' | 'members' | 'invite' | 'qr' | 'leave'>(null);
   const [qr, setQr] = useState<{ code: string; img: string } | null>(null);
   const [copied, setCopied] = useState(false);
