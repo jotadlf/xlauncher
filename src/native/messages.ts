@@ -66,6 +66,7 @@ export interface MessagesPlugin {
   addContact(o: { link: string; alias: string }): Promise<void>;
   removePending(o: { id: string }): Promise<void>;
   removeContact(o: { id: number }): Promise<void>;
+  clearChat(o: { id: number }): Promise<{ all: boolean }>;
   renameContact(o: { id: number; alias: string | null }): Promise<void>;
   messages(o: { id: number }): Promise<{ messages: Message[] }>;
   setOpen(o: { id: number }): Promise<void>;
@@ -124,6 +125,7 @@ function makeMock(): MessagesPlugin {
     },
     async removePending(o) { pending.splice(pending.findIndex((p) => p.id === o.id), 1); fire('contacts'); },
     async removeContact(o) { contacts.splice(contacts.findIndex((c) => c.id === o.id), 1); fire('contacts'); },
+    async clearChat(o) { msgs.set(o.id, []); fire('sent'); return { all: true }; },
     async renameContact(o) { const c = contacts.find((c) => c.id === o.id); if (c && o.alias) c.name = o.alias; fire('contacts'); },
     async messages(o) { return { messages: msgs.get(o.id) ?? [] }; },
     async setOpen() {},

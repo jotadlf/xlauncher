@@ -128,6 +128,12 @@ public class MessagesPlugin extends Plugin {
     }
 
     @PluginMethod
+    public void clearChat(PluginCall call) {
+        int id = call.getInt("id", -1);
+        run(call, () -> engine.clearChat(id));
+    }
+
+    @PluginMethod
     public void renameContact(PluginCall call) {
         int id = call.getInt("id", -1);
         String alias = call.getString("alias", null);
