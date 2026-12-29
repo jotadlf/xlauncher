@@ -8,6 +8,8 @@ export interface Prefs {
   forceApp: string[];    // marcados como app à mão
   recent: string[];      // últimos abertos
   lastTab?: string;
+  bunkerOrder?: string[]; // ordem dos ícones do Bunker (ids dos módulos)
+  drawerOrder?: string[]; // ordem da gaveta (pacote/atividade); vazio = alfabética
 }
 
 const empty: Prefs = { favorites: [], pinned: [], forceGame: [], forceApp: [], recent: [] };
