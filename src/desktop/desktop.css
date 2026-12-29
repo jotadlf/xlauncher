@@ -5,4 +5,4 @@
 .desk .sheet { border-radius: 20px; }
 .desk input, .desk textarea, .desk .mono { -webkit-user-select: text; user-select: text; }
 
-.desk .dock { grid-template-columns: 1fr; justify-items: center; }
+.desk .dock { grid-template-columns: repeat(2, 96px); justify-content: center; justify-items: center; }

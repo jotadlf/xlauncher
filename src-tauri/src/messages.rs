@@ -146,6 +146,13 @@ fn spawn(app: &AppHandle, answers: String) -> Result<(), String> {
     let (java, jar) = ensure_runtime(app)?;
     let dir = data_dir(app);
     fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+    // Versões 0.5 guardavam a última posição recebida fora do banco: agora fica dentro
+    let _ = fs::remove_file(base(app).join("localizacoes.json"));
+    let mut cfg = Settings::load(app);
+    if cfg.msg_name.is_some() {
+        cfg.msg_name = None; // o apelido não fica mais fora do banco
+        cfg.save(app);
+    }
     let log = log_file(app);
     // Registro novo a cada abertura, só com avisos (sem -v): nada das conversas
     let out = fs::OpenOptions::new().create(true).write(true).truncate(true).open(&log).map_err(|e| e.to_string())?;

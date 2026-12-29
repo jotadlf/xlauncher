@@ -33,7 +33,10 @@ export function PanicSheet({ onClose }: { onClose: () => void }) {
         {err && <p className="panic-err">{err}</p>}
         <button className="panic-btn" data-nav disabled={!ok || busy} onClick={() => {
           setBusy(true);
-          Messages.panic({ confirm: word.trim(), all }).catch((e) => { setErr(errMsg(e)); setBusy(false); });
+          Messages.panic({ confirm: word.trim(), all })
+            // No PC o Estoa continua aberto: recarrega para não sobrar nada das Mensagens na memória da tela
+            .then(() => { if (isDesktop) window.location.reload(); })
+            .catch((e) => { setErr(errMsg(e)); setBusy(false); });
         }}>
           {busy ? 'Apagando…' : 'Apagar para sempre'}
         </button>

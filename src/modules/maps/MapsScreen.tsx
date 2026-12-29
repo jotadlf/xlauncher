@@ -11,6 +11,7 @@ import { buildStyle, transformRequest, registerLocalMaps } from './mapSource';
 import catalogo, { urlDoMapa, type MapaCatalogo } from './catalogo';
 import { loadPoints, loadView, savePoints, saveView, type SavedPoint } from './storage';
 import { search, type Hit } from './search';
+import { isDesktop } from '../../platform';
 import { arquivosDoPacote, km, pacotesRotas, PERFIS, Routes, routesSupported, tempo, type PacoteRotas, type Perfil, type RouteDownload, type RouteFile, type RouteResult } from './routes';
 
 const mb = (n: number) => (n >= 1e9 ? (n / 1073741824).toFixed(1).replace('.', ',') + ' GB' : Math.max(1, Math.round(n / 1048576)) + ' MB');
@@ -280,7 +281,7 @@ function Catalog(p: {
         <div className="section">OUTROS ARQUIVOS</div>
         {extras.map((f) => row({ id: f.id, nome: f.id, grupo: '', maxzoom: 0 }))}
         <div className="card">
-          <div className="row-sub">Tem um arquivo .pmtiles no celular (de outro lugar ou feito no PC)? Copie para o Estoa.</div>
+          <div className="row-sub">Tem um arquivo .pmtiles {isDesktop ? 'no PC' : 'no celular (de outro lugar ou feito no PC)'}? Copie para o Estoa.</div>
           {p.busy ? (
             <div className="row-sub">{p.busy}</div>
           ) : (
@@ -417,7 +418,7 @@ function RoutePacks(p: RoutesCatalog & { busy: boolean }) {
           </div>
         );
       })}
-      <div className="row-sub pad">Com o pacote, segure o dedo num ponto do mapa e toque em Rota até aqui.</div>
+      <div className="row-sub pad">{isDesktop ? 'Com o pacote, clique com o botão direito num ponto do mapa e escolha Rota até aqui.' : 'Com o pacote, segure o dedo num ponto do mapa e toque em Rota até aqui.'}</div>
     </div>
   );
 }
@@ -698,7 +699,9 @@ function MapView({ ids, file }: { ids: string[]; file?: File }) {
     setRouteErr(null);
     setRoute(null);
     setDest(p);
-    if (origin === 'gps' && !fixRef.current) startGps(false);
+    // No PC não tem GPS: a partida é um ponto no mapa
+    if (isDesktop && origin === 'gps') setPickOrigin(true);
+    else if (origin === 'gps' && !fixRef.current) startGps(false);
   };
   const closeRoute = () => {
     setDest(null);
@@ -861,7 +864,7 @@ function MapView({ ids, file }: { ids: string[]; file?: File }) {
             ))}
           </div>
           {pickOrigin ? (
-            <div className="row-sub">Segure o dedo no mapa onde a rota começa.</div>
+            <div className="row-sub">{isDesktop ? 'Clique com o botão direito no mapa onde a rota começa.' : 'Segure o dedo no mapa onde a rota começa.'}</div>
           ) : routing ? (
             <div className="row-sub">Calculando a rota…</div>
           ) : routeErr ? (
@@ -875,10 +878,12 @@ function MapView({ ids, file }: { ids: string[]; file?: File }) {
             <div className="row-sub">{gpsMsg ?? 'Procurando o GPS para saber de onde sair…'}</div>
           ) : null}
           <div className="row-sub">
-            De: {origin === 'gps' ? 'Minha posição' : origin.name} · Para: {dest.name}
+            De: {origin === 'gps' ? (isDesktop ? 'escolha no mapa' : 'Minha posição') : origin.name} · Para: {dest.name}
           </div>
           <div className="btns">
-            {origin === 'gps' ? (
+            {isDesktop ? (
+              <button className="text-btn" data-nav onClick={() => setPickOrigin(true)}>Mudar a partida</button>
+            ) : origin === 'gps' ? (
               <button className="text-btn" data-nav onClick={() => setPickOrigin(true)}>Sair de outro ponto</button>
             ) : (
               <button className="text-btn" data-nav onClick={() => { setOrigin('gps'); if (!fixRef.current) startGps(false); }}>Sair da minha posição</button>
@@ -928,7 +933,7 @@ function MapView({ ids, file }: { ids: string[]; file?: File }) {
         </Sheet>
       )}
       {showList && (
-        <Sheet title={points.length ? 'Pontos salvos' : 'Nenhum ponto salvo. Segure o dedo no mapa para salvar um.'} onClose={() => setShowList(false)}>
+        <Sheet title={points.length ? 'Pontos salvos' : (isDesktop ? 'Nenhum ponto salvo. Clique com o botão direito no mapa para salvar um.' : 'Nenhum ponto salvo. Segure o dedo no mapa para salvar um.')} onClose={() => setShowList(false)}>
           <div className="maps-list">
             {sorted.map((p) => (
               <SheetItem key={p.id} onClick={() => { setShowList(false); go({ kind: 'Ponto salvo', name: p.name, lat: p.lat, lon: p.lon, zoom: 16 }); }}>
