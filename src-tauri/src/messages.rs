@@ -5,8 +5,10 @@
 //! A conta, as chaves e as conversas ficam em ~/.local/share/com.atx.estoa/briar,
 //! criptografadas pela senha. A API do núcleo escuta só em 127.0.0.1:7010.
 //!
-//! Mesma interface do plugin Android (src/native/messages.ts), no que o núcleo
-//! do Briar para PC oferece: conta, contatos por link, conversas de texto.
+//! Mesma interface do plugin Android (src/native/messages.ts): conta, contatos
+//! por link, conversas com imagens (anexos do Briar), apagar mensagens e ver a
+//! localização que o contato manda. A parte que a API padrão do briar-headless
+//! não tem vem da extensão do Estoa (pc/briar-estoa, rotas /v1/estoa/...).
 
 use crate::settings::Settings;
 use std::{
@@ -57,7 +59,12 @@ fn ensure_runtime(app: &AppHandle) -> Result<(PathBuf, PathBuf), String> {
     let java = rt.join("estoa-briar/jre/bin/java");
     let jar = rt.join("estoa-briar/briar-headless.jar");
     let stamp = rt.join("pacote.txt");
-    let want = format!("{}", fs::metadata(&tgz).map(|m| m.len()).unwrap_or(0));
+    let want = fs::metadata(&tgz)
+        .map(|m| {
+            let t = m.modified().ok().and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok()).map(|d| d.as_secs()).unwrap_or(0);
+            format!("{}-{}", m.len(), t)
+        })
+        .unwrap_or_default();
     if java.is_file() && jar.is_file() && fs::read_to_string(&stamp).ok().as_deref() == Some(&want) {
         return Ok((java, jar));
     }
@@ -312,6 +319,8 @@ pub async fn msg_contacts(app: AppHandle) -> Result<serde_json::Value, String> {
                     "unread": c["unreadCount"].as_i64().unwrap_or(0),
                     "count": c["unreadCount"].as_i64().unwrap_or(0),
                     "last": c["lastChatActivity"].as_i64().unwrap_or(0),
+                    "sharing": false,
+                    "loc": c["contactId"].as_i64().and_then(|id| last_location(&app, id)),
                 })
             })
             .collect();
@@ -354,6 +363,7 @@ pub async fn msg_remove_pending(app: AppHandle, id: String) -> Result<(), String
 pub async fn msg_remove_contact(app: AppHandle, id: i64) -> Result<(), String> {
     blocking!(app, {
         json(&app, "DELETE", &format!("/contacts/{id}"), None)?;
+        forget_location(&app, id, true);
         Ok(())
     })
 }
@@ -379,24 +389,127 @@ pub async fn msg_rename_contact(app: AppHandle, id: i64, alias: Option<String>) 
 }
 
 fn list_messages(app: &AppHandle, id: i64) -> Result<Vec<serde_json::Value>, String> {
-    Ok(json(app, "GET", &format!("/messages/{id}"), None)?.as_array().cloned().unwrap_or_default())
+    Ok(json(app, "GET", &format!("/estoa/messages/{id}"), None)?.as_array().cloned().unwrap_or_default())
+}
+
+// ---------- Localização que o contato manda (mesmo texto do Android) ----------
+
+const MARK: &str = "📍 Estoa · localização";
+const MARK_STOP: &str = "📍 Estoa · parou de compartilhar a localização";
+
+fn is_location_text(t: &str) -> bool {
+    t.starts_with(MARK) || t.starts_with(MARK_STOP)
+}
+
+fn loc_file(app: &AppHandle) -> PathBuf {
+    base(app).join("localizacoes.json")
+}
+
+fn loc_load(app: &AppHandle) -> serde_json::Map<String, serde_json::Value> {
+    fs::read_to_string(loc_file(app))
+        .ok()
+        .and_then(|t| serde_json::from_str::<serde_json::Value>(&t).ok())
+        .and_then(|v| v.as_object().cloned())
+        .unwrap_or_default()
+}
+
+fn loc_save(app: &AppHandle, m: &serde_json::Map<String, serde_json::Value>) {
+    let _ = fs::write(loc_file(app), serde_json::Value::Object(m.clone()).to_string());
+}
+
+/// "lat, lon ±acc m" na segunda linha do texto.
+fn parse_pos(text: &str) -> Option<(f64, f64, Option<i64>)> {
+    for line in text.lines().skip(1) {
+        let (a, rest) = line.split_once(',')?;
+        let lat: f64 = a.trim().parse().ok()?;
+        let rest = rest.trim();
+        let (b, acc) = match rest.split_once('±') {
+            Some((b, acc)) => (b.trim(), acc.trim().trim_end_matches('m').trim().parse::<i64>().ok()),
+            None => (rest, None),
+        };
+        let lon: f64 = b.parse().ok()?;
+        if (-90.0..=90.0).contains(&lat) && (-180.0..=180.0).contains(&lon) {
+            return Some((lat, lon, acc));
+        }
+        return None;
+    }
+    None
+}
+
+fn last_location(app: &AppHandle, id: i64) -> Option<serde_json::Value> {
+    let o = loc_load(app).get(&id.to_string())?.clone();
+    let time = o["time"].as_i64()?;
+    let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).ok()?.as_millis() as i64;
+    // Mais de 1 dia sem notícia: considera parado (igual ao Android)
+    if now - time > 24 * 3600_000 {
+        return None;
+    }
+    let mut r = serde_json::json!({ "lat": o["lat"], "lon": o["lon"], "time": time });
+    if o["acc"].is_i64() {
+        r["acc"] = o["acc"].clone();
+    }
+    Some(r)
+}
+
+fn forget_location(app: &AppHandle, id: i64, all: bool) {
+    let mut m = loc_load(app);
+    if all {
+        m.remove(&id.to_string());
+    } else if let Some(o) = m.get_mut(&id.to_string()).and_then(|o| o.as_object_mut()) {
+        o.remove("msg");
+    }
+    loc_save(app, &m);
+}
+
+/// Tira as posições da conversa, guarda a mais nova recebida e apaga as antigas
+/// do banco (só a última de cada contato fica, como no Android).
+fn take_locations(app: &AppHandle, id: i64, list: Vec<serde_json::Value>) -> Vec<serde_json::Value> {
+    let (locs, rest): (Vec<_>, Vec<_>) = list.into_iter().partition(|m| m["text"].as_str().map(is_location_text).unwrap_or(false));
+    let mut incoming: Vec<_> = locs.iter().filter(|m| !m["local"].as_bool().unwrap_or(true)).collect();
+    incoming.sort_by_key(|m| m["time"].as_i64().unwrap_or(0));
+    if let Some(newest) = incoming.last() {
+        let text = newest["text"].as_str().unwrap_or("");
+        let time = newest["time"].as_i64().unwrap_or(0);
+        let mut m = loc_load(app);
+        let key = id.to_string();
+        let old_time = m.get(&key).and_then(|o| o["time"].as_i64()).unwrap_or(0);
+        if time >= old_time {
+            if text.starts_with(MARK_STOP) {
+                m.remove(&key);
+            } else if let Some((lat, lon, acc)) = parse_pos(text) {
+                let mut o = serde_json::json!({ "lat": lat, "lon": lon, "time": time, "msg": newest["id"] });
+                if let Some(a) = acc {
+                    o["acc"] = a.into();
+                }
+                m.insert(key, o);
+            }
+            loc_save(app, &m);
+        }
+        let old: Vec<_> = incoming[..incoming.len() - 1].iter().map(|m| m["id"].clone()).collect();
+        if !old.is_empty() {
+            let _ = call(app, "POST", &format!("/estoa/messages/{id}/delete"), Some(serde_json::json!({ "ids": old })));
+        }
+    }
+    rest
 }
 
 #[tauri::command]
 pub async fn msg_messages(app: AppHandle, id: i64) -> Result<serde_json::Value, String> {
     blocking!(app, {
-        let mut out: Vec<_> = list_messages(&app, id)?
+        let list = list_messages(&app, id)?;
+        let mut out: Vec<_> = take_locations(&app, id, list)
             .into_iter()
             .map(|m| {
-                let text = m["text"].as_str().map(String::from);
                 serde_json::json!({
                     "id": m["id"],
-                    "time": m["timestamp"],
+                    "time": m["time"],
                     "local": m["local"].as_bool().unwrap_or(false),
                     "sent": m["sent"].as_bool().unwrap_or(false),
                     "seen": m["seen"].as_bool().unwrap_or(false),
-                    "kind": if m["type"] == "PrivateMessage" && text.is_some() { "text" } else { "other" },
-                    "text": text,
+                    "kind": m["kind"],
+                    "text": m["text"],
+                    "attachments": m["attachments"],
+                    "images": m["images"],
                 })
             })
             .collect();
@@ -405,24 +518,136 @@ pub async fn msg_messages(app: AppHandle, id: i64) -> Result<serde_json::Value, 
     })
 }
 
+/// Recebeu mensagem: confere se é posição (para o mapa ficar em dia sem abrir a conversa).
+#[tauri::command]
+pub async fn msg_received(app: AppHandle, id: i64) -> Result<(), String> {
+    blocking!(app, {
+        let list = list_messages(&app, id)?;
+        take_locations(&app, id, list);
+        Ok(())
+    })
+}
+
+/// Id da extensão (base64 de URL) para o formato da API padrão (base64 comum).
+fn std_b64(id: &str) -> String {
+    id.replace('-', "+").replace('_', "/")
+}
+
 /// Conversa aberta: marca as recebidas como lidas.
 #[tauri::command]
 pub async fn msg_set_open(app: AppHandle, id: i64) -> Result<(), String> {
     blocking!(app, {
         for m in list_messages(&app, id)? {
             if !m["local"].as_bool().unwrap_or(true) && !m["read"].as_bool().unwrap_or(true) {
-                let _ = call(&app, "POST", &format!("/messages/{id}/read"), Some(serde_json::json!({ "messageId": m["id"] })));
+                let mid = std_b64(m["id"].as_str().unwrap_or(""));
+                let _ = call(&app, "POST", &format!("/messages/{id}/read"), Some(serde_json::json!({ "messageId": mid })));
             }
         }
         Ok(())
     })
 }
 
+fn bad_request(app: &AppHandle, method: &str, path: &str, body: serde_json::Value) -> Result<serde_json::Value, String> {
+    let (code, text) = call(app, method, path, Some(body))?;
+    if code == 400 {
+        // Javalin manda o motivo em texto, ou {"title": "..."} em JSON
+        let v: serde_json::Value = serde_json::from_str(&text).unwrap_or_default();
+        let why = v["title"].as_str().map(String::from).unwrap_or_else(|| text.trim().to_string());
+        return Err(if why.is_empty() || why.len() > 200 { "Não deu para enviar.".into() } else { why });
+    }
+    if code >= 400 {
+        return Err(format!("Erro {code}"));
+    }
+    Ok(serde_json::from_str(&text).unwrap_or(serde_json::Value::Null))
+}
+
 #[tauri::command]
 pub async fn msg_send(app: AppHandle, id: i64, text: String) -> Result<(), String> {
     blocking!(app, {
-        json(&app, "POST", &format!("/messages/{id}"), Some(serde_json::json!({ "text": text })))?;
+        bad_request(&app, "POST", &format!("/estoa/messages/{id}"), serde_json::json!({ "text": text }))?;
         Ok(())
+    })
+}
+
+/// Limite do Briar por imagem (MediaConstants.MAX_IMAGE_SIZE).
+const MAX_IMAGE: usize = 32 * 1024 - 100;
+
+/// Reduz como o Android: começa em 1000 px e baixa qualidade e tamanho até
+/// caber em ~32 KB. Gravar de novo em JPEG tira os metadados (GPS, aparelho, data).
+fn compress(path: &std::path::Path) -> Result<Vec<u8>, String> {
+    use image::{DynamicImage, ImageDecoder, ImageReader};
+    let meta = fs::metadata(path).map_err(|e| e.to_string())?;
+    if meta.len() > 60 * 1024 * 1024 {
+        return Err("Imagem grande demais.".into());
+    }
+    let reader = ImageReader::open(path).and_then(|r| r.with_guessed_format()).map_err(|_| "Não deu para abrir a imagem".to_string())?;
+    let mut dec = reader.into_decoder().map_err(|_| "Não é uma imagem".to_string())?;
+    let orient = dec.orientation().ok();
+    let mut img = DynamicImage::from_decoder(dec).map_err(|_| "Não deu para abrir a imagem".to_string())?;
+    if let Some(o) = orient {
+        img.apply_orientation(o);
+    }
+    let img = DynamicImage::ImageRgb8(img.to_rgb8());
+    for dim in [1000u32, 800, 640, 480, 360, 240] {
+        let out = if img.width().max(img.height()) > dim { img.resize(dim, dim, image::imageops::FilterType::Triangle) } else { img.clone() };
+        for q in (10..=80).rev().step_by(10) {
+            let mut buf = Vec::new();
+            let enc = image::codecs::jpeg::JpegEncoder::new_with_quality(&mut buf, q as u8);
+            if out.write_with_encoder(enc).is_err() {
+                continue;
+            }
+            if buf.len() <= MAX_IMAGE {
+                return Ok(buf);
+            }
+        }
+    }
+    Err("Não deu para reduzir a imagem".into())
+}
+
+/// PC: escolhe a imagem num arquivo (no celular é a galeria).
+#[tauri::command]
+pub async fn msg_send_image(app: AppHandle, id: i64, text: Option<String>) -> Result<serde_json::Value, String> {
+    use base64::Engine;
+    use tauri_plugin_dialog::DialogExt;
+    let picked = app
+        .dialog()
+        .file()
+        .set_title("Imagem para enviar")
+        .add_filter("Imagem", &["jpg", "jpeg", "png", "webp", "gif", "bmp"])
+        .blocking_pick_file();
+    let Some(fp) = picked else { return Ok(serde_json::json!({ "cancelled": true })) };
+    let path = fp.into_path().map_err(|e| e.to_string())?;
+    blocking!(app, {
+        let jpeg = compress(&path)?;
+        let b64 = base64::engine::general_purpose::STANDARD.encode(&jpeg);
+        let t = text.map(|t| t.trim().to_string()).filter(|t| !t.is_empty());
+        bad_request(&app, "POST", &format!("/estoa/messages/{id}"), serde_json::json!({ "text": t, "image": b64 }))?;
+        Ok(serde_json::json!({}))
+    })
+}
+
+/// A imagem guardada no banco criptografado, como data URL para a tela.
+#[tauri::command]
+pub async fn msg_image(app: AppHandle, g: String, id: String, kind: String) -> Result<serde_json::Value, String> {
+    blocking!(app, {
+        let enc = |s: &str| s.replace('+', "%2B").replace('/', "%2F").replace('=', "%3D");
+        let path = format!("/estoa/attachment?g={}&id={}&type={}", enc(&g), enc(&id), enc(&kind));
+        let v = json(&app, "GET", &path, None)?;
+        if v["ready"].as_bool() != Some(true) {
+            return Ok(serde_json::json!({ "ready": false }));
+        }
+        let ty = v["type"].as_str().unwrap_or("image/jpeg");
+        Ok(serde_json::json!({ "ready": true, "dataUrl": format!("data:{ty};base64,{}", v["data"].as_str().unwrap_or("")) }))
+    })
+}
+
+/// Apaga o histórico da conversa só neste PC; o contato continua.
+#[tauri::command]
+pub async fn msg_clear_chat(app: AppHandle, id: i64) -> Result<serde_json::Value, String> {
+    blocking!(app, {
+        let v = json(&app, "DELETE", &format!("/messages/{id}/all"), None)?;
+        forget_location(&app, id, false);
+        Ok(serde_json::json!({ "all": v["allDeleted"].as_bool().unwrap_or(true) }))
     })
 }
 

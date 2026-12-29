@@ -1,4 +1,6 @@
 import { Capacitor, registerPlugin } from '@capacitor/core';
+import { isDesktop } from '../platform';
+import { desktopStock } from './desktop';
 
 export interface StockFile {
   name: string;
@@ -15,12 +17,13 @@ export interface StockPlugin {
   write(o: { name: string; text: string }): Promise<void>;
 }
 
-/** No navegador e no PC: sem pasta, fica só no localStorage. */
+/** No navegador: sem pasta, fica só no localStorage. */
 const none: StockPlugin = {
   async dir() { return { path: '' }; },
   async readAll() { return { files: [] }; },
   async write() {},
 };
 
-export const Stock: StockPlugin = Capacitor.isNativePlatform() ? registerPlugin<StockPlugin>('Stock') : none;
-export const stockFilesAvailable = Capacitor.isNativePlatform();
+/** No PC: pasta ~/.local/share/com.atx.estoa/estoque (src-tauri/src/stock.rs). */
+export const Stock: StockPlugin = Capacitor.isNativePlatform() ? registerPlugin<StockPlugin>('Stock') : isDesktop ? desktopStock : none;
+export const stockFilesAvailable = Capacitor.isNativePlatform() || isDesktop;

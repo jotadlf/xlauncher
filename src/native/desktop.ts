@@ -4,6 +4,7 @@ import type { SyncPlugin } from './sync';
 import type { MapsPlugin } from '../modules/maps/native';
 import type { LibraryBackend } from './library';
 import type { MessagesPlugin } from './messages';
+import type { StockPlugin } from './stock';
 
 /**
  * Estoa para PC (Tauri): as mesmas interfaces dos plugins Android,
@@ -68,7 +69,7 @@ export const desktopLibrary: LibraryBackend = {
   cancelDownload: (o) => invoke('library_cancel_download', { id: o.id }),
 };
 
-/** Mensagens: núcleo do Briar para PC (src-tauri/src/messages.rs). Sem imagens e sem caixa postal. */
+/** Mensagens: núcleo do Briar para PC (src-tauri/src/messages.rs). Sem caixa postal, câmera e GPS. */
 function makeDesktopMessages(): MessagesPlugin {
   type Ev = { what: string; contactId?: number; state?: string };
   const listeners = new Set<(ev: Ev) => void>();
@@ -86,9 +87,15 @@ function makeDesktopMessages(): MessagesPlugin {
       ws.onopen = () => ws?.send(e.token);
       ws.onmessage = (m) => {
         try {
-          const d = JSON.parse(String(m.data)) as { name?: string; data?: { contactId?: number } };
+          const d = JSON.parse(String(m.data)) as { name?: string; data?: { contactId?: number; text?: string | null } };
           const n = d.name ?? '';
-          if (/Message|MessagesSent|MessagesAcked/.test(n)) fire({ what: 'message', contactId: d.data?.contactId });
+          const cid = d.data?.contactId;
+          // Posição de quem compartilha: guarda e apaga a anterior antes de avisar a tela
+          if (n === 'ConversationMessageReceivedEvent' && cid != null && d.data?.text?.startsWith('📍 Estoa ·')) {
+            invoke('msg_received', { id: cid })
+              .catch(() => {})
+              .finally(() => fire({ what: 'contacts', contactId: cid }));
+          } else if (/Message|MessagesSent|MessagesAcked/.test(n)) fire({ what: 'message', contactId: cid });
           else fire({ what: 'contacts', contactId: d.data?.contactId });
         } catch {
           /* ignora */
@@ -131,8 +138,7 @@ function makeDesktopMessages(): MessagesPlugin {
     addContact: (o) => invoke('msg_add_contact', { link: o.link, alias: o.alias }),
     removePending: (o) => invoke('msg_remove_pending', { id: o.id }),
     removeContact: (o) => invoke('msg_remove_contact', { id: o.id }),
-    // Ainda só no celular (regra: o PC copia o que o Android já tem)
-    clearChat: unsupported('Apagar mensagens (por enquanto só no celular)'),
+    clearChat: (o) => invoke('msg_clear_chat', { id: o.id }),
     renameContact: (o) => invoke('msg_rename_contact', { id: o.id, alias: o.alias }),
     messages: (o) => invoke('msg_messages', { id: o.id }),
     setOpen: (o) => invoke('msg_set_open', { id: o.id }),
@@ -146,11 +152,12 @@ function makeDesktopMessages(): MessagesPlugin {
     openBriar: unsupported('Abrir o app Briar'),
     qr: async (o) => ({ dataUrl: await invoke<string>('sync_qr', { text: o.text }) }),
     scan: async () => ({ text: await invoke<string | null>('qr_scan_image') }), // PC: QR de uma imagem
-    startSharing: unsupported('Compartilhar a localização (o PC não tem GPS)'),
+    // O PC não tem GPS: só recebe e mostra a localização de quem compartilha
+    startSharing: unsupported('Mandar a sua localização (o PC não tem GPS)'),
     stopSharing: noop,
-    sendImageFromGallery: unsupported('Enviar imagem'),
-    sendImageFromCamera: unsupported('Enviar imagem'),
-    image: async () => ({ ready: false }),
+    sendImageFromGallery: (o) => invoke('msg_send_image', { id: o.id, text: o.text ?? null }),
+    sendImageFromCamera: unsupported('Tirar foto (o PC não tem câmera)'),
+    image: (o) => invoke('msg_image', { g: o.g, id: o.id, kind: o.type }),
     debugLog: () => invoke('msg_debug_log'),
     clearCrash: noop,
     addListener: (async (_event: string, fn: (ev: Ev) => void) => {
@@ -173,3 +180,10 @@ function makeDesktopMessages(): MessagesPlugin {
 }
 
 export const desktopMessages = makeDesktopMessages();
+
+/** Estoque: arquivo estoque-<aparelho>.json na pasta do Estoa (src-tauri/src/stock.rs). */
+export const desktopStock: StockPlugin = {
+  dir: () => invoke('stock_dir'),
+  readAll: () => invoke('stock_read_all'),
+  write: (o) => invoke('stock_write', { name: o.name, text: o.text }),
+};
