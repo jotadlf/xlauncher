@@ -15,8 +15,17 @@ VERSION="${KIWIX_TOOLS_VERSION:-$(curl -fsSL "$BASE/" | grep -oE 'kiwix-tools_li
 echo "kiwix-tools $VERSION"
 TGZ="kiwix-tools_linux-x86_64-$VERSION.tar.gz"
 curl -fsSL -o "$WORK/$TGZ" "$BASE/$TGZ"
-curl -fsSL -o "$WORK/$TGZ.sha256" "$BASE/$TGZ.sha256"
-( cd "$WORK" && sha256sum -c "$TGZ.sha256" )
+GOT="$(sha256sum "$WORK/$TGZ" | cut -d' ' -f1)"
+echo "sha256 $GOT"
+# Confere com o hash fixado aqui (KIWIX_SHA256) ou com o publicado pelo Kiwix.
+WANT="${KIWIX_SHA256:-}"
+if [ -z "$WANT" ]; then
+  for ext in sha256 sha256sum; do
+    if curl -fsSL -o "$WORK/sum" "$BASE/$TGZ.$ext"; then WANT="$(cut -d' ' -f1 "$WORK/sum")"; break; fi
+  done
+fi
+[ -n "$WANT" ] || { echo "sem hash para conferir: fixe KIWIX_SHA256 ($GOT)"; exit 1; }
+[ "$GOT" = "$WANT" ] || { echo "hash não confere"; exit 1; }
 tar -xzf "$WORK/$TGZ" -C "$WORK"
 BIN="$(find "$WORK" -type f -name kiwix-serve | head -1)"
 [ -n "$BIN" ] || { echo "kiwix-serve não encontrado no pacote"; exit 1; }
