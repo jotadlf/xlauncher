@@ -102,7 +102,7 @@ export function MessagesScreen({ onClose }: { onClose: () => void }) {
 
   const back = () => (view.kind === 'list' ? onClose() : setView({ kind: 'list' }));
   const title =
-    view.kind === 'chat' ? view.contact.name : view.kind === 'add' ? 'Adicionar contato' : view.kind === 'newGroup' ? 'Novo grupo' : view.kind === 'joinGroup' ? 'Entrar em grupo' : view.kind === 'mailbox' ? 'Caixa postal' : view.kind === 'more' ? 'Mensagens' : 'Mensagens';
+    view.kind === 'chat' ? view.contact.name : view.kind === 'add' ? 'Adicionar contato' : view.kind === 'newGroup' ? 'Novo grupo' : view.kind === 'joinGroup' ? 'Entrar em grupo' : view.kind === 'mailbox' ? 'Caixa postal' : view.kind === 'more' ? 'Configurações' : 'Mensagens';
 
   if (status?.state === 'running' && view.kind === 'chat')
     return (
@@ -159,13 +159,13 @@ export function MessagesScreen({ onClose }: { onClose: () => void }) {
       ) : view.kind === 'joinGroup' ? (
         <JoinGroup onDone={() => setView({ kind: 'list' })} />
       ) : view.kind === 'newGroup' ? (
-        <NewGroup onDone={(g) => setView(g ? { kind: 'group', group: g } : { kind: 'list' })} />
+        <NewGroup onDone={(g) => setView(g ? { kind: 'group', group: g } : { kind: 'list' })} onJoin={() => setView({ kind: 'joinGroup' })} />
       ) : view.kind === 'mailbox' ? (
         <MailboxView tick={tick} />
       ) : view.kind === 'more' ? (
         <More />
       ) : (
-        <ContactList status={status} tick={tick} onOpen={(c) => setView({ kind: 'chat', contact: c })} onGroup={(g) => setView({ kind: 'group', group: g })} onNewGroup={() => setView({ kind: 'newGroup' })} onJoinGroup={() => setView({ kind: 'joinGroup' })} onAdd={() => setView({ kind: 'add' })} onMailbox={() => setView({ kind: 'mailbox' })} onMore={() => setView({ kind: 'more' })} />
+        <ContactList status={status} tick={tick} onOpen={(c) => setView({ kind: 'chat', contact: c })} onGroup={(g) => setView({ kind: 'group', group: g })} onNewGroup={() => setView({ kind: 'newGroup' })} onAdd={() => setView({ kind: 'add' })} onMailbox={() => setView({ kind: 'mailbox' })} onMore={() => setView({ kind: 'more' })} />
       )}
     </div>
   );
@@ -239,7 +239,7 @@ function SignIn({ onDone }: { onDone: () => void }) {
   );
 }
 
-function ContactList(p: { status: MsgStatus; tick: number; onOpen: (c: Contact) => void; onGroup: (g: Group) => void; onNewGroup: () => void; onJoinGroup: () => void; onAdd: () => void; onMailbox: () => void; onMore: () => void }) {
+function ContactList(p: { status: MsgStatus; tick: number; onOpen: (c: Contact) => void; onGroup: (g: Group) => void; onNewGroup: () => void; onAdd: () => void; onMailbox: () => void; onMore: () => void }) {
   const [contacts, setContacts] = useState<Contact[]>([]);
   const [pending, setPending] = useState<Pending[]>([]);
   const [groups, setGroups] = useState<Group[]>([]);
@@ -277,24 +277,31 @@ function ContactList(p: { status: MsgStatus; tick: number; onOpen: (c: Contact) 
   }, [p.tick]);
   return (
     <div className="msg-body">
-      <div className="msg-net">
-        <span className={'msg-dot' + (p.status.tor === 'ACTIVE' ? ' on' : '')} /> {torText(p.status.tor)}
-        {p.status.wifi === 'ACTIVE' && <span className="msg-dim"> · Wi-Fi local</span>}
-      </div>
-      <div className="msg-actions">
-        <button className="msg-btn" data-nav onClick={p.onAdd}>Adicionar contato</button>
-        {!isDesktop && <button className="msg-btn ghost" data-nav onClick={p.onNewGroup}>Novo grupo</button>}
-        {!isDesktop && <button className="msg-btn ghost" data-nav onClick={p.onJoinGroup}>Entrar em grupo</button>}
-        {SHOW_MAILBOX && <button className="msg-btn ghost" data-nav onClick={p.onMailbox}>Caixa postal</button>}
-        <button className="msg-btn ghost" data-nav onClick={p.onMore}>Mais</button>
+      <div className="msg-top">
+        <div className="msg-net">
+          <span className={'msg-dot' + (p.status.tor === 'ACTIVE' ? ' on' : '')} /> {torText(p.status.tor)}
+          {p.status.wifi === 'ACTIVE' && <span className="msg-dim"> · Wi-Fi local</span>}
+        </div>
+        <div className="msg-icons">
+          <button className="msg-icon" data-nav aria-label="Adicionar contato" title="Adicionar contato" onClick={p.onAdd}>
+            💬<span className="msg-plus">+</span>
+          </button>
+          {!isDesktop && (
+            <button className="msg-icon" data-nav aria-label="Novo grupo" title="Novo grupo" onClick={p.onNewGroup}>
+              👥<span className="msg-plus">+</span>
+            </button>
+          )}
+          {contacts.some((c) => c.loc) && (
+            <button className="msg-icon" data-nav aria-label="Ver todos no mapa" title={`Ver todos no mapa (${contacts.filter((c) => c.loc).length})`} onClick={openAllOnMap}>
+              🗺️
+            </button>
+          )}
+          {SHOW_MAILBOX && <button className="msg-icon" data-nav aria-label="Caixa postal" title="Caixa postal" onClick={p.onMailbox}>📮</button>}
+          <button className="msg-icon" data-nav aria-label="Configurações" title="Configurações" onClick={p.onMore}>⚙️</button>
+        </div>
       </div>
       {contacts.length === 0 && pending.length === 0 && (
-        <p className="msg-center msg-dim">Nenhum contato ainda. Toque em “Adicionar contato” e leiam o QR um do outro.</p>
-      )}
-      {contacts.some((c) => c.loc) && (
-        <button className="msg-btn ghost msg-left" data-nav onClick={openAllOnMap}>
-          📍 Ver todos no mapa ({contacts.filter((c) => c.loc).length})
-        </button>
+        <p className="msg-center msg-dim">Nenhum contato ainda. Toque em 💬+ e leiam o QR um do outro.</p>
       )}
       {invites.length > 0 && <div className="msg-section">Convites de grupo</div>}
       {gErr && <p className="msg-err">{gErr}</p>}
@@ -691,7 +698,7 @@ function InviteNote({ m, contact, onError, onDone }: { m: Message; contact: Cont
 }
 
 /** Escolhe nome e contatos; quem cria é quem convida (regra do Briar). */
-function NewGroup({ onDone }: { onDone: (g: Group | null) => void }) {
+function NewGroup({ onDone, onJoin }: { onDone: (g: Group | null) => void; onJoin: () => void }) {
   const [name, setName] = useState('');
   const [contacts, setContacts] = useState<Contact[]>([]);
   const [pick, setPick] = useState<number[]>([]);
@@ -715,6 +722,8 @@ function NewGroup({ onDone }: { onDone: (g: Group | null) => void }) {
   };
   return (
     <div className="msg-body msg-form">
+      <button className="msg-btn ghost" data-nav onClick={onJoin}>Recebeu um QR ou link de grupo? Entrar em grupo</button>
+      <div className="msg-section">Criar um grupo</div>
       <label className="msg-dim msg-small">Nome do grupo</label>
       <input className="search" data-nav maxLength={100} value={name} placeholder="Ex.: Família" onChange={(e) => setName(e.target.value)} />
       <div className="msg-section">Convidar</div>
@@ -842,8 +851,8 @@ function GroupChat({ group, tick, onBack }: { group: Group; tick: number; onBack
             <>
               <div className="msg-qr">{qr ? <img src={qr.img} alt="QR do grupo" /> : <span className="msg-dim">…</span>}</div>
               <p className="msg-dim msg-small">
-                A pessoa toca em Mensagens › Entrar em grupo e lê este QR. Se ela já é seu contato, entra sozinha quando os dois estiverem conectados.
-                Se ainda não é, ela vira contato também: leia o QR dela em Adicionar contato e ela entra em seguida.
+                A pessoa toca em Mensagens › 👥+ › Entrar em grupo e lê este QR. Se ela já é seu contato, entra sozinha quando os dois estiverem conectados.
+                Se ainda não é, ela vira contato também: leia o QR dela em 💬+ e ela entra em seguida.
               </p>
               <div className="loc-row">
                 <button className="msg-btn ghost" data-nav disabled={!qr}
@@ -974,7 +983,7 @@ function GroupChat({ group, tick, onBack }: { group: Group; tick: number; onBack
 function joinText(j: { state: 'sent' | 'pending'; name: string }) {
   return j.state === 'sent'
     ? `Pedido para entrar em “${j.name}” enviado. Você entra sozinho quando quem criou estiver conectado.`
-    : `Falta um passo para “${j.name}”: quem criou o grupo precisa ler o seu QR em Mensagens › Adicionar contato. Depois você entra sozinho.`;
+    : `Falta um passo para “${j.name}”: quem criou o grupo precisa ler o seu QR em Mensagens › 💬+. Depois você entra sozinho.`;
 }
 
 /** Entrar em grupo pelo QR ou link, igual a adicionar contato. */
