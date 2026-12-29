@@ -1,58 +1,74 @@
-# XLauncher
+# Estoa
 
-Launcher minimalista para Android 5.0+. Abas **FAVORITOS · JOGOS · APPS**: jogos Android, PSP, NES e SNES com capa, e apps escolhidos (YouTube, Prime Video…) em cards largos. Feito para controle (GameSir X5 Lite).
+Tela inicial Android, offline e tudo em um. Substitui o XLauncher.
 
-## Baixar
-Aba **Releases** → `XLauncher.apk`.
+O código antigo do XLauncher continua no histórico (último commit: `36f6188`, versão 4.3).
 
-## ROMs de PSP
-`Armazenamento/ROMs` é lido automaticamente, em qualquer subpasta (inclusive uma pasta por jogo).
-Formatos: ISO, CSO, ZSO, PBP, CHD. Só ficam de fora ISOs reconhecidos como PS1/PS2/Xbox. Problemas: START → Diagnóstico da leitura.
-Outras pastas: START → Pastas de ROMs. ROM nova: **Y**.
+Abas **FAVORITOS · JOGOS · APPS · OFFLINE**. A aba OFFLINE reúne os módulos que funcionam sem internet e sem depender de grandes empresas.
 
-## ROMs de NES e SNES
-Mesmas pastas de ROMs. Formatos: NES `.nes .fds .unf`, SNES `.sfc .smc .swc .fig`, e também `.zip` com a ROM dentro.
-Uma subpasta `nes` ou `snes` ajuda a organizar, mas não é obrigatória. Rodam no emulador interno (FCEUmm e Snes9x do libretro, já no APK).
-Saves de bateria: `Armazenamento/XLauncher/NES` e `XLauncher/SNES`. Estados e "continuar de onde parou" iguais aos do PSP.
+Stack: React + Vite + Capacitor 9. Plugins nativos em Java, em `android/app/src/main/java/com/atx/estoa/`.
 
-## Capas e fundo
-- Capa: imagem na pasta do jogo, `ROMs/covers/psp/Nome.png`, ou download da base libretro.
-- Jogos Android: arte da página do app na Play Store. Trocar: `ROMs/covers/android/Nome do Jogo.png` e `ROMs/backgrounds/android/Nome do Jogo.png`.
-- Fundo: `fanart`/`background` na pasta do jogo, ou screenshot da base libretro.
+## Etapas
 
-## Controle
-| Botão | Ação |
-|---|---|
-| ◀ ▶ | Navegar |
-| L2 R2 | Pular 8 |
-| A | Jogar |
-| B | Apagar jogo PSP / desinstalar jogo Android (com confirmação) |
-| X | Marcar/desmarcar favorito (★) |
-| L1 R1 | Trocar aba: JOGOS / FAVORITOS |
-| Y | Reler pastas |
-| ▲ | Menu superior: Apps · Opções |
-| START | Opções completas |
+| Etapa | Módulo | Estado |
+|---|---|---|
+| 1 | Base: tela inicial, abas, gaveta de apps, favoritos | feito |
+| 2 | Arquivos: Syncthing embutido (pastas, aparelhos, enviar/receber) | planejado |
+| 3 | Biblioteca: Kiwix via libkiwix, página inicial por grupos | planejado |
+| 4 | Mapas: MapLibre offline (Goiás) | planejado |
+| 5 | Mensagens: núcleo Briar/Bramble + Tor, tudo salvo no celular | planejado |
 
-## Aba APPS
-Opções → Todos os apps → escolha o app → Adicionar aos APPS (ou aos JOGOS).
+Cada módulo fica em `src/modules/registry.ts`. Para ligar um módulo, preencha `Screen` com a tela real.
 
-## Controle na tela
-No emulador, aparece sozinho sem controle físico (menu do jogo → Controle na tela: Automático / Sempre / Nunca). O botão ◎/✚ alterna direcional e analógico.
+## Usar
 
-## Emulador
-Interno (núcleo PPSSPP do libretro, já dentro do APK). Não precisa instalar nada.
-- START + SELECT (ou Voltar): menu do jogo — continuar, salvar/carregar estado, reiniciar, sair.
-- Ao sair, o jogo continua de onde parou na próxima vez.
-- Gráficos (menu do jogo): Desempenho 1x · Equilibrado 2x · Alto 3x + texturas xBRZ 2x + MSAA 2x · Máximo 4x + texturas 3x + MSAA 4x.
-- Filtro de tela: Suave, Nítido, Realce de bordas.
-- Texturas HD: `Armazenamento/XLauncher/PSP/TEXTURES/<ID do jogo>/` (saves também ficam em `XLauncher/PSP`).
-- Alternativa: START → Emulador PSP → PPSSPP / RetroArch externos.
+- Toque: abre o app.
+- Segurar: menu (favoritar, fixar na aba APPS, marcar como jogo, informações).
+- Lupa: todos os apps, com busca.
+- Engrenagem: usar o Estoa como tela inicial.
+- Controle ou teclado: setas movem o foco, Enter abre, `[` `]` trocam de aba, `m` abre o menu.
 
-## Fonte
-Rajdhani (Indian Type Foundry), SIL Open Font License 1.1.
+## Baixar e instalar (Linux Mint)
 
-## Dados e backup
-Tudo fica em `Armazenamento/XLauncher/` e sobrevive a desinstalar:
-- `PSP/SAVEDATA` — saves dos jogos
-- `states/` — ponto automático e estados salvos
-- `config/backup.json` — favoritos, apps, tempo jogado, configurações (restaurado sozinho ao reinstalar)
+APK de cada build: aba **Releases** → `Estoa.apk`.
+
+```bash
+sudo apt install adb
+# no celular: Configurações > Sobre > toque 7x em "Versão do MIUI"; depois Opções do desenvolvedor > Depuração USB
+adb devices            # aceite a chave no celular
+adb install -r Estoa.apk
+```
+
+Depois: Configurações > Apps > Apps padrão > Tela inicial > Estoa (ou engrenagem do Estoa > Usar como tela inicial).
+
+## Chave de assinatura
+
+A chave **nunca** vai para o repositório. Sem chave configurada, o CI assina com uma chave temporária: para atualizar, desinstale a versão anterior antes.
+
+Chave fixa (uma vez, no seu PC):
+
+```bash
+keytool -genkeypair -keystore estoa.jks -alias estoa -keyalg RSA -keysize 4096 -validity 10000
+base64 -w0 estoa.jks > estoa.jks.b64
+```
+
+No GitHub: Settings > Secrets and variables > Actions > New repository secret:
+
+- `ESTOA_KEYSTORE_B64`: conteúdo de `estoa.jks.b64`
+- `ESTOA_KEYSTORE_PASSWORD`: a senha escolhida
+
+Guarde `estoa.jks` e a senha fora do repositório (ex.: Bitwarden). Perdeu a chave, perde as atualizações.
+
+## Desenvolver
+
+```bash
+npm install
+npm run dev            # interface no navegador, com apps de exemplo
+npm run sync           # build + copia para android/
+```
+
+Requer Node 24 e Java 21.
+
+## Licença
+
+GPLv3 ou posterior. Ver `LICENSE`. Etapas 3 e 5 usam libkiwix e Briar (GPL).

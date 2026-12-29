@@ -1,0 +1,54 @@
+import { Capacitor, registerPlugin, type PluginListenerHandle } from '@capacitor/core';
+
+export interface AppEntry {
+  packageName: string;
+  activity: string;
+  label: string;
+  isGame: boolean;
+  system: boolean;
+  installed?: number;
+  updated?: number;
+  icon?: string | null;
+}
+
+export interface LauncherPlugin {
+  listApps(opts?: { icons?: boolean }): Promise<{ apps: AppEntry[] }>;
+  launch(opts: { packageName: string; activity?: string }): Promise<void>;
+  appDetails(opts: { packageName: string }): Promise<void>;
+  openHomeSettings(): Promise<void>;
+  isDefaultHome(): Promise<{ value: boolean }>;
+  addListener(
+    event: 'appsChanged',
+    fn: (ev: { action: string; packageName: string | null }) => void,
+  ): Promise<PluginListenerHandle>;
+}
+
+/** Versão de navegador, para testar a interface no PC com `npm run dev`. */
+const webMock: LauncherPlugin = {
+  async listApps() {
+    const names: [string, boolean][] = [
+      ['Câmera', false], ['Mensagens', false], ['Chrome', false], ['YouTube', false],
+      ['Prime Video', false], ['Configurações', false], ['Minecraft', true], ['Stardew Valley', true],
+      ['Xadrez', true], ['PPSSPP', true], ['Organic Maps', false], ['Kiwix', false],
+    ];
+    return {
+      apps: names.map(([label, isGame]) => ({
+        packageName: 'demo.' + label.toLowerCase().replace(/\W+/g, ''),
+        activity: 'Main',
+        label,
+        isGame,
+        system: false,
+        icon: null,
+      })),
+    };
+  },
+  async launch(o) { console.info('abrir', o.packageName); },
+  async appDetails(o) { console.info('detalhes', o.packageName); },
+  async openHomeSettings() { console.info('config. de tela inicial'); },
+  async isDefaultHome() { return { value: false }; },
+  async addListener() { return { remove: async () => {} }; },
+};
+
+export const Launcher: LauncherPlugin = Capacitor.isNativePlatform()
+  ? registerPlugin<LauncherPlugin>('Launcher')
+  : webMock;

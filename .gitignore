@@ -1,7 +1,11 @@
-.gradle/
-build/
-local.properties
-*.iml
-.idea/
-app/src/main/jniLibs/
-app/src/main/assets/ppsspp_system.zip
+node_modules/
+dist/
+*.log
+.DS_Store
+
+# Chave de assinatura: nunca no repositório
+*.jks
+*.keystore
+*.p12
+keystore.properties
+signing/

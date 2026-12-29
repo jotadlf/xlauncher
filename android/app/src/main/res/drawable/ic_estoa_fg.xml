@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Estoa: um pórtico de colunas (stoa), traço simples -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp"
+    android:viewportWidth="108" android:viewportHeight="108">
+    <path android:fillColor="#F2F3F5" android:pathData="M34,38 L74,38 L74,42 L34,42 Z"/>
+    <path android:fillColor="#F2F3F5" android:pathData="M37,45 L41,45 L41,66 L37,66 Z"/>
+    <path android:fillColor="#F2F3F5" android:pathData="M47,45 L51,45 L51,66 L47,66 Z"/>
+    <path android:fillColor="#F2F3F5" android:pathData="M57,45 L61,45 L61,66 L57,66 Z"/>
+    <path android:fillColor="#F2F3F5" android:pathData="M67,45 L71,45 L71,66 L67,66 Z"/>
+    <path android:fillColor="#7CC4FF" android:pathData="M34,69 L74,69 L74,72 L34,72 Z"/>
+</vector>

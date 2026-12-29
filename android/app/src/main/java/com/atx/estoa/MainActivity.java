@@ -1,0 +1,26 @@
+package com.atx.estoa;
+
+import android.content.Intent;
+import android.os.Bundle;
+import androidx.activity.EdgeToEdge;
+import com.atx.estoa.launcher.LauncherPlugin;
+import com.getcapacitor.BridgeActivity;
+
+public class MainActivity extends BridgeActivity {
+
+    @Override
+    protected void onCreate(Bundle savedInstanceState) {
+        registerPlugin(LauncherPlugin.class);
+        super.onCreate(savedInstanceState);
+        EdgeToEdge.enable(this);
+    }
+
+    /** Botão Início apertado com o Estoa já aberto: avisa a interface para voltar ao começo. */
+    @Override
+    protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        if (intent != null && intent.hasCategory(Intent.CATEGORY_HOME) && getBridge() != null) {
+            getBridge().triggerWindowJSEvent("estoahome");
+        }
+    }
+}

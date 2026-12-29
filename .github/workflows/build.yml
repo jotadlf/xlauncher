@@ -11,57 +11,78 @@ permissions:
 jobs:
   build:
     runs-on: ubuntu-latest
+    env:
+      ESTOA_VERSION_CODE: ${{ github.run_number }}
     steps:
       - uses: actions/checkout@v5
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '24'
+          cache: npm
 
       - uses: actions/setup-java@v5
         with:
           distribution: temurin
-          java-version: '17'
+          java-version: '21'
 
-      - uses: gradle/actions/setup-gradle@v4
-        with:
-          gradle-version: '8.7'
+      - name: Interface (React)
+        run: |
+          npm ci
+          npm run build
+          npx cap sync android
 
-      - name: Núcleos libretro (PPSSPP, FCEUmm, Snes9x) e arquivos de sistema
+      # A chave vem do Secret ESTOA_KEYSTORE_B64 (keystore em base64).
+      # Sem o Secret, o build usa uma chave temporária só de teste:
+      # cada APK assim precisa desinstalar o anterior antes de instalar.
+      - name: Chave de assinatura
+        env:
+          KS_B64: ${{ secrets.ESTOA_KEYSTORE_B64 }}
+          KS_PASS: ${{ secrets.ESTOA_KEYSTORE_PASSWORD }}
         shell: bash
         run: |
           set -e
-          mkdir -p app/src/main/jniLibs/arm64-v8a app/src/main/assets
-          curl -fsSL -o core.zip https://buildbot.libretro.com/nightly/android/latest/arm64-v8a/ppsspp_libretro_android.so.zip
-          unzip -o -q core.zip -d core
-          mv core/ppsspp_libretro_android.so app/src/main/jniLibs/arm64-v8a/libppsspp_libretro_android.so
-          for c in fceumm snes9x; do
-            curl -fsSL -o $c.zip https://buildbot.libretro.com/nightly/android/latest/arm64-v8a/${c}_libretro_android.so.zip
-            unzip -o -q $c.zip -d core
-            mv core/${c}_libretro_android.so app/src/main/jniLibs/arm64-v8a/lib${c}_libretro_android.so
-          done
-          curl -fsSL -o app/src/main/assets/ppsspp_system.zip https://buildbot.libretro.com/assets/system/PPSSPP.zip
-          ls -la app/src/main/jniLibs/arm64-v8a app/src/main/assets
-          unzip -l app/src/main/assets/ppsspp_system.zip | head -5
-
-      - name: Android SDK
-        run: echo "sdk.dir=$ANDROID_HOME" > local.properties
+          mkdir -p "$RUNNER_TEMP/sign"
+          KS="$RUNNER_TEMP/sign/estoa.jks"
+          if [ -n "$KS_B64" ]; then
+            echo "$KS_B64" | base64 -d > "$KS"
+            echo "ESTOA_KEYSTORE_PASSWORD=$KS_PASS" >> "$GITHUB_ENV"
+            echo "ESTOA_KEY_ALIAS=${{ secrets.ESTOA_KEY_ALIAS || 'estoa' }}" >> "$GITHUB_ENV"
+            echo "ESTOA_SIGN=fixa" >> "$GITHUB_ENV"
+          else
+            PASS=$(openssl rand -hex 16)
+            echo "::add-mask::$PASS"
+            keytool -genkeypair -keystore "$KS" -storepass "$PASS" -keypass "$PASS" \
+              -alias estoa -keyalg RSA -keysize 2048 -validity 3650 -dname "CN=Estoa teste"
+            echo "ESTOA_KEYSTORE_PASSWORD=$PASS" >> "$GITHUB_ENV"
+            echo "ESTOA_KEY_ALIAS=estoa" >> "$GITHUB_ENV"
+            echo "ESTOA_SIGN=temporaria" >> "$GITHUB_ENV"
+          fi
+          echo "ESTOA_KEYSTORE=$KS" >> "$GITHUB_ENV"
 
       - name: Build
+        working-directory: android
         shell: bash
         run: |
           set -o pipefail
-          gradle assembleRelease --no-daemon --stacktrace 2>&1 | tee build.log
+          chmod +x gradlew
+          ./gradlew assembleRelease --no-daemon --stacktrace 2>&1 | tee ../build.log
 
-      - name: Rename APK
-        run: cp app/build/outputs/apk/release/app-release.apk XLauncher.apk
+      - name: Renomear APK
+        run: cp android/app/build/outputs/apk/release/app-release.apk Estoa.apk
 
       - uses: actions/upload-artifact@v4
         with:
-          name: XLauncher
-          path: XLauncher.apk
+          name: Estoa
+          path: Estoa.apk
 
       - uses: softprops/action-gh-release@v2
         with:
-          tag_name: v4.3.${{ github.run_number }}
-          name: XLauncher 4.3.${{ github.run_number }}
-          files: XLauncher.apk
+          tag_name: v0.1.${{ github.run_number }}
+          name: Estoa 0.1.${{ github.run_number }}
+          prerelease: true
+          body: "APK de teste. Chave de assinatura: ${{ env.ESTOA_SIGN }}."
+          files: Estoa.apk
 
       - name: Publicar log de erro
         if: failure()
@@ -69,7 +90,7 @@ jobs:
         run: |
           git config user.name ci
           git config user.email ci@users.noreply.github.com
-          cp build.log /tmp/build.log || echo "sem log" > /tmp/build.log
+          cp build.log /tmp/build.log 2>/dev/null || echo "sem log de gradle (falhou antes)" > /tmp/build.log
           git checkout --orphan ci-log
           git rm -rf --cached . > /dev/null
           cp /tmp/build.log build.log

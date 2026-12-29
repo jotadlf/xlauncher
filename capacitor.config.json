@@ -1,0 +1,8 @@
+{
+  "appId": "com.atx.estoa",
+  "appName": "Estoa",
+  "webDir": "dist",
+  "android": {
+    "backgroundColor": "#0B0B0E"
+  }
+}

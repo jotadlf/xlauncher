@@ -1,0 +1,42 @@
+import type { EstoaModule } from './types';
+import { BookIcon, ChatIcon, MapIcon, SyncIcon } from './icons';
+
+/**
+ * Módulos offline. Cada etapa troca o placeholder pela tela real
+ * (campo `Screen`) e, quando precisar, um plugin nativo em
+ * android/app/src/main/java/com/atx/estoa/<modulo>/.
+ */
+export const modules: EstoaModule[] = [
+  {
+    id: 'sync',
+    title: 'Arquivos',
+    subtitle: 'Sincronizar fotos e pastas',
+    stage: 2,
+    icon: SyncIcon,
+    planned: ['Syncthing embutido', 'Pastas e aparelhos', 'Enviar e receber, só enviar, só receber'],
+  },
+  {
+    id: 'library',
+    title: 'Biblioteca',
+    subtitle: 'Wikipédia e livros offline',
+    stage: 3,
+    icon: BookIcon,
+    planned: ['Arquivos ZIM via libkiwix', 'Página inicial por grupos', 'Busca e links entre artigos'],
+  },
+  {
+    id: 'maps',
+    title: 'Mapas',
+    subtitle: 'Goiás sem internet',
+    stage: 4,
+    icon: MapIcon,
+    planned: ['MapLibre com mapa offline', 'Busca de lugares', 'Pontos salvos'],
+  },
+  {
+    id: 'messages',
+    title: 'Mensagens',
+    subtitle: 'Conversas criptografadas',
+    stage: 5,
+    icon: ChatIcon,
+    planned: ['Núcleo Briar (Bramble) com Tor', 'Tudo salvo no celular', 'Caixa de correio no Note 11'],
+  },
+];
