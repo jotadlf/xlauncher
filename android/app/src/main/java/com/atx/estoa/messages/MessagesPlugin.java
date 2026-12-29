@@ -8,7 +8,24 @@ import android.os.Build;
 import android.os.PowerManager;
 import android.provider.Settings;
 
+import android.graphics.Bitmap;
+import android.graphics.Color;
+import android.util.Base64;
+
+import androidx.activity.result.ActivityResult;
 import androidx.core.content.ContextCompat;
+
+import com.getcapacitor.annotation.ActivityCallback;
+import com.google.zxing.BarcodeFormat;
+import com.google.zxing.EncodeHintType;
+import com.google.zxing.common.BitMatrix;
+import com.google.zxing.qrcode.QRCodeWriter;
+import com.journeyapps.barcodescanner.ScanIntentResult;
+import com.journeyapps.barcodescanner.ScanOptions;
+
+import java.io.ByteArrayOutputStream;
+import java.util.EnumMap;
+import java.util.Map;
 
 import com.getcapacitor.JSObject;
 import com.getcapacitor.Plugin;
@@ -183,6 +200,50 @@ public class MessagesPlugin extends Plugin {
         } catch (Exception e) {
             call.reject("Não deu para abrir");
         }
+    }
+
+    /** QR de um texto (o link de contato), como imagem PNG em data URL. */
+    @PluginMethod
+    public void qr(PluginCall call) {
+        String text = call.getString("text", "");
+        try {
+            Map<EncodeHintType, Object> hints = new EnumMap<>(EncodeHintType.class);
+            hints.put(EncodeHintType.MARGIN, 1);
+            BitMatrix m = new QRCodeWriter().encode(text, BarcodeFormat.QR_CODE, 600, 600, hints);
+            int w = m.getWidth(), h = m.getHeight();
+            int[] px = new int[w * h];
+            for (int y = 0; y < h; y++)
+                for (int x = 0; x < w; x++)
+                    px[y * w + x] = m.get(x, y) ? Color.BLACK : Color.WHITE;
+            Bitmap b = Bitmap.createBitmap(px, w, h, Bitmap.Config.ARGB_8888);
+            ByteArrayOutputStream out = new ByteArrayOutputStream();
+            b.compress(Bitmap.CompressFormat.PNG, 100, out);
+            JSObject o = new JSObject();
+            o.put("dataUrl", "data:image/png;base64," + Base64.encodeToString(out.toByteArray(), Base64.NO_WRAP));
+            call.resolve(o);
+        } catch (Exception e) {
+            call.reject("QR: " + e.getMessage());
+        }
+    }
+
+    /** Abre a câmera para ler um QR (link de contato ou da caixa postal). */
+    @PluginMethod
+    public void scan(PluginCall call) {
+        ScanOptions opts = new ScanOptions()
+                .setDesiredBarcodeFormats(ScanOptions.QR_CODE)
+                .setPrompt(call.getString("prompt", "Aponte para o QR"))
+                .setBeepEnabled(false)
+                .setOrientationLocked(false);
+        startActivityForResult(call, opts.createScanIntent(getActivity()), "onScan");
+    }
+
+    @ActivityCallback
+    private void onScan(PluginCall call, ActivityResult result) {
+        if (call == null) return;
+        ScanIntentResult r = ScanIntentResult.parseActivityResult(result.getResultCode(), result.getData());
+        JSObject o = new JSObject();
+        o.put("text", r.getContents());
+        call.resolve(o);
     }
 
     /** Plano B: abrir o app Briar, se instalado. */

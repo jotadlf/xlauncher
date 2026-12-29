@@ -32,3 +32,8 @@
 .msg-spin { width: 28px; height: 28px; margin: 0 auto 14px; border: 3px solid var(--card-hi); border-top-color: var(--accent); border-radius: 50%; animation: msgspin 0.9s linear infinite; }
 @keyframes msgspin { to { transform: rotate(360deg); } }
 .msg-gap { margin-top: 8px; }
+.msg-qr { background: #fff; border-radius: 16px; padding: 12px; width: min(72vw, 280px); aspect-ratio: 1; align-self: center; display: grid; place-items: center; }
+.msg-qr img { width: 100%; height: 100%; image-rendering: pixelated; }
+.msg-ok { color: #6fdc8c; font-weight: 600; }
+.msg-left { align-self: flex-start; text-align: left; }
+.msg-chev { color: var(--dimmer); font-size: 22px; }

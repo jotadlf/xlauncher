@@ -51,7 +51,18 @@ export function MessagesScreen({ onClose }: { onClose: () => void }) {
 
   useEffect(() => {
     refresh();
-    const h = Messages.addListener('changed', () => refresh());
+    // Eventos do Briar chegam em rajadas: junta numa atualização só
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    const soon = () => {
+      if (timer) return;
+      timer = setTimeout(() => {
+        timer = null;
+        refresh();
+      }, 400);
+    };
+    const h = Messages.addListener('changed', soon);
+    // Garantia: com a tela aberta, atualiza sozinha a cada 4 s mesmo sem evento
+    const poll = setInterval(refresh, 4000);
     // Voltar do Android: fecha a tela interna antes de sair do módulo
     const onBack = (e: Event) => {
       setView((v) => {
@@ -65,6 +76,8 @@ export function MessagesScreen({ onClose }: { onClose: () => void }) {
     window.addEventListener('estoaback', onBack);
     return () => {
       h.then((x) => x.remove());
+      clearInterval(poll);
+      if (timer) clearTimeout(timer);
       window.removeEventListener('estoaback', onBack);
     };
   }, [refresh]);
@@ -194,10 +207,13 @@ function ContactList(p: { status: MsgStatus; tick: number; onOpen: (c: Contact) 
   const [contacts, setContacts] = useState<Contact[]>([]);
   const [pending, setPending] = useState<Pending[]>([]);
   useEffect(() => {
+    let live = true;
     Messages.contacts().then((r) => {
+      if (!live) return;
       setContacts(r.contacts);
       setPending(r.pending);
     }).catch(() => {});
+    return () => { live = false; };
   }, [p.tick]);
   return (
     <div className="msg-body">
@@ -211,17 +227,22 @@ function ContactList(p: { status: MsgStatus; tick: number; onOpen: (c: Contact) 
         <button className="msg-btn ghost" data-nav onClick={p.onMore}>Mais</button>
       </div>
       {contacts.length === 0 && pending.length === 0 && (
-        <p className="msg-center msg-dim">Nenhum contato ainda. Troque links com alguém em “Adicionar contato”.</p>
+        <p className="msg-center msg-dim">Nenhum contato ainda. Toque em “Adicionar contato” e leiam o QR um do outro.</p>
       )}
+      {contacts.length > 0 && <div className="msg-section">Conversas</div>}
       {contacts.map((c) => (
         <button key={c.id} className="msg-row" data-nav onClick={() => p.onOpen(c)}>
           <span className={'msg-dot' + (c.connected ? ' on' : '')} />
-          <span className="msg-row-name">{c.name}</span>
+          <span className="msg-row-name">
+            {c.name}
+            <span className="msg-dim msg-small">{c.connected ? 'Conectado agora' : 'Desligado · as mensagens ficam guardadas'}</span>
+          </span>
           {c.unread > 0 && <span className="msg-badge">{c.unread}</span>}
           <span className="msg-dim">{when(c.last)}</span>
+          <span className="msg-chev">›</span>
         </button>
       ))}
-      {pending.length > 0 && <div className="msg-section">Esperando</div>}
+      {pending.length > 0 && <div className="msg-section">Esperando conectar</div>}
       {pending.map((x) => (
         <div key={x.id} className="msg-row static">
           <span className="msg-row-name">
@@ -231,19 +252,45 @@ function ContactList(p: { status: MsgStatus; tick: number; onOpen: (c: Contact) 
           <button className="text-btn" data-nav onClick={() => Messages.removePending({ id: x.id })}>Remover</button>
         </div>
       ))}
+      {pending.length > 0 && (
+        <p className="msg-dim msg-small">
+          Pelo Tor, a primeira conexão pode levar alguns minutos. Deixe as Mensagens ligadas nos dois celulares, com internet.
+        </p>
+      )}
     </div>
   );
 }
 
 function AddContact({ onDone }: { onDone: () => void }) {
-  const [link, setLink] = useState('');
   const [mine, setMine] = useState('');
+  const [qr, setQr] = useState('');
+  const [link, setLink] = useState('');
   const [alias, setAlias] = useState('');
   const [err, setErr] = useState('');
+  const [manual, setManual] = useState(false);
   const [copied, setCopied] = useState(false);
   useEffect(() => {
-    Messages.profile().then((p) => setMine(p.link)).catch((e) => setErr(errMsg(e)));
+    Messages.profile()
+      .then((p) => {
+        setMine(p.link);
+        return Messages.qr({ text: p.link });
+      })
+      .then((q) => setQr(q.dataUrl))
+      .catch((e) => setErr(errMsg(e)));
   }, []);
+  const scan = async () => {
+    setErr('');
+    try {
+      const r = await Messages.scan({ prompt: 'Aponte para o QR das Mensagens da outra pessoa' });
+      if (!r.text) return;
+      const t = r.text.trim();
+      if (!t.toLowerCase().startsWith('briar://')) return setErr('Esse QR não é de um contato das Mensagens');
+      if (t === mine) return setErr('Esse é o seu próprio QR');
+      setLink(t);
+    } catch (e) {
+      setErr(errMsg(e));
+    }
+  };
   const copy = async () => {
     try {
       await navigator.clipboard.writeText(mine);
@@ -270,53 +317,84 @@ function AddContact({ onDone }: { onDone: () => void }) {
   };
   return (
     <div className="msg-body msg-form">
-      <p className="msg-dim">Os dois precisam fazer isto: mandar o próprio link e colar o link do outro. Funciona também com quem usa o app Briar.</p>
-      <div className="msg-section">1. Seu link</div>
-      <div className="msg-link" onClick={copy}>{mine || '…'}</div>
-      <button className="msg-btn ghost" data-nav onClick={copy}>{copied ? 'Copiado' : 'Copiar meu link'}</button>
-      <p className="msg-dim msg-small">Mande por onde quiser (pessoalmente é o mais seguro). O link sozinho não dá acesso às suas mensagens.</p>
-      <div className="msg-section">2. Link da outra pessoa</div>
-      <div className="msg-inline">
-        <input className="search" data-nav placeholder="briar://…" value={link} onChange={(e) => setLink(e.target.value)} />
-        <button className="text-btn" data-nav onClick={paste}>Colar</button>
-      </div>
-      <input className="search" data-nav placeholder="Nome para essa pessoa" value={alias} maxLength={50} onChange={(e) => setAlias(e.target.value)} />
+      <p className="msg-dim">Os dois celulares fazem isto: um mostra o QR, o outro lê. Depois trocam.</p>
+      <div className="msg-section">1. Seu QR</div>
+      <div className="msg-qr">{qr ? <img src={qr} alt="QR do seu link" /> : <span className="msg-dim">…</span>}</div>
+      <p className="msg-dim msg-small">Peça para a outra pessoa ler este QR nas Mensagens do Estoa dela.</p>
+      <div className="msg-section">2. QR da outra pessoa</div>
+      {!link ? (
+        <button className="msg-btn" data-nav onClick={scan}>Ler o QR da outra pessoa</button>
+      ) : (
+        <>
+          <p className="msg-ok">QR lido ✓</p>
+          <input className="search" data-nav autoFocus placeholder="Nome para essa pessoa" value={alias} maxLength={50} onChange={(e) => setAlias(e.target.value)} />
+          <button className="msg-btn" data-nav disabled={!alias.trim()} onClick={add}>Adicionar</button>
+          <button className="text-btn" data-nav onClick={() => setLink('')}>Ler de novo</button>
+        </>
+      )}
       {err && <p className="msg-err">{err}</p>}
-      <button className="msg-btn" data-nav disabled={!link.trim() || !alias.trim()} onClick={add}>Adicionar</button>
+      <button className="text-btn msg-left" data-nav onClick={() => setManual((m) => !m)}>
+        {manual ? 'Esconder' : 'Sem câmera? Trocar o link em texto (também serve para o app Briar)'}
+      </button>
+      {manual && (
+        <>
+          <div className="msg-link" onClick={copy}>{mine || '…'}</div>
+          <button className="msg-btn ghost" data-nav onClick={copy}>{copied ? 'Copiado' : 'Copiar meu link'}</button>
+          <div className="msg-inline">
+            <input className="search" data-nav placeholder="briar://… da outra pessoa" value={link} onChange={(e) => setLink(e.target.value)} />
+            <button className="text-btn" data-nav onClick={paste}>Colar</button>
+          </div>
+        </>
+      )}
     </div>
   );
 }
 
 function Chat({ contact, tick }: { contact: Contact; tick: number }) {
   const [list, setList] = useState<Message[]>([]);
+  const [outbox, setOutbox] = useState<Message[]>([]);
   const [text, setText] = useState('');
   const [err, setErr] = useState('');
   const end = useRef<HTMLDivElement>(null);
+  const req = useRef(0);
+  const load = useCallback(() => {
+    const n = ++req.current;
+    Messages.messages({ id: contact.id })
+      .then((r) => {
+        if (n === req.current) setList(r.messages); // ignora resposta velha
+      })
+      .catch((e) => setErr(errMsg(e)));
+  }, [contact.id]);
   useEffect(() => {
     Messages.setOpen({ id: contact.id }).catch(() => {});
   }, [contact.id]);
-  useEffect(() => {
-    Messages.messages({ id: contact.id }).then((r) => setList(r.messages)).catch((e) => setErr(errMsg(e)));
-  }, [contact.id, tick]);
-  useEffect(() => end.current?.scrollIntoView(), [list.length]);
-  const send = async () => {
+  useEffect(load, [load, tick]);
+  const shown = [...list, ...outbox];
+  useEffect(() => end.current?.scrollIntoView({ block: 'end' }), [shown.length]);
+  // Envia sem esperar: a mensagem aparece na hora e a tela não para
+  const send = () => {
     const t = text.trim();
     if (!t) return;
     setErr('');
-    try {
-      await Messages.send({ id: contact.id, text: t });
-      setText('');
-      const r = await Messages.messages({ id: contact.id });
-      setList(r.messages);
-    } catch (e) {
-      setErr(errMsg(e));
-    }
+    setText('');
+    const tmp: Message = { id: 'tmp-' + Date.now() + Math.random(), time: Date.now(), local: true, sent: false, seen: false, kind: 'text', text: t };
+    setOutbox((o) => [...o, tmp]);
+    Messages.send({ id: contact.id, text: t })
+      .then(() => {
+        setOutbox((o) => o.filter((m) => m.id !== tmp.id));
+        load();
+      })
+      .catch((e) => {
+        setOutbox((o) => o.filter((m) => m.id !== tmp.id));
+        setText((cur) => cur || t);
+        setErr(errMsg(e));
+      });
   };
   return (
     <>
       <div className="msg-chat">
-        {list.length === 0 && <p className="msg-center msg-dim">Nenhuma mensagem. Mesmo com a pessoa desligada, a mensagem fica guardada e sai quando ela ligar (ou pela caixa postal).</p>}
-        {list.map((m) => (
+        {shown.length === 0 && <p className="msg-center msg-dim">Nenhuma mensagem. Mesmo com a pessoa desligada, a mensagem fica guardada e sai quando ela ligar (ou pela caixa postal).</p>}
+        {shown.map((m) => (
           <div key={m.id} className={'msg-bubble' + (m.local ? ' me' : '')}>
             {m.kind === 'text' ? m.text ?? '' : <i className="msg-dim">(item do Briar que o Estoa ainda não mostra)</i>}
             {!!m.attachments && <i className="msg-dim"> [imagem: abra no Briar]</i>}
@@ -381,13 +459,29 @@ function MailboxView({ tick }: { tick: number }) {
       </p>
       <ol className="msg-steps">
         <li>No Note 11, instale e abra o Briar Mailbox.</li>
-        <li>Quando ele mostrar o código QR, toque na opção de ver o link em texto e copie (briar-mailbox://…).</li>
-        <li>Mande esse texto para este celular e cole abaixo.</li>
+        <li>Quando ele mostrar o código QR, leia com o botão abaixo.</li>
       </ol>
+      <button
+        className="msg-btn"
+        data-nav
+        onClick={async () => {
+          try {
+            const r = await Messages.scan({ prompt: 'Aponte para o QR do Briar Mailbox' });
+            if (!r.text) return;
+            await Messages.pairMailbox({ text: r.text });
+            setMsg('Pareando…');
+          } catch (e) {
+            setMsg(errMsg(e));
+          }
+        }}
+      >
+        Ler o QR da caixa postal
+      </button>
+      <p className="msg-dim msg-small">Ou cole o link em texto (briar-mailbox://…), se o Mailbox mostrar:</p>
       <input className="search" data-nav placeholder="briar-mailbox://…" value={text} onChange={(e) => setText(e.target.value)} />
       {msg && <p className="msg-err">{msg}</p>}
-      <button className="msg-btn" data-nav disabled={!text.trim()} onClick={() => Messages.pairMailbox({ text }).then(() => setMsg('Pareando…')).catch((e) => setMsg(errMsg(e)))}>
-        Parear
+      <button className="msg-btn ghost" data-nav disabled={!text.trim()} onClick={() => Messages.pairMailbox({ text }).then(() => setMsg('Pareando…')).catch((e) => setMsg(errMsg(e)))}>
+        Parear com o link
       </button>
     </div>
   );

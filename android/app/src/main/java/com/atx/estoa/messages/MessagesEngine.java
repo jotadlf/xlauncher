@@ -104,7 +104,8 @@ public final class MessagesEngine implements EventListener {
 
 	private final Context app;
 	private final MessagesComponent c;
-	private final ExecutorService worker = Executors.newSingleThreadExecutor();
+	// Mais de uma thread: uma leitura lenta não segura o envio
+	private final ExecutorService worker = Executors.newFixedThreadPool(3);
 	private volatile Listener listener;
 	private volatile boolean starting = false;
 	private volatile String error = null;

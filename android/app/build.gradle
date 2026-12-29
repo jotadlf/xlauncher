@@ -71,6 +71,10 @@ dependencies {
     implementation project(':bramble-android')
     implementation project(':briar-api')
     implementation project(':briar-core')
+    // Mensagens: mostrar e ler QR do link de contato e da caixa postal
+    // (mesmas versões da etapa 2)
+    implementation "com.google.zxing:core:3.5.3"
+    implementation("com.journeyapps:zxing-android-embedded:4.3.0") { transitive = false }
     // Tipos usados pelo grafo do Dagger (igual ao briar-android)
     implementation "com.squareup.okhttp3:okhttp:$okhttp_version"
     implementation "org.jsoup:jsoup:$jsoup_version"
