@@ -148,8 +148,6 @@ function makeDesktopMessages(): MessagesPlugin {
     stopSharing: noop,
     sendImageFromGallery: unsupported('Enviar imagem'),
     sendImageFromCamera: unsupported('Enviar imagem'),
-    startSharing: unsupported('Compartilhar localização'),
-    stopSharing: unsupported('Compartilhar localização'),
     image: async () => ({ ready: false }),
     debugLog: () => invoke('msg_debug_log'),
     clearCrash: noop,
