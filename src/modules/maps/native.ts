@@ -7,6 +7,14 @@ export interface DownloadState {
   done: number;
   total: number;
   reason?: number;
+  /** Qual mapa está baixando (id do catálogo). */
+  id?: string;
+}
+
+export interface MapFile {
+  id: string;
+  size: number;
+  updated?: number;
 }
 
 export interface MapInfo {
@@ -16,6 +24,8 @@ export interface MapInfo {
   source?: string | null;
   updated?: number;
   download?: DownloadState;
+  /** Mapas no aparelho (Android e PC). Sem esta lista (versão antiga), é o de Goiás. */
+  maps?: MapFile[];
 }
 
 export interface Fix {
@@ -30,11 +40,11 @@ export interface Fix {
 
 export interface MapsPlugin {
   info(): Promise<MapInfo>;
-  remove(): Promise<{ removed: boolean }>;
-  download(opts: { url: string; mobileData?: boolean }): Promise<{ id: number }>;
+  remove(opts?: { id?: string }): Promise<{ removed: boolean }>;
+  download(opts: { url: string; id?: string; mobileData?: boolean }): Promise<{ id: number }>;
   cancelDownload(): Promise<void>;
-  pickFile(): Promise<{ size: number }>;
-  read(opts: { offset: number; length: number }): Promise<{ data: string }>;
+  pickFile(): Promise<{ size: number; id?: string }>;
+  read(opts: { offset: number; length: number; id?: string }): Promise<{ data: string }>;
   startLocation(): Promise<{ gps: boolean; network: boolean }>;
   stopLocation(): Promise<void>;
   openLocationSettings(): Promise<void>;
@@ -47,7 +57,14 @@ export const isNative = Capacitor.isNativePlatform() || isDesktop;
 export const Maps: MapsPlugin = isDesktop ? desktopMaps : registerPlugin<MapsPlugin>('Maps');
 
 /** Mapa de Goiás gerado pelo workflow "Mapa de Goiás" (.github/workflows/mapa-goias.yml). */
-export const DEFAULT_MAP_URL = 'https://github.com/jotadlf/xlauncher/releases/download/mapa-goias/goias.pmtiles';
+export const DEFAULT_MAP_URL = "https://github.com/jotadlf/xlauncher/releases/download/mapa-goias/goias.pmtiles";
+
+/** Lista os mapas no aparelho. */
+export function mapsOf(i: MapInfo | null): MapFile[] {
+  if (!i) return [];
+  if (i.maps) return i.maps;
+  return i.exists ? [{ id: 'goias', size: i.size, updated: i.updated }] : [];
+}
 
 /** GPS: nativo no celular; no navegador usa navigator.geolocation. */
 export async function watchLocation(onFix: (f: Fix) => void, onError: (msg: string) => void): Promise<() => void> {

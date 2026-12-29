@@ -661,3 +661,24 @@ pub fn msg_events(app: AppHandle) -> serde_json::Value {
 pub fn msg_debug_log(app: AppHandle) -> serde_json::Value {
     serde_json::json!({ "crash": null, "recent": log_tail(&app, 40_000), "logcat": "" })
 }
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn imagem_cabe_no_limite_do_briar() {
+        let mut img = image::RgbImage::new(3000, 2000);
+        let mut x: u32 = 12345;
+        for p in img.pixels_mut() {
+            x = x.wrapping_mul(1103515245).wrapping_add(12345);
+            *p = image::Rgb([(x >> 16) as u8, (x >> 8) as u8, x as u8]);
+        }
+        let f = std::env::temp_dir().join("estoa-teste-imagem.png");
+        img.save(&f).unwrap();
+        let jpeg = super::compress(&f).unwrap();
+        assert!(jpeg.len() <= super::MAX_IMAGE, "{} bytes", jpeg.len());
+        let back = image::load_from_memory(&jpeg).unwrap();
+        assert!(back.width().max(back.height()) <= 1000);
+        assert_eq!(super::parse_pos("📍 Estoa · localização\n-17.881234, -51.714321 ±12 m\nhttps://x"), Some((-17.881234, -51.714321, Some(12))));
+        assert_eq!(super::parse_pos("📍 Estoa · localização\n-17.8, -51.7\nhttps://x"), Some((-17.8, -51.7, None)));
+    }
+}

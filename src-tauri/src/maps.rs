@@ -1,4 +1,5 @@
-//! Mapas: o PMTiles fica em ~/.local/share/com.atx.estoa/maps/mapa.pmtiles.
+//! Mapas: um PMTiles por mapa em ~/.local/share/com.atx.estoa/maps/<id>.pmtiles
+//! (mundo leve, Brasil, estados, países), igual ao Android (MapsPlugin.java).
 //! Mesma interface do plugin Android (src/modules/maps/native.ts).
 
 use base64::Engine as _;
@@ -24,6 +25,8 @@ pub struct DownloadState {
     total: u64,
     #[serde(skip_serializing_if = "Option::is_none")]
     error: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    id: Option<String>,
 }
 
 #[derive(Default)]
@@ -37,17 +40,40 @@ fn dir(app: &AppHandle) -> PathBuf {
     let _ = fs::create_dir_all(&d);
     d
 }
-fn file(app: &AppHandle) -> PathBuf {
-    dir(app).join("mapa.pmtiles")
+/// Igual ao cleanId do Android: minúsculas, letras, números, _ e -.
+fn clean_id(id: Option<&str>) -> String {
+    let Some(id) = id else { return "goias".into() };
+    let mut c: String = id.to_lowercase().chars().map(|ch| if ch.is_ascii_lowercase() || ch.is_ascii_digit() || ch == '_' || ch == '-' { ch } else { '-' }).collect();
+    while c.contains("--") {
+        c = c.replace("--", "-");
+    }
+    let c = c.trim_matches('-').to_string();
+    if c.is_empty() { "mapa".into() } else { c }
 }
-fn meta(app: &AppHandle) -> PathBuf {
-    dir(app).join("mapa.json")
+fn file(app: &AppHandle, id: &str) -> PathBuf {
+    dir(app).join(format!("{id}.pmtiles"))
 }
+/// A versão anterior guardava um só, mapa.pmtiles: vira o de Goiás.
+fn migrate(app: &AppHandle) {
+    let old = dir(app).join("mapa.pmtiles");
+    if old.is_file() && !file(app, "goias").exists() {
+        let _ = fs::rename(&old, file(app, "goias"));
+    }
+    let _ = fs::remove_file(dir(app).join("mapa.json"));
+}
+fn mtime_ms(m: &fs::Metadata) -> u64 {
+    m.modified().ok().and_then(|t| t.duration_since(UNIX_EPOCH).ok()).map(|d| d.as_millis() as u64).unwrap_or(0)
+}
+#[allow(dead_code)]
 fn now_ms() -> u64 {
     SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_millis() as u64).unwrap_or(0)
 }
-fn set_meta(app: &AppHandle, source: &str) {
-    let _ = fs::write(meta(app), serde_json::json!({ "source": source, "updated": now_ms() }).to_string());
+
+#[derive(Serialize)]
+pub struct MapFile {
+    id: String,
+    size: u64,
+    updated: u64,
 }
 
 #[derive(Serialize)]
@@ -55,36 +81,61 @@ pub struct MapInfo {
     exists: bool,
     size: u64,
     path: String,
-    source: Option<String>,
     updated: u64,
+    maps: Vec<MapFile>,
     #[serde(skip_serializing_if = "Option::is_none")]
     download: Option<DownloadState>,
 }
 
+fn list_maps(app: &AppHandle) -> Vec<MapFile> {
+    let mut v: Vec<MapFile> = fs::read_dir(dir(app))
+        .map(|rd| {
+            rd.flatten()
+                .filter_map(|e| {
+                    let n = e.file_name().to_string_lossy().to_string();
+                    let id = n.strip_suffix(".pmtiles")?.to_string();
+                    let m = e.metadata().ok()?;
+                    (m.is_file() && m.len() > 0).then(|| MapFile { id, size: m.len(), updated: mtime_ms(&m) })
+                })
+                .collect()
+        })
+        .unwrap_or_default();
+    v.sort_by(|a, b| a.id.cmp(&b.id));
+    v
+}
+
 #[tauri::command]
 pub fn maps_info(app: AppHandle, st: State<MapsState>) -> MapInfo {
-    let f = file(&app);
-    let size = fs::metadata(&f).map(|m| m.len()).unwrap_or(0);
-    let m: serde_json::Value = fs::read_to_string(meta(&app)).ok().and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_default();
+    migrate(&app);
+    let maps = list_maps(&app);
     MapInfo {
-        exists: size > 0,
-        size,
-        path: f.display().to_string(),
-        source: m["source"].as_str().map(String::from),
-        updated: m["updated"].as_u64().unwrap_or(0),
+        exists: !maps.is_empty(),
+        size: maps.iter().map(|m| m.size).sum(),
+        path: dir(&app).display().to_string(),
+        updated: maps.iter().map(|m| m.updated).max().unwrap_or(0),
+        maps,
         download: st.download.lock().unwrap().clone(),
     }
 }
 
+/// Apaga um mapa (id) ou, sem id, todos.
 #[tauri::command]
-pub fn maps_remove(app: AppHandle) -> bool {
-    let ok = fs::remove_file(file(&app)).is_ok();
-    let _ = fs::remove_file(meta(&app));
-    ok
+pub fn maps_remove(app: AppHandle, id: Option<String>) -> bool {
+    match id {
+        Some(id) => fs::remove_file(file(&app, &clean_id(Some(&id)))).is_ok(),
+        None => {
+            let mut ok = true;
+            for m in list_maps(&app) {
+                ok &= fs::remove_file(file(&app, &m.id)).is_ok();
+            }
+            ok
+        }
+    }
 }
 
 #[tauri::command]
-pub fn maps_download(app: AppHandle, st: State<MapsState>, url: String) -> Result<u32, String> {
+pub fn maps_download(app: AppHandle, st: State<MapsState>, url: String, id: Option<String>) -> Result<u32, String> {
+    let mid = clean_id(id.as_deref());
     if !url.starts_with("https://") {
         return Err("endereço inválido".into());
     }
@@ -93,14 +144,14 @@ pub fn maps_download(app: AppHandle, st: State<MapsState>, url: String) -> Resul
         if d.as_ref().map(|x| x.status == "baixando").unwrap_or(false) {
             return Ok(1);
         }
-        *d = Some(DownloadState { status: "baixando".into(), ..Default::default() });
+        *d = Some(DownloadState { status: "baixando".into(), id: Some(mid.clone()), ..Default::default() });
     }
     st.cancel.store(false, Ordering::SeqCst);
     let app2 = app.clone();
     thread::spawn(move || {
         let st = app2.state::<MapsState>();
         let set = |s: DownloadState| *st.download.lock().unwrap() = Some(s);
-        let part = dir(&app2).join("mapa.pmtiles.part");
+        let part = dir(&app2).join(format!("{mid}.pmtiles.part"));
         let res = (|| -> Result<(), String> {
             let r = ureq::AgentBuilder::new()
                 .timeout_connect(Duration::from_secs(20))
@@ -127,16 +178,15 @@ pub fn maps_download(app: AppHandle, st: State<MapsState>, url: String) -> Resul
                 done += n as u64;
                 if done - last > 1_000_000 {
                     last = done;
-                    set(DownloadState { status: "baixando".into(), done, total, error: None });
+                    set(DownloadState { status: "baixando".into(), done, total, error: None, id: Some(mid.clone()) });
                 }
             }
             out.sync_all().map_err(|e| e.to_string())?;
             if total > 0 && done != total {
                 return Err("download incompleto".into());
             }
-            fs::rename(&part, file(&app2)).map_err(|e| e.to_string())?;
-            set_meta(&app2, "download");
-            set(DownloadState { status: "ok".into(), done, total: done, error: None });
+            fs::rename(&part, file(&app2, &mid)).map_err(|e| e.to_string())?;
+            set(DownloadState { status: "ok".into(), done, total: done, error: None, id: Some(mid.clone()) });
             Ok(())
         })();
         if let Err(e) = res {
@@ -144,7 +194,7 @@ pub fn maps_download(app: AppHandle, st: State<MapsState>, url: String) -> Resul
             if e == "cancelado" {
                 *st.download.lock().unwrap() = None;
             } else {
-                set(DownloadState { status: "erro".into(), error: Some(e), ..Default::default() });
+                set(DownloadState { status: "erro".into(), error: Some(e), id: Some(mid.clone()), ..Default::default() });
             }
         }
     });
@@ -158,7 +208,7 @@ pub fn maps_cancel(st: State<MapsState>) {
 
 /// Escolhe um .pmtiles no PC e copia para a pasta do Estoa.
 #[tauri::command]
-pub async fn maps_pick_file(app: AppHandle) -> Result<u64, String> {
+pub async fn maps_pick_file(app: AppHandle) -> Result<serde_json::Value, String> {
     let picked = app
         .dialog()
         .file()
@@ -167,9 +217,11 @@ pub async fn maps_pick_file(app: AppHandle) -> Result<u64, String> {
         .blocking_pick_file();
     let Some(fp) = picked else { return Err("CANCELED".into()) };
     let src = fp.into_path().map_err(|e| e.to_string())?;
+    let name = src.file_stem().map(|n| n.to_string_lossy().to_string()).unwrap_or_else(|| "mapa".into());
+    let id = clean_id(Some(&name));
     let app2 = app.clone();
-    tauri::async_runtime::spawn_blocking(move || -> Result<u64, String> {
-        let part = dir(&app2).join("mapa.pmtiles.part");
+    tauri::async_runtime::spawn_blocking(move || -> Result<serde_json::Value, String> {
+        let part = dir(&app2).join(format!("{id}.pmtiles.part"));
         let mut rd = fs::File::open(&src).map_err(|e| e.to_string())?;
         let mut out = fs::File::create(&part).map_err(|e| e.to_string())?;
         let mut buf = vec![0u8; 1024 * 1024];
@@ -186,9 +238,8 @@ pub async fn maps_pick_file(app: AppHandle) -> Result<u64, String> {
             }
         }
         out.sync_all().map_err(|e| e.to_string())?;
-        fs::rename(&part, file(&app2)).map_err(|e| e.to_string())?;
-        set_meta(&app2, "arquivo");
-        Ok(done)
+        fs::rename(&part, file(&app2, &id)).map_err(|e| e.to_string())?;
+        Ok(serde_json::json!({ "size": done, "id": id }))
     })
     .await
     .map_err(|e| e.to_string())?
@@ -196,9 +247,9 @@ pub async fn maps_pick_file(app: AppHandle) -> Result<u64, String> {
 
 /// Pedaço do mapa em base64 (o MapLibre lê por faixas).
 #[tauri::command]
-pub async fn maps_read(app: AppHandle, offset: u64, length: u64) -> Result<String, String> {
+pub async fn maps_read(app: AppHandle, offset: u64, length: u64, id: Option<String>) -> Result<String, String> {
     tauri::async_runtime::spawn_blocking(move || {
-        let mut f = fs::File::open(file(&app)).map_err(|e| e.to_string())?;
+        let mut f = fs::File::open(file(&app, &clean_id(id.as_deref()))).map_err(|e| e.to_string())?;
         f.seek(SeekFrom::Start(offset)).map_err(|e| e.to_string())?;
         let mut buf = Vec::with_capacity(length.min(64 * 1024 * 1024) as usize);
         f.take(length).read_to_end(&mut buf).map_err(|e| e.to_string())?;

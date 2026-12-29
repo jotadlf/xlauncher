@@ -32,18 +32,18 @@ export const desktopSync: SyncPlugin = {
 
 export const desktopMaps: MapsPlugin = {
   info: () => invoke('maps_info'),
-  remove: async () => ({ removed: await invoke<boolean>('maps_remove') }),
-  download: async (o) => ({ id: await invoke<number>('maps_download', { url: o.url }) }),
+  remove: async (o) => ({ removed: await invoke<boolean>('maps_remove', { id: o?.id ?? null }) }),
+  download: async (o) => ({ id: await invoke<number>('maps_download', { url: o.url, id: o.id ?? null }) }),
   cancelDownload: () => invoke('maps_cancel'),
   pickFile: async () => {
     try {
-      return { size: await invoke<number>('maps_pick_file') };
+      return await invoke<{ size: number; id: string }>('maps_pick_file');
     } catch (e) {
       if (e === 'CANCELED') throw Object.assign(new Error('Cancelado'), { code: 'CANCELED' });
       throw new Error(String(e));
     }
   },
-  read: async (o) => ({ data: await invoke<string>('maps_read', { offset: o.offset, length: o.length }) }),
+  read: async (o) => ({ data: await invoke<string>('maps_read', { offset: o.offset, length: o.length, id: o.id ?? null }) }),
   startLocation: async () => ({ gps: false, network: false }),
   stopLocation: noop,
   openLocationSettings: noop,
