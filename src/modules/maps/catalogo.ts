@@ -29,7 +29,7 @@ const catalogo: MapaCatalogo[] = [
   { id: 'br-al', nome: 'Alagoas', grupo: 'Estados do Brasil', bbox: [-38.5, -10.91, -34.73, -8.34], maxzoom: 15, size: 78496548 },
   { id: 'br-ap', nome: 'Amapá', grupo: 'Estados do Brasil', bbox: [-52.95, -1.44, -50.2, 4.34], maxzoom: 15, size: 28843804 },
   { id: 'br-am', nome: 'Amazonas', grupo: 'Estados do Brasil', bbox: [-73.09, -9.24, -56.21, 0.38], maxzoom: 15, size: 289738409 },
-  { id: 'br-ba', nome: 'Bahia', grupo: 'Estados do Brasil', bbox: [-46.29, -18.58, -37.11, -8.22], maxzoom: 15 },
+  { id: 'br-ba', nome: 'Bahia', grupo: 'Estados do Brasil', bbox: [-46.29, -18.58, -37.11, -8.22], maxzoom: 15, size: 503796906 },
   { id: 'br-ce', nome: 'Ceará', grupo: 'Estados do Brasil', bbox: [-41.74, -8.32, -36.85, -2.29], maxzoom: 15, size: 242397825 },
   { id: 'br-es', nome: 'Espírito Santo', grupo: 'Estados do Brasil', bbox: [-42.34, -21.65, -39.24, -17.6], maxzoom: 15, size: 410656703 },
   { id: 'br-ma', nome: 'Maranhão', grupo: 'Estados do Brasil', bbox: [-48.93, -9.6, -41.41, -0.7], maxzoom: 15, size: 246015408 },
@@ -58,7 +58,7 @@ const catalogo: MapaCatalogo[] = [
   { id: 'bo', nome: 'Bolívia', grupo: 'Outros países', bbox: [-69.7, -22.9, -57.4, -9.6], maxzoom: 15, size: 613631825 },
   { id: 'pe', nome: 'Peru', grupo: 'Outros países', bbox: [-81.4, -18.4, -68.6, 0.0], maxzoom: 14, size: 410647514 },
   { id: 'pt', nome: 'Portugal', grupo: 'Outros países', bbox: [-9.6, 36.9, -6.1, 42.2], maxzoom: 15, size: 655825714 },
-  { id: 'es', nome: 'Espanha', grupo: 'Outros países', bbox: [-9.4, 35.9, 4.4, 43.9], maxzoom: 15, nota: 'Continente e Baleares (sem Canárias).' },
+  { id: 'es', nome: 'Espanha', grupo: 'Outros países', bbox: [-9.4, 35.9, 4.4, 43.9], maxzoom: 15, nota: 'Continente e Baleares (sem Canárias).', size: 1714321857 },
 ];
 
 export default catalogo;
