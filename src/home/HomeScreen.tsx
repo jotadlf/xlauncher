@@ -1,4 +1,5 @@
-import { useRef, type ReactNode } from 'react';
+import { useRef, useState, type ReactNode } from 'react';
+import { PanicSheet } from '../components/PanicSheet';
 import type { AppEntry } from '../native/launcher';
 import type { EstoaModule } from '../modules/types';
 import { modules } from '../modules/registry';
@@ -36,6 +37,7 @@ function IconButton({ icon, label, onClick, dim }: { icon: ReactNode; label: str
  */
 export function HomeScreen(p: Props) {
   const touch = useRef<{ y: number; t: number } | null>(null);
+  const [panic, setPanic] = useState(false);
   return (
     <div
       className="home"
@@ -91,7 +93,9 @@ export function HomeScreen(p: Props) {
         {!p.desktop && <IconButton icon={<AppIcon spec={systemIcons.games} />} label="Jogos" onClick={p.onGames} />}
         {!p.desktop && <IconButton icon={<AppIcon spec={systemIcons.apps} />} label="Apps" onClick={p.onAllApps} />}
         <IconButton icon={<AppIcon spec={systemIcons.settings} />} label="Opções" onClick={p.onSettings} />
+        {!p.desktop && <IconButton icon={<AppIcon spec={systemIcons.panic} />} label="Pânico" onClick={() => setPanic(true)} />}
       </nav>
+      {panic && <PanicSheet onClose={() => setPanic(false)} />}
     </div>
   );
 }
