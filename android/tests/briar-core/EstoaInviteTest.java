@@ -106,8 +106,11 @@ public class EstoaInviteTest extends BriarIntegrationTest<BriarIntegrationTestCo
 		Collection<GroupInvitationItem> inv = c1.getGroupInvitationManager().getInvitations();
 		assertEquals(1, inv.size());
 		c1.getGroupInvitationManager().respondToInvitation(contactId0From1, inv.iterator().next().getShareable(), true);
-		sync1To0(1, true);
-		// quem criou recebe o "entrou" e passa a ver o membro
+		sync1To0(1, true); // resposta "aceito" na conversa
+		assertEquals(1, c1.getPrivateGroupManager().getPrivateGroups().size()); // quem foi convidado está no grupo
+		sync0To1(1, true); // "criou o grupo" de quem criou
+		sync1To0(1, true); // "entrou no grupo" de quem foi convidado
 		assertEquals(2, c0.getPrivateGroupManager().getMembers(privateGroup.getId()).size());
+		assertEquals(2, c1.getPrivateGroupManager().getMembers(privateGroup.getId()).size());
 	}
 }
