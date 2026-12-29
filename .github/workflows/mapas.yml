@@ -1,0 +1,97 @@
+name: Mapas offline
+
+# Gera os mapas que o Estoa oferece para baixar (lista em
+# src/modules/maps/catalogo.ts): recorta cada um do mapa-múndi diário da
+# Protomaps (dados OpenStreetMap, ODbL) e publica no release "mapas".
+# Rodar de novo (Actions > Mapas offline > Run workflow) atualiza tudo.
+
+on:
+  workflow_dispatch:
+    inputs:
+      so:
+        description: 'Só estes ids, separados por vírgula (vazio = todos)'
+        default: ''
+  pull_request:
+    paths: [ '.github/workflows/mapas.yml' ]
+
+permissions:
+  contents: write
+
+concurrency:
+  group: mapas
+  cancel-in-progress: false
+
+env:
+  GH_TOKEN: ${{ github.token }}
+
+jobs:
+  lista:
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    outputs:
+      mapas: ${{ steps.l.outputs.mapas }}
+      build: ${{ steps.b.outputs.build }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '24'
+      - id: l
+        env:
+          SO: ${{ inputs.so }}
+        run: |
+          node -e "
+            import('./src/modules/maps/catalogo.ts').then(m => {
+              const so = (process.env.SO || '').split(',').map(s => s.trim()).filter(Boolean);
+              const l = m.default.filter(x => !x.url && (!so.length || so.includes(x.id)))
+                .map(x => ({ id: x.id, bbox: x.bbox ? x.bbox.join(',') : '', maxzoom: x.maxzoom }));
+              console.log('mapas=' + JSON.stringify(l));
+            })" >> "$GITHUB_OUTPUT"
+          cat "$GITHUB_OUTPUT"
+      - id: b
+        run: |
+          for i in $(seq 0 14); do
+            D=$(date -u -d "-$i day" +%Y%m%d)
+            if curl -sfI "https://build.protomaps.com/$D.pmtiles" > /dev/null; then
+              echo "build=$D" >> "$GITHUB_OUTPUT"; echo "Usando $D"; exit 0
+            fi
+          done
+          echo "Nenhum build da Protomaps nos últimos 15 dias"; exit 1
+      - name: Release mapas
+        run: |
+          gh release view mapas -R "$GITHUB_REPOSITORY" > /dev/null 2>&1 || \
+            gh release create mapas -R "$GITHUB_REPOSITORY" --title "Mapas offline do Estoa" --target main --latest=false \
+              --notes "Mapas offline do Estoa (módulo Mapas). Dados © colaboradores do OpenStreetMap, licença ODbL (https://www.openstreetmap.org/copyright), no formato da Protomaps."
+
+  recorte:
+    needs: lista
+    runs-on: ubuntu-latest
+    timeout-minutes: 150
+    strategy:
+      fail-fast: false
+      max-parallel: 8
+      matrix:
+        mapa: ${{ fromJSON(needs.lista.outputs.mapas) }}
+    steps:
+      - name: Ferramenta pmtiles
+        run: |
+          gh release download -R protomaps/go-pmtiles -p '*_Linux_x86_64.tar.gz' -O pmtiles.tgz
+          tar xzf pmtiles.tgz pmtiles
+      - name: Recortar ${{ matrix.mapa.id }}
+        env:
+          ID: ${{ matrix.mapa.id }}
+          BBOX: ${{ matrix.mapa.bbox }}
+          Z: ${{ matrix.mapa.maxzoom }}
+          SRC: https://build.protomaps.com/${{ needs.lista.outputs.build }}.pmtiles
+        run: |
+          set -e
+          ARGS=(--maxzoom="$Z" --download-threads=8)
+          [ -n "$BBOX" ] && ARGS+=(--bbox="$BBOX")
+          ./pmtiles extract "$SRC" "$ID.pmtiles" "${ARGS[@]}"
+          # o GitHub aceita até 2 GiB por arquivo: se passar, tira um nível de zoom
+          while [ "$(stat -c %s "$ID.pmtiles")" -gt 2000000000 ] && [ "$Z" -gt 8 ]; do
+            Z=$((Z-1)); echo "Grande demais, tentando zoom $Z"; rm "$ID.pmtiles"
+            ./pmtiles extract "$SRC" "$ID.pmtiles" "${ARGS[@]/--maxzoom=*/--maxzoom=$Z}"
+          done
+          ls -l "$ID.pmtiles"
+          gh release upload mapas "$ID.pmtiles" -R "$GITHUB_REPOSITORY" --clobber
