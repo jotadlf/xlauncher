@@ -5,6 +5,7 @@ import android.os.Bundle;
 import androidx.activity.EdgeToEdge;
 import com.atx.estoa.launcher.LauncherPlugin;
 import com.atx.estoa.sync.SyncPlugin;
+import com.atx.estoa.library.LibraryPlugin;
 import com.getcapacitor.BridgeActivity;
 
 public class MainActivity extends BridgeActivity {
@@ -13,6 +14,7 @@ public class MainActivity extends BridgeActivity {
     protected void onCreate(Bundle savedInstanceState) {
         registerPlugin(LauncherPlugin.class);
         registerPlugin(SyncPlugin.class);
+        registerPlugin(LibraryPlugin.class);
         super.onCreate(savedInstanceState);
         EdgeToEdge.enable(this);
     }

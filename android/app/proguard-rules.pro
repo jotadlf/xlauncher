@@ -23,3 +23,7 @@
 # Capacitor: manter plugins nativos (chamados por reflexão)
 -keep class com.atx.estoa.** { *; }
 -keep @com.getcapacitor.annotation.CapacitorPlugin public class * { *; }
+
+# Biblioteca: libkiwix/libzim usam JNI (nomes de classes e campos fixos)
+-keep class org.kiwix.** { *; }
+-keep class com.getkeepsafe.relinker.** { *; }

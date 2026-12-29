@@ -92,6 +92,8 @@ jobs:
           cp android/app/build/outputs/apk/release/app-release.apk Estoa.apk
           # o motor do Syncthing tem que estar dentro do APK
           unzip -l Estoa.apk | grep 'lib/arm64-v8a/libsyncthing.so'
+          # a Biblioteca precisa do libkiwix dentro do APK
+          unzip -l Estoa.apk | grep 'lib/arm64-v8a/libkiwix.so'
 
       - uses: actions/upload-artifact@v4
         with:
@@ -107,23 +109,25 @@ jobs:
           body: "APK de teste. Chave de assinatura: ${{ env.ESTOA_SIGN }}."
           files: Estoa.apk
 
-      # Fora da main: deixa o APK de teste num ramo próprio (apk-teste),
-      # que dá para baixar pelo git sem passar pelos artefatos do Actions.
-      - name: APK de teste no ramo apk-teste
-        if: github.ref != 'refs/heads/main' && github.event_name != 'pull_request' || github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
+      # Fora da main: APK de teste num ramo próprio (apk-<ramo>), baixável pelo git.
+      - name: APK de teste num ramo
+        if: github.ref != 'refs/heads/main' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
         shell: bash
+        env:
+          APK_BRANCH: apk-${{ github.head_ref || github.ref_name }}
+          SHA: ${{ github.event.pull_request.head.sha || github.sha }}
         run: |
           set -e
           cp Estoa.apk /tmp/Estoa.apk
           git config user.name ci
           git config user.email ci@users.noreply.github.com
-          git checkout --orphan apk-teste
+          git checkout --orphan "$APK_BRANCH"
           git rm -rf --cached . > /dev/null
           cp /tmp/Estoa.apk Estoa.apk
-          echo "${{ github.event.pull_request.head.sha || github.sha }}" > COMMIT
+          echo "$SHA" > COMMIT
           git add -f Estoa.apk COMMIT
-          git commit -m "APK de teste ${{ github.event.pull_request.head.sha || github.sha }}"
-          git push -f origin apk-teste
+          git commit -m "APK de teste $SHA"
+          git push -f origin "$APK_BRANCH"
 
       - name: Publicar log de erro
         if: failure()
