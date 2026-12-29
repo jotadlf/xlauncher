@@ -45,3 +45,12 @@
   .home-grid { grid-template-columns: repeat(auto-fill, minmax(76px, 1fr)); }
 }
 .shell-home { height: 100%; }
+
+/* Pânico (tela inicial) */
+.panic { display: flex; flex-direction: column; gap: 12px; padding: 4px 16px 16px; color: var(--text, #f2f3f5); line-height: 1.45; }
+.panic p { margin: 0; color: var(--dim, #a1a1aa); }
+.panic-check { display: flex; gap: 8px; align-items: center; }
+.panic-err { color: #ff9a9a !important; }
+.panic-btn { background: #b3363a; color: #fff; border: 0; border-radius: 12px; padding: 14px; font-size: 16px; font-weight: 600; }
+.panic-btn:disabled { opacity: .4; }
+.panic-cancel { background: transparent; color: var(--dim, #a1a1aa); border: 0; padding: 10px; font-size: 15px; }

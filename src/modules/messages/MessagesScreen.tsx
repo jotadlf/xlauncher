@@ -1387,39 +1387,8 @@ function More() {
       <div className="msg-section">Trancar</div>
       <p className="msg-dim">Desliga o Tor e tranca as mensagens. O Estoa reinicia e pede a senha na próxima vez.</p>
       <button className="msg-btn ghost" data-nav onClick={() => Messages.shutdown()}>Desligar e trancar</button>
-      <Panic />
+      <p className="msg-dim">O botão de pânico fica na tela inicial.</p>
     </div>
-  );
-}
-
-/** Botão de pânico: destrói a chave e apaga o perfil na hora. */
-function Panic() {
-  const [open, setOpen] = useState(false);
-  const [word, setWord] = useState('');
-  const [all, setAll] = useState(false);
-  const [err, setErr] = useState('');
-  return (
-    <>
-      <div className="msg-section">Pânico</div>
-      <p className="msg-dim">Destrói a chave no chip do celular e apaga o perfil, os contatos e as mensagens na hora. Não tem volta.</p>
-      {!open ? (
-        <button className="msg-btn danger" data-nav onClick={() => setOpen(true)}>Apagar tudo agora</button>
-      ) : (
-        <>
-          <label className="msg-dim msg-check">
-            <input type="checkbox" checked={all} onChange={(e) => setAll(e.target.checked)} /> Apagar também mapas, livros, arquivos e Estoque
-          </label>
-          <input className="search" data-nav placeholder="Escreva APAGAR para confirmar" value={word} onChange={(e) => setWord(e.target.value)} autoCapitalize="characters" />
-          {err && <p className="msg-err">{err}</p>}
-          <div className="msg-inline">
-            <button className="msg-btn danger" data-nav disabled={word.trim() !== 'APAGAR'} onClick={() => Messages.panic({ confirm: word.trim(), all }).catch((e) => setErr(errMsg(e)))}>
-              Apagar para sempre
-            </button>
-            <button className="msg-btn ghost" data-nav onClick={() => { setOpen(false); setWord(''); }}>Cancelar</button>
-          </div>
-        </>
-      )}
-    </>
   );
 }
 

@@ -110,6 +110,11 @@ public class MessagesPlugin extends Plugin {
             if (engine != null) engine.panic(all);
             else {
                 EstoaKeyStrengthener.destroy();
+                MessagesEngine.openUninstall(getContext());
+                if (all) {
+                    android.app.ActivityManager am = getContext().getSystemService(android.app.ActivityManager.class);
+                    if (am != null && am.clearApplicationUserData()) return;
+                }
                 android.os.Process.killProcess(android.os.Process.myPid());
             }
         }, "estoa-panico").start();

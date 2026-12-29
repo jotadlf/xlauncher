@@ -165,7 +165,7 @@ export interface MessagesPlugin {
   image(o: { g: string; id: string; type: string }): Promise<{ ready: boolean; dataUrl?: string }>;
   debugLog(o: { logcat?: boolean }): Promise<{ crash?: string | null; recent: string; logcat: string }>;
   clearCrash(): Promise<void>;
-  /** Pânico: confirm tem que ser "APAGAR". all = apaga todos os dados do Estoa. */
+  /** Pânico: confirm tem que ser "APAGAR". all = apaga todos os dados do Estoa. No fim abre a tela de desinstalar. */
   panic(o: { confirm: string; all: boolean }): Promise<void>;
   /** Sem print e sem miniatura nos apps recentes. */
   setSecure(o: { on: boolean }): Promise<void>;
