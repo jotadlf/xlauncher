@@ -8,7 +8,10 @@ import com.atx.estoa.sync.SyncPlugin;
 import com.atx.estoa.library.LibraryPlugin;
 import com.atx.estoa.maps.MapsPlugin;
 import com.atx.estoa.messages.MessagesPlugin;
+import android.webkit.RenderProcessGoneDetail;
+import android.webkit.WebView;
 import com.getcapacitor.BridgeActivity;
+import com.getcapacitor.WebViewListener;
 
 public class MainActivity extends BridgeActivity {
 
@@ -21,6 +24,18 @@ public class MainActivity extends BridgeActivity {
         registerPlugin(MessagesPlugin.class);
         super.onCreate(savedInstanceState);
         EdgeToEdge.enable(this);
+        // Se o motor da tela (WebView) cair, registra e recarrega em vez de ficar preto.
+        if (getBridge() != null) {
+            getBridge().addWebViewListener(new WebViewListener() {
+                @Override
+                public boolean onRenderProcessGone(WebView view, RenderProcessGoneDetail detail) {
+                    CrashLog.saveCrash("A tela (WebView) caiu. crash=" + detail.didCrash()
+                            + " prioridade=" + detail.rendererPriorityAtExit());
+                    runOnUiThread(() -> recreate());
+                    return true;
+                }
+            });
+        }
     }
 
     /** Botão Início apertado com o Estoa já aberto: avisa a interface para voltar ao começo. */

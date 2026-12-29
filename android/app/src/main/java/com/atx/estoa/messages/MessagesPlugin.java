@@ -246,6 +246,31 @@ public class MessagesPlugin extends Plugin {
         call.resolve(o);
     }
 
+    /** Registro para a pessoa copiar: último erro, linhas do Estoa e logcat do app. */
+    @PluginMethod
+    public void debugLog(PluginCall call) {
+        new Thread(() -> {
+            JSObject o = new JSObject();
+            o.put("crash", com.atx.estoa.CrashLog.lastCrash());
+            o.put("recent", com.atx.estoa.CrashLog.recent());
+            o.put("logcat", call.getBoolean("logcat", false) ? com.atx.estoa.CrashLog.logcat() : "");
+            call.resolve(o);
+        }, "estoa-log").start();
+    }
+
+    @PluginMethod
+    public void clearCrash(PluginCall call) {
+        com.atx.estoa.CrashLog.clearCrash();
+        call.resolve();
+    }
+
+    /** Erros da tela (JavaScript) também vão para o registro nativo. */
+    @PluginMethod
+    public void jsLog(PluginCall call) {
+        com.atx.estoa.CrashLog.log("Tela: " + call.getString("text", ""));
+        call.resolve();
+    }
+
     /** Plano B: abrir o app Briar, se instalado. */
     @PluginMethod
     public void openBriar(PluginCall call) {

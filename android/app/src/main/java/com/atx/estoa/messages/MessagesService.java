@@ -9,7 +9,6 @@ import android.os.IBinder;
 
 import androidx.core.app.NotificationCompat;
 
-import com.atx.estoa.R;
 
 /**
  * Mantém o núcleo do Briar (banco + Tor) ligado com o Estoa em segundo
@@ -24,7 +23,7 @@ public class MessagesService extends Service {
     public int onStartCommand(Intent intent, int flags, int startId) {
         MessagesEngine e = MessagesEngine.get(this);
         Notification n = new NotificationCompat.Builder(this, MessagesEngine.CHANNEL_SERVICE)
-                .setSmallIcon(R.mipmap.ic_launcher)
+                .setSmallIcon(android.R.drawable.stat_notify_chat)
                 .setContentTitle("Mensagens ligadas")
                 .setContentText("Recebendo pelo Tor")
                 .setOngoing(true)

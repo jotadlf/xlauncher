@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { readErrors, clearErrors } from '../../components/errorlog';
 import { Messages, errMsg, type Contact, type Mailbox, type Message, type MsgStatus, type Pending } from '../../native/messages';
 import './messages.css';
 
@@ -43,6 +44,10 @@ export function MessagesScreen({ onClose }: { onClose: () => void }) {
   const [status, setStatus] = useState<MsgStatus | null>(null);
   const [view, setView] = useState<View>({ kind: 'list' });
   const [tick, setTick] = useState(0);
+  const [crashed, setCrashed] = useState(false);
+  useEffect(() => {
+    Messages.debugLog({ logcat: false }).then((r) => setCrashed(!!r.crash || readErrors().length > 0)).catch(() => {});
+  }, []);
 
   const refresh = useCallback(() => {
     Messages.status().then(setStatus).catch((e) => setStatus({ state: 'error', error: errMsg(e) }));
@@ -98,6 +103,11 @@ export function MessagesScreen({ onClose }: { onClose: () => void }) {
           {view.kind === 'list' ? 'Fechar' : 'Voltar'}
         </button>
       </div>
+      {crashed && view.kind === 'list' && (
+        <button className="msg-banner" data-nav onClick={() => { setCrashed(false); setView({ kind: 'more' }); }}>
+          Teve um erro antes. Toque para ver o registro e copiar.
+        </button>
+      )}
       {!status ? (
         <div className="msg-center">Carregando…</div>
       ) : status.state === 'no_account' ? (
@@ -355,7 +365,7 @@ function Chat({ contact, tick }: { contact: Contact; tick: number }) {
   const [outbox, setOutbox] = useState<Message[]>([]);
   const [text, setText] = useState('');
   const [err, setErr] = useState('');
-  const end = useRef<HTMLDivElement>(null);
+  const box = useRef<HTMLDivElement>(null);
   const req = useRef(0);
   const load = useCallback(() => {
     const n = ++req.current;
@@ -370,7 +380,11 @@ function Chat({ contact, tick }: { contact: Contact; tick: number }) {
   }, [contact.id]);
   useEffect(load, [load, tick]);
   const shown = [...list, ...outbox];
-  useEffect(() => end.current?.scrollIntoView({ block: 'end' }), [shown.length]);
+  // Rola só a lista de mensagens (scrollIntoView mexia na página inteira)
+  useEffect(() => {
+    const b = box.current;
+    if (b) b.scrollTop = b.scrollHeight;
+  }, [shown.length]);
   // Envia sem esperar: a mensagem aparece na hora e a tela não para
   const send = () => {
     const t = text.trim();
@@ -392,7 +406,7 @@ function Chat({ contact, tick }: { contact: Contact; tick: number }) {
   };
   return (
     <>
-      <div className="msg-chat">
+      <div className="msg-chat" ref={box}>
         {shown.length === 0 && <p className="msg-center msg-dim">Nenhuma mensagem. Mesmo com a pessoa desligada, a mensagem fica guardada e sai quando ela ligar (ou pela caixa postal).</p>}
         {shown.map((m) => (
           <div key={m.id} className={'msg-bubble' + (m.local ? ' me' : '')}>
@@ -404,7 +418,6 @@ function Chat({ contact, tick }: { contact: Contact; tick: number }) {
             </span>
           </div>
         ))}
-        <div ref={end} />
       </div>
       {err && <p className="msg-err">{err}</p>}
       <div className="msg-inline msg-compose">
@@ -506,9 +519,59 @@ function More() {
           <button className="msg-btn ghost" data-nav onClick={() => Messages.askBattery()}>Não economizar bateria</button>
         </>
       )}
+      <LogSection />
       <div className="msg-section">Trancar</div>
       <p className="msg-dim">Desliga o Tor e tranca as mensagens. O Estoa reinicia e pede a senha na próxima vez.</p>
       <button className="msg-btn ghost" data-nav onClick={() => Messages.shutdown()}>Desligar e trancar</button>
     </div>
+  );
+}
+
+function LogSection() {
+  const [text, setText] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [copied, setCopied] = useState(false);
+  const load = async () => {
+    setBusy(true);
+    try {
+      const n = await Messages.debugLog({ logcat: true });
+      const js = readErrors();
+      setText(
+        [
+          'Estoa · registro de erros · ' + new Date().toLocaleString('pt-BR'),
+          '== Último fechamento por erro ==',
+          n.crash || '(nenhum)',
+          '== Erros da tela ==',
+          js.length ? js.join('\n---\n') : '(nenhum)',
+          '== Estoa (recente) ==',
+          n.recent || '(vazio)',
+          '== logcat do app ==',
+          n.logcat || '(vazio)',
+        ].join('\n'),
+      );
+    } catch (e) {
+      setText('Não deu para ler o registro: ' + errMsg(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <>
+      <div className="msg-section">Registro de erros</div>
+      <p className="msg-dim">Se algo travar ou a tela escurecer, abra aqui, copie e mande. Não tem senha nem mensagem no registro, mas tem nomes de contatos e horários.</p>
+      {!text ? (
+        <button className="msg-btn ghost" data-nav disabled={busy} onClick={load}>{busy ? 'Lendo…' : 'Ver registro'}</button>
+      ) : (
+        <>
+          <pre className="msg-log">{text}</pre>
+          <div className="msg-inline">
+            <button className="msg-btn" data-nav onClick={() => navigator.clipboard.writeText(text).then(() => setCopied(true)).catch(() => {})}>
+              {copied ? 'Copiado' : 'Copiar registro'}
+            </button>
+            <button className="msg-btn ghost" data-nav onClick={() => { Messages.clearCrash(); clearErrors(); setText(''); setCopied(false); }}>Limpar</button>
+          </div>
+        </>
+      )}
+    </>
   );
 }

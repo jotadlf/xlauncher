@@ -72,6 +72,8 @@ export interface MessagesPlugin {
   openBriar(): Promise<void>;
   qr(o: { text: string }): Promise<{ dataUrl: string }>;
   scan(o: { prompt?: string }): Promise<{ text: string | null }>;
+  debugLog(o: { logcat?: boolean }): Promise<{ crash?: string | null; recent: string; logcat: string }>;
+  clearCrash(): Promise<void>;
   addListener(
     event: 'changed',
     fn: (ev: { what: string; contactId?: number; state?: string }) => void,
@@ -129,6 +131,8 @@ function makeMock(): MessagesPlugin {
     async qr() {
       return { dataUrl: 'data:image/svg+xml;utf8,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><rect width="10" height="10" fill="white"/><rect x="1" y="1" width="3" height="3"/><rect x="6" y="1" width="3" height="3"/><rect x="1" y="6" width="3" height="3"/><rect x="5" y="5" width="2" height="2"/></svg>') };
     },
+    async debugLog() { return { crash: null, recent: '(navegador)', logcat: '' }; },
+    async clearCrash() {},
     async scan() { return { text: 'briar://bbbbdemooutrapessoa4wq3k2l7vjbqd5f6q2h7fxw4nqmyqw' }; },
     async addListener(_e, fn) {
       listeners.push(fn);
