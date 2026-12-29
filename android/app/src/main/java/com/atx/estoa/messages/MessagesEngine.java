@@ -266,7 +266,10 @@ public final class MessagesEngine implements EventListener {
 			} catch (InterruptedException e) {
 				Thread.currentThread().interrupt();
 			}
-			if (c.lifecycleManager().getLifecycleState() == LifecycleState.RUNNING) location.resume();
+			if (c.lifecycleManager().getLifecycleState() == LifecycleState.RUNNING) {
+				sealOldPrefs();
+				location.resume();
+			}
 		} else {
 			error = "Falha ao ligar: " + r.name();
 		}
@@ -414,7 +417,7 @@ public final class MessagesEngine implements EventListener {
 					ed.edit().remove("d_" + id + "_" + mid).apply();
 					continue;
 				}
-				String edited = ed.getString("e_" + id + "_" + mid, null);
+				String edited = open(ed.getString("e_" + id + "_" + mid, null));
 				if (edited != null && o.optString("kind").equals("text")) {
 					o.put("text", edited);
 					o.put("edited", true);
@@ -900,12 +903,12 @@ public final class MessagesEngine implements EventListener {
 		LocalAuthor me = c.identityManager().getLocalAuthor();
 		if (!pg.getCreator().getId().equals(me.getId())) throw new Exception("Só quem criou o grupo pode convidar");
 		android.content.SharedPreferences p = groupPrefs();
-		String secret = p.getString("secret_" + groupId, null);
+		String secret = open(p.getString("secret_" + groupId, null));
 		if (secret == null) {
 			byte[] b = new byte[16];
 			new java.security.SecureRandom().nextBytes(b);
 			secret = b64(b);
-			p.edit().putString("secret_" + groupId, secret).apply();
+			p.edit().putString("secret_" + groupId, seal(secret)).apply();
 		}
 		org.json.JSONObject j = new org.json.JSONObject();
 		j.put("l", c.contactManager().getHandshakeLink());
@@ -943,7 +946,7 @@ public final class MessagesEngine implements EventListener {
 		GroupId g = new GroupId(unb64(gid));
 		for (PrivateGroup pg : c.privateGroupManager().getPrivateGroups())
 			if (pg.getId().equals(g)) throw new Exception("Você já está nesse grupo");
-		groupPrefs().edit().putString("auto_" + gid, name).apply();
+		groupPrefs().edit().putString("auto_" + gid, seal(name)).apply();
 		JSObject o = new JSObject();
 		o.put("name", name);
 		try {
@@ -968,7 +971,7 @@ public final class MessagesEngine implements EventListener {
 	}
 
 	private void savePendingJoin(org.briarproject.bramble.api.contact.PendingContact pc, String gid, String secret) {
-		groupPrefs().edit().putString("join_" + b64(pc.getPublicKey().getEncoded()), gid + "." + secret).apply();
+		groupPrefs().edit().putString("join_" + b64(pc.getPublicKey().getEncoded()), seal(gid + "." + secret)).apply();
 	}
 
 	private void sendJoinRequest(ContactId cid, String gid, String secret) throws Exception {
@@ -986,7 +989,8 @@ public final class MessagesEngine implements EventListener {
 			for (Contact ct : c.contactManager().getContacts()) {
 				String k = "join_" + b64(ct.getHandshakePublicKey().getEncoded());
 				if (!keys.contains(k)) continue;
-				String v = p.getString(k, "");
+				String v = open(p.getString(k, null));
+				if (v == null) continue;
 				int dot = v.indexOf('.');
 				if (dot < 0) continue;
 				sendJoinRequest(ct.getId(), v.substring(0, dot), v.substring(dot + 1));
@@ -1005,7 +1009,7 @@ public final class MessagesEngine implements EventListener {
 			int dot = v.indexOf('.');
 			if (dot < 0) return;
 			String gid = v.substring(0, dot), secret = v.substring(dot + 1);
-			String mine = groupPrefs().getString("secret_" + gid, null);
+			String mine = open(groupPrefs().getString("secret_" + gid, null));
 			if (mine == null || !mine.equals(secret)) {
 				CrashLog.log("Grupo por QR: pedido com link velho ou errado, ignorado");
 				return;
@@ -1054,6 +1058,55 @@ public final class MessagesEngine implements EventListener {
 				|| LocationShare.isLocationText(t));
 	}
 
+	// ---------- Preferências cifradas (fora do banco do Briar) ----------
+
+	/** Cifra com a chave do banco. Com as Mensagens trancadas não grava nada. */
+	String seal(String plain) {
+		SecretKey k = c.accountManager().getDatabaseKey();
+		if (k == null) throw new IllegalStateException("Mensagens trancadas");
+		try {
+			return PrefsCrypt.seal(k.getBytes(), plain);
+		} catch (Exception e) {
+			throw new IllegalStateException(e);
+		}
+	}
+
+	@Nullable
+	String open(@Nullable String v) {
+		if (v == null) return null;
+		SecretKey k = c.accountManager().getDatabaseKey();
+		if (k == null) return PrefsCrypt.isSealed(v) ? null : v;
+		return PrefsCrypt.open(k.getBytes(), v);
+	}
+
+	/** Versões antigas gravavam sem cifra: cifra o que sobrou, uma vez. */
+	private void sealOldPrefs() {
+		try {
+			sealAll(editPrefs(), "e_");
+			sealAll(groupPrefs(), "secret_", "auto_", "join_");
+			sealAll(app.getSharedPreferences("estoa_location", Context.MODE_PRIVATE), "loc_", "name_");
+		} catch (Throwable t) {
+			CrashLog.log("Mensagens: cifrar preferências antigas: " + t);
+		}
+	}
+
+	private void sealAll(android.content.SharedPreferences p, String... prefixes) {
+		android.content.SharedPreferences.Editor e = null;
+		for (java.util.Map.Entry<String, ?> x : p.getAll().entrySet()) {
+			if (!(x.getValue() instanceof String)) continue;
+			String v = (String) x.getValue();
+			if (PrefsCrypt.isSealed(v)) continue;
+			for (String pre : prefixes) {
+				if (x.getKey().startsWith(pre)) {
+					if (e == null) e = p.edit();
+					e.putString(x.getKey(), seal(v));
+					break;
+				}
+			}
+		}
+		if (e != null) e.commit();
+	}
+
 	private android.content.SharedPreferences editPrefs() {
 		return app.getSharedPreferences("estoa_edits", Context.MODE_PRIVATE);
 	}
@@ -1077,7 +1130,7 @@ public final class MessagesEngine implements EventListener {
 		if (t.isEmpty()) throw new Exception("A mensagem não pode ficar vazia");
 		requireMine(id, msgId);
 		sendWith(id, EDIT_MARK + "\n" + msgId + "\n" + t, emptyList());
-		editPrefs().edit().putString("e_" + id + "_" + msgId, t).apply();
+		editPrefs().edit().putString("e_" + id + "_" + msgId, seal(t)).apply();
 	}
 
 	private void requireMine(int id, String msgId) throws Exception {
@@ -1113,7 +1166,7 @@ public final class MessagesEngine implements EventListener {
 				}
 				editPrefs().edit().remove("e_" + from.getInt() + "_" + msgId).apply();
 			} else if (text.startsWith(EDIT_MARK) && l.length == 3 && (!found || theirs)) {
-				editPrefs().edit().putString("e_" + from.getInt() + "_" + msgId, l[2]).apply();
+				editPrefs().edit().putString("e_" + from.getInt() + "_" + msgId, seal(l[2])).apply();
 			}
 		} catch (Throwable t) {
 			CrashLog.log("Mensagens: controle de apagar/editar: " + t);
@@ -1133,13 +1186,38 @@ public final class MessagesEngine implements EventListener {
 				int n;
 				while ((n = in.read(buf)) > 0) out.write(buf, 0, n);
 			}
+			byte[] data = out.toByteArray();
+			// O tipo vem de quem mandou: não confia nele. Só JPEG, PNG, GIF e WebP
+			// de verdade (pelos primeiros bytes) e de tamanho razoável vão para a tela.
+			String safe = imageType(data);
+			BitmapFactory.Options b = new BitmapFactory.Options();
+			b.inJustDecodeBounds = true;
+			if (safe != null) BitmapFactory.decodeByteArray(data, 0, data.length, b);
+			if (safe == null || b.outWidth <= 0 || b.outHeight <= 0 || b.outWidth > 8192 || b.outHeight > 8192
+					|| (long) b.outWidth * b.outHeight > 16_000_000L) {
+				CrashLog.log("Imagem recusada (tipo ou tamanho estranho)");
+				o.put("ready", false);
+				o.put("blocked", true);
+				return o;
+			}
 			o.put("ready", true);
-			o.put("dataUrl", "data:" + h.getContentType() + ";base64," + Base64.encodeToString(out.toByteArray(), Base64.NO_WRAP));
+			o.put("dataUrl", "data:" + safe + ";base64," + Base64.encodeToString(data, Base64.NO_WRAP));
 		} catch (NoSuchMessageException e) {
 			// A imagem ainda não chegou (vem separada do texto)
 			o.put("ready", false);
 		}
 		return o;
+	}
+
+	/** Tipo pela assinatura do arquivo; null se não for uma imagem aceita. */
+	@Nullable
+	static String imageType(byte[] d) {
+		if (d.length >= 3 && (d[0] & 0xff) == 0xff && (d[1] & 0xff) == 0xd8 && (d[2] & 0xff) == 0xff) return "image/jpeg";
+		if (d.length >= 8 && (d[0] & 0xff) == 0x89 && d[1] == 'P' && d[2] == 'N' && d[3] == 'G') return "image/png";
+		if (d.length >= 6 && d[0] == 'G' && d[1] == 'I' && d[2] == 'F' && d[3] == '8') return "image/gif";
+		if (d.length >= 12 && d[0] == 'R' && d[1] == 'I' && d[2] == 'F' && d[3] == 'F'
+				&& d[8] == 'W' && d[9] == 'E' && d[10] == 'B' && d[11] == 'P') return "image/webp";
+		return null;
 	}
 
 	private static String b64(byte[] b) {
@@ -1329,6 +1407,14 @@ public final class MessagesEngine implements EventListener {
 		return PendingIntent.getActivity(app, 0, i, PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
 	}
 
+	/** Na tela de bloqueio: sem nome de contato nem de grupo. */
+	private android.app.Notification lockScreenVersion() {
+		return new NotificationCompat.Builder(app, CHANNEL_MSG)
+				.setSmallIcon(android.R.drawable.stat_notify_chat)
+				.setContentTitle("Mensagem nova")
+				.build();
+	}
+
 	/** Como o Briar: só o nome, sem o texto da mensagem na tela de bloqueio. */
 	private void notifyMessage(ContactId cid) {
 		worker.execute(() -> {
@@ -1344,6 +1430,7 @@ public final class MessagesEngine implements EventListener {
 					.setContentTitle("Mensagem nova")
 					.setContentText("De " + name)
 					.setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
+					.setPublicVersion(lockScreenVersion())
 					.setAutoCancel(true)
 					.setContentIntent(openApp());
 			NotificationManager nm = app.getSystemService(NotificationManager.class);
@@ -1369,6 +1456,7 @@ public final class MessagesEngine implements EventListener {
 					.setContentTitle("Mensagem nova")
 					.setContentText("No grupo " + name)
 					.setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
+					.setPublicVersion(lockScreenVersion())
 					.setAutoCancel(true)
 					.setContentIntent(openApp());
 			NotificationManager nm = app.getSystemService(NotificationManager.class);

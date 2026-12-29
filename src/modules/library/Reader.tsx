@@ -42,7 +42,8 @@ export function Reader({ book, origin, startPath, backRef, onClose }: Props) {
         const s = stack.current;
         if (s.length > 1 && s[s.length - 2] === d.url) s.pop();
         else if (s[s.length - 1] !== d.url) s.push(d.url);
-      } else if (d.type === 'external' && d.href) {
+      } else if (d.type === 'external' && typeof d.href === 'string' && /^(https?|mailto|tel|geo):/i.test(d.href)) {
+        // Só links comuns: um ZIM não pode mandar javascript: para a tela do app
         setExternal(d.href);
       }
     };
@@ -105,6 +106,7 @@ export function Reader({ book, origin, startPath, backRef, onClose }: Props) {
           <SheetItem onClick={async () => {
             const u = external;
             setExternal(null);
+            if (!/^(https?|mailto|tel|geo):/i.test(u)) return;
             if (isDesktop) {
               const { openUrl } = await import('@tauri-apps/plugin-opener');
               openUrl(u).catch(() => {});
@@ -117,10 +119,9 @@ export function Reader({ book, origin, startPath, backRef, onClose }: Props) {
   );
 }
 
+/** Texto puro do trecho da busca. DOMParser não carrega imagens nem roda scripts do ZIM. */
 function strip(html: string): string {
-  const d = document.createElement('div');
-  d.innerHTML = html;
-  return d.textContent ?? '';
+  return new DOMParser().parseFromString(html, 'text/html').body.textContent ?? '';
 }
 
 function SearchSheet({ book, onPick, onClose }: { book: ZimBook; onPick: (p: string) => void; onClose: () => void }) {

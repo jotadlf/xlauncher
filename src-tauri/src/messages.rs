@@ -636,7 +636,11 @@ pub async fn msg_image(app: AppHandle, g: String, id: String, kind: String) -> R
         if v["ready"].as_bool() != Some(true) {
             return Ok(serde_json::json!({ "ready": false }));
         }
+        // O tipo vem de quem mandou: só tipos de imagem conhecidos vão para a tela.
         let ty = v["type"].as_str().unwrap_or("image/jpeg");
+        if !matches!(ty, "image/jpeg" | "image/png" | "image/gif" | "image/webp") {
+            return Ok(serde_json::json!({ "ready": false, "blocked": true }));
+        }
         Ok(serde_json::json!({ "ready": true, "dataUrl": format!("data:{ty};base64,{}", v["data"].as_str().unwrap_or("")) }))
     })
 }

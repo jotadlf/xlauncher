@@ -76,12 +76,15 @@ final class LocationShare {
 	}
 
 	void rememberName(int contactId, String name) {
-		prefs.edit().putString("name_" + contactId, name).apply();
+		prefs.edit().putString("name_" + contactId, engine.seal(name)).apply();
 	}
 
 	java.util.List<String> names() {
 		java.util.List<String> out = new java.util.ArrayList<>();
-		for (String id : sharing()) out.add(prefs.getString("name_" + id, "contato"));
+		for (String id : sharing()) {
+			String n = engine.open(prefs.getString("name_" + id, null));
+			out.add(n == null ? "contato" : n);
+		}
 		return out;
 	}
 
@@ -310,21 +313,25 @@ final class LocationShare {
 		Matcher m = POS.matcher(text);
 		if (!m.find()) return;
 		try {
+			double lat = Double.parseDouble(m.group(1)), lon = Double.parseDouble(m.group(2));
+			// Coordenada impossível quebrava o mapa: ignora
+			if (!(lat >= -90 && lat <= 90 && lon >= -180 && lon <= 180)) return;
 			JSONObject o = new JSONObject();
-			o.put("lat", Double.parseDouble(m.group(1)));
-			o.put("lon", Double.parseDouble(m.group(2)));
+			o.put("lat", lat);
+			o.put("lon", lon);
 			if (m.group(3) != null) o.put("acc", Integer.parseInt(m.group(3)));
 			o.put("time", time);
-			String old = prefs.getString("loc_" + contactId, null);
+			String old = engine.open(prefs.getString("loc_" + contactId, null));
 			if (old != null && new JSONObject(old).optLong("time") > time) return;
-			prefs.edit().putString("loc_" + contactId, o.toString()).apply();
+			// Posição cifrada com a chave do banco, como o resto das Mensagens
+			prefs.edit().putString("loc_" + contactId, engine.seal(o.toString())).apply();
 		} catch (Exception e) {
 			CrashLog.log("Localização recebida inválida: " + e);
 		}
 	}
 
 	JSONObject lastFrom(int contactId) {
-		String s = prefs.getString("loc_" + contactId, null);
+		String s = engine.open(prefs.getString("loc_" + contactId, null));
 		if (s == null) return null;
 		try {
 			JSONObject o = new JSONObject(s);

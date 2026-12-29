@@ -154,6 +154,7 @@ public class SyncService extends Service {
                 // espera a API subir para aplicar "Só no Wi-Fi"
                 for (int i = 0; i < 60 && wanted && proc != null; i++) {
                     if (SyncEngine.healthy(this)) {
+                        SyncEngine.ensureGuiAuth(this);
                         applyConditions(true);
                         return;
                     }

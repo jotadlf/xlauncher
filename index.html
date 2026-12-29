@@ -4,6 +4,8 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no" />
     <meta name="color-scheme" content="dark" />
+    <!-- Imagens só do próprio app (e capas do catálogo do Kiwix): nada de buscar imagem fora do Tor por conteúdo recebido -->
+    <meta http-equiv="Content-Security-Policy" content="img-src 'self' data: blob: https://library.kiwix.org; object-src 'none'; base-uri 'self'" />
     <title>Estoa</title>
   </head>
   <body>
