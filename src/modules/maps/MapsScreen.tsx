@@ -6,7 +6,8 @@ import { loadImage } from '../messages/images';
 import { Messages } from '../../native/messages';
 import './maps.css';
 import { Sheet, SheetItem } from '../../components/Sheet';
-import { isNative, Maps, mapsOf, watchLocation, type DownloadState, type Fix, type MapFile, type MapInfo } from './native';
+import { isNative, Maps, mapsOf, watchLocation, type BulkState, type DownloadState, type Fix, type MapFile, type MapInfo, type StorageInfo } from './native';
+import { isDesktop } from '../../platform';
 import { buildStyle, transformRequest, registerLocalMaps } from './mapSource';
 import catalogo, { urlDoMapa, type MapaCatalogo } from './catalogo';
 import { loadPoints, loadView, savePoints, saveView, type SavedPoint } from './storage';
@@ -33,6 +34,8 @@ export default function MapsScreen({ onClose }: { onClose: () => void }) {
       const i = await Maps.info();
       setInfo(i);
       if (i.download?.status === 'erro') setError('O download falhou. Confira a internet e tente de novo.');
+      if (i.bulk?.status === 'erro')
+        setError(`${i.bulk.failed ?? 'Alguns'} mapa(s) não baixaram. Os outros ficaram. Toque em Baixar o que falta para tentar de novo.`);
     } catch (e) {
       setError(String((e as Error).message ?? e));
     }
@@ -54,16 +57,37 @@ export default function MapsScreen({ onClose }: { onClose: () => void }) {
 
   // Enquanto baixa, atualiza o andamento.
   const downloading = !!info?.download && (info.download.status === 'baixando' || info.download.status === 'pausado');
+  const bulk = info?.bulk && (info.bulk.status === 'baixando' || info.bulk.status === 'pausado') ? info.bulk : undefined;
   useEffect(() => {
-    if (!downloading && !rdl) return;
+    if (!downloading && !rdl && !bulk) return;
     const t = setInterval(refresh, 1000);
     return () => clearInterval(t);
-  }, [downloading, !!rdl, refresh]);
+  }, [downloading, !!rdl, !!bulk, refresh]);
 
   const startDownload = async (m: MapaCatalogo) => {
     setError(null);
     try {
       await Maps.download({ url: urlDoMapa(m), id: m.id });
+      await refresh();
+    } catch (e) {
+      setError(String((e as Error).message ?? e));
+    }
+  };
+
+  // Brasil completo: todos os estados que faltam, baixando juntos
+  const startBulk = async (items: MapaCatalogo[]) => {
+    setError(null);
+    try {
+      await Maps.downloadMany!({ id: 'brasil-completo', items: items.map((m) => ({ id: m.id, url: urlDoMapa(m) })) });
+      await refresh();
+    } catch (e) {
+      setError(String((e as Error).message ?? e));
+    }
+  };
+
+  const chooseStorage = async (card: boolean) => {
+    try {
+      await Maps.setStorage!({ card });
       await refresh();
     } catch (e) {
       setError(String((e as Error).message ?? e));
@@ -152,6 +176,11 @@ export default function MapsScreen({ onClose }: { onClose: () => void }) {
           onCancel={() => Maps.cancelDownload().then(refresh)}
           onRemove={remove}
           onPick={pick}
+          bulk={bulk}
+          storage={info?.storage}
+          onBulk={isNative && !isDesktop ? startBulk : undefined}
+          onCancelBulk={() => Maps.cancelMany!().then(refresh)}
+          onStorage={chooseStorage}
           routes={routesSupported ? { files: rfiles, download: rdl, onDownload: startRoutes, onRemove: removeRoutes, onCancel: () => Routes.cancelDownload().then(refresh) } : undefined}
         />
       )}
@@ -172,6 +201,11 @@ function Catalog(p: {
   onRemove: (id: string) => void;
   onPick: () => void;
   routes?: RoutesCatalog;
+  bulk?: BulkState;
+  storage?: StorageInfo;
+  onBulk?: (items: MapaCatalogo[]) => void;
+  onCancelBulk: () => void;
+  onStorage: (card: boolean) => void;
 }) {
   const [confirm, setConfirm] = useState<string | null>(null);
   const have = new Map(p.files.map((f) => [f.id, f]));
@@ -221,11 +255,15 @@ function Catalog(p: {
         {total > 0 && ` No aparelho: ${mb(total)}.`}
       </div>
       {p.error && <div className="warn">{p.error}</div>}
+      {p.storage && <StoragePick s={p.storage} onPick={p.onStorage} />}
       {p.routes && <RoutePacks {...p.routes} busy={!!dl} />}
       {GRUPOS.map((g) => (
         <div key={g} className="field">
           <div className="section">{g.toUpperCase()}</div>
           {catalogo.filter((m) => m.grupo === g).map(row)}
+          {g === 'Mundo' && p.onBulk && (
+            <BrasilCompleto have={have} bulk={p.bulk} busy={!!dl} onDownload={p.onBulk} onCancel={p.onCancelBulk} />
+          )}
         </div>
       ))}
       <div className="field">
@@ -243,6 +281,68 @@ function Catalog(p: {
         </div>
       </div>
       <div className="row-sub pad">Dados: © colaboradores do OpenStreetMap (ODbL), no formato da Protomaps.</div>
+    </div>
+  );
+}
+
+/** Celular ou cartão microSD (só aparece a escolha com cartão no celular). */
+function StoragePick({ s, onPick }: { s: StorageInfo; onPick: (card: boolean) => void }) {
+  if (!s.hasCard)
+    return <div className="row-sub pad">Espaço livre no celular: {mb(s.phoneFree)}. Com um cartão microSD, dá para guardar os mapas e as rotas nele.</div>;
+  return (
+    <div className="field">
+      <div className="section">GUARDAR NOVOS DOWNLOADS EM</div>
+      <div className="maps-route-modes">
+        <button className={'maps-chip' + (!s.card ? ' on' : '')} data-nav onClick={() => onPick(false)}>
+          Celular · {mb(s.phoneFree)} livres
+        </button>
+        <button className={'maps-chip' + (s.card ? ' on' : '')} data-nav onClick={() => onPick(true)}>
+          Cartão microSD · {mb(s.cardFree ?? 0)} livres
+        </button>
+      </div>
+      <div className="row-sub">O que já baixou continua onde está. No cartão, o Estoa usa a própria pasta dele, que some se o app for desinstalado.</div>
+    </div>
+  );
+}
+
+/** Todos os estados com ruas, de uma vez. Juntos com o Mundo leve, viram um mapa só. */
+function BrasilCompleto(p: { have: Map<string, MapFile>; bulk?: BulkState; busy: boolean; onDownload: (items: MapaCatalogo[]) => void; onCancel: () => void }) {
+  const estados = catalogo.filter((m) => m.grupo === 'Estados do Brasil');
+  const faltam = estados.filter((m) => !p.have.has(m.id));
+  const tem = estados.length - faltam.length;
+  const falta = faltam.reduce((t, m) => t + (m.size ?? 0), 0);
+  const noAparelho = estados.reduce((t, m) => t + (p.have.get(m.id)?.size ?? 0), 0);
+  const mine = p.bulk && p.bulk.id === 'brasil-completo';
+  return (
+    <div className="card maps-row">
+      <div className="row-main">
+        <div className="row-title">Brasil completo (com ruas)</div>
+        <div className="row-sub">
+          {faltam.length === 0
+            ? `No aparelho · ${mb(noAparelho)} · todos os estados e o DF`
+            : `${tem ? `${tem} de ${estados.length} mapas no aparelho · ` : ''}falta${faltam.length > 1 ? 'm' : ''} ${mb(falta)}`}
+          {' · Todos os estados com ruas, um arquivo por estado. Com o Mundo leve, aparecem juntos.'}
+        </div>
+        {mine && p.bulk && (
+          <div className="field">
+            <div className="maps-bar">
+              <div style={{ width: (p.bulk.total > 0 ? Math.floor((p.bulk.done / p.bulk.total) * 100) : 0) + '%' }} />
+            </div>
+            <div className="row-sub">
+              {p.bulk.status === 'pausado' ? 'Pausado (esperando internet). ' : 'Baixando… '}
+              {p.bulk.finished} de {p.bulk.count} mapas · {mb(p.bulk.done)}
+            </div>
+            <button className="text-btn danger" data-nav onClick={p.onCancel}>
+              Cancelar
+            </button>
+          </div>
+        )}
+      </div>
+      {!mine && faltam.length > 0 && (
+        <button className="btn" data-nav disabled={p.busy || !!p.bulk} onClick={() => p.onDownload(faltam)}>
+          {tem ? 'Baixar o que falta' : 'Baixar tudo'}
+        </button>
+      )}
     </div>
   );
 }

@@ -27,7 +27,7 @@ class NativeSource implements Source {
  * Vários mapas (mundo leve, estados, países) viram um mapa só: para cada
  * quadradinho, usa o arquivo mais detalhado que o tenha.
  */
-let archives: { id: string; p: PMTiles; maxZoom: number; area: number }[] = [];
+let archives: { id: string; p: PMTiles; maxZoom: number; area: number; b: [number, number, number, number] }[] = [];
 let ready: Promise<void> = Promise.resolve();
 let registered = false;
 
@@ -37,7 +37,7 @@ export function registerLocalMaps(ids: string[], file?: File) {
     list.map(async (a) => {
       try {
         const h = await a.p.getHeader();
-        return { ...a, maxZoom: h.maxZoom, area: (h.maxLon - h.minLon) * (h.maxLat - h.minLat) };
+        return { ...a, maxZoom: h.maxZoom, area: (h.maxLon - h.minLon) * (h.maxLat - h.minLat), b: [h.minLon, h.minLat, h.maxLon, h.maxLat] as [number, number, number, number] };
       } catch (e) {
         console.error('Mapa ' + a.id + ' não abriu', e);
         return null;
@@ -66,14 +66,25 @@ export function registerLocalMaps(ids: string[], file?: File) {
       const m = params.url.match(/\/(\d+)\/(\d+)\/(\d+)$/);
       if (!m) throw new Error('Endereço de mapa inválido');
       const [z, x, y] = [+m[1], +m[2], +m[3]];
+      const tb = tileBounds(z, x, y);
       for (const a of archives) {
         if (z > a.maxZoom) continue;
+        // Com muitos mapas (Brasil completo = um por estado), pula os que não cobrem o quadradinho
+        if (tb[2] < a.b[0] || tb[0] > a.b[2] || tb[3] < a.b[1] || tb[1] > a.b[3]) continue;
         const t = await a.p.getZxy(z, x, y);
         if (t) return { data: new Uint8Array(t.data) };
       }
       return { data: new Uint8Array() };
     });
   }
+}
+
+/** oeste, sul, leste, norte de um quadradinho z/x/y (Web Mercator). */
+function tileBounds(z: number, x: number, y: number): [number, number, number, number] {
+  const n = 2 ** z;
+  const lon = (i: number) => (i / n) * 360 - 180;
+  const lat = (j: number) => (Math.atan(Math.sinh(Math.PI * (1 - (2 * j) / n))) * 180) / Math.PI;
+  return [lon(x), lat(y + 1), lon(x + 1), lat(y)];
 }
 
 const assets = () => new URL('map-assets/', location.href).href;

@@ -57,12 +57,17 @@ public class MapsPlugin extends Plugin {
     private final java.util.Map<String, FileChannel> channels = new java.util.HashMap<>();
     private LocationListener locListener;
 
+    /** Pasta onde os novos mapas vão (celular ou cartão, ver Storage). */
     private File dir() {
-        File base = getContext().getExternalFilesDir(null);
-        if (base == null) base = getContext().getFilesDir();
-        File d = new File(base, "maps");
-        if (!d.exists()) d.mkdirs();
-        return d;
+        return Storage.target(getContext(), "maps");
+    }
+
+    /** Apaga o mesmo mapa que tenha ficado no outro lugar (celular/cartão). */
+    private void dropOthers(String name, File keep) {
+        for (File d : Storage.all(getContext(), "maps")) {
+            File f = new File(d, name);
+            if (!f.equals(keep) && f.exists()) f.delete();
+        }
     }
 
     private static String cleanId(String id) {
@@ -73,13 +78,13 @@ public class MapsPlugin extends Plugin {
     }
 
     private File mapFile(String id) {
-        return new File(dir(), cleanId(id) + ".pmtiles");
+        return Storage.find(getContext(), "maps", cleanId(id) + ".pmtiles");
     }
 
     @Override
     public void load() {
         // Versão antiga guardava um mapa só (Goiás) como mapa.pmtiles
-        File old = new File(dir(), OLD_FILE);
+        File old = new File(new File(Storage.phone(getContext()), "maps"), OLD_FILE);
         if (old.exists() && !mapFile("goias").exists()) old.renameTo(mapFile("goias"));
     }
 
@@ -123,16 +128,20 @@ public class MapsPlugin extends Plugin {
 
     private com.getcapacitor.JSArray listMaps() {
         com.getcapacitor.JSArray a = new com.getcapacitor.JSArray();
-        File[] fs = dir().listFiles();
-        if (fs == null) return a;
-        for (File f : fs) {
+        java.util.Set<String> seen = new java.util.HashSet<>();
+        for (File d : Storage.all(getContext(), "maps")) {
+          File[] fs = d.listFiles();
+          if (fs == null) continue;
+          for (File f : fs) {
             String n = f.getName();
-            if (!n.endsWith(".pmtiles") || f.length() == 0) continue;
+            if (!n.endsWith(".pmtiles") || f.length() == 0 || !seen.add(n)) continue;
             JSObject o = new JSObject();
             o.put("id", n.substring(0, n.length() - 8));
             o.put("size", f.length());
             o.put("updated", f.lastModified());
+            o.put("card", !d.getAbsolutePath().startsWith(Storage.phone(getContext()).getAbsolutePath()));
             a.put(o);
+          }
         }
         return a;
     }
@@ -156,6 +165,9 @@ public class MapsPlugin extends Plugin {
         r.put("size", total);
         r.put("maps", maps);
         r.put("path", dir().getAbsolutePath());
+        r.put("storage", Storage.info(getContext()));
+        JSObject bulk = checkBulk();
+        if (bulk != null) r.put("bulk", bulk);
         r.put("updated", updated);
         call.resolve(r);
     }
@@ -167,12 +179,16 @@ public class MapsPlugin extends Plugin {
         boolean ok = true;
         if (id != null) {
             closeChannel(id);
-            File f = mapFile(id);
-            ok = !f.exists() || f.delete();
+            for (File d : Storage.all(getContext(), "maps")) {
+                File f = new File(d, cleanId(id) + ".pmtiles");
+                ok &= !f.exists() || f.delete();
+            }
         } else {
             closeAll();
-            File[] fs = dir().listFiles();
-            if (fs != null) for (File f : fs) if (f.getName().endsWith(".pmtiles")) ok &= f.delete();
+            for (File d : Storage.all(getContext(), "maps")) {
+                File[] fs = d.listFiles();
+                if (fs != null) for (File f : fs) if (f.getName().endsWith(".pmtiles")) ok &= f.delete();
+            }
         }
         JSObject r = new JSObject();
         r.put("removed", ok);
@@ -200,7 +216,7 @@ public class MapsPlugin extends Plugin {
             .setDestinationUri(Uri.fromFile(part))
             .setAllowedOverMetered(call.getBoolean("mobileData", true));
         long id = dm.enqueue(req);
-        prefs().edit().putLong("downloadId", id).putString("pendingSource", url).putString("pendingId", cleanId(call.getString("id", "goias"))).apply();
+        prefs().edit().putLong("downloadId", id).putString("pendingSource", url).putString("pendingId", cleanId(call.getString("id", "goias"))).putString("pendingPart", part.getAbsolutePath()).apply();
         JSObject r = new JSObject();
         r.put("id", id);
         call.resolve(r);
@@ -213,7 +229,7 @@ public class MapsPlugin extends Plugin {
             DownloadManager dm = (DownloadManager) getContext().getSystemService(Context.DOWNLOAD_SERVICE);
             dm.remove(id);
         }
-        new File(dir(), PART).delete();
+        new File(prefs().getString("pendingPart", new File(dir(), PART).getAbsolutePath())).delete();
         prefs().edit().remove("downloadId").remove("pendingSource").remove("pendingId").apply();
         call.resolve();
     }
@@ -241,10 +257,11 @@ public class MapsPlugin extends Plugin {
             switch (status) {
                 case DownloadManager.STATUS_SUCCESSFUL:
                     closeChannel(pid);
-                    File part = new File(dir(), PART);
-                    File f = mapFile(pid);
+                    File part = new File(prefs().getString("pendingPart", new File(dir(), PART).getAbsolutePath()));
+                    File f = new File(part.getParentFile(), pid + ".pmtiles");
                     if (f.exists()) f.delete();
                     boolean ok = part.renameTo(f);
+                    if (ok) dropOthers(pid + ".pmtiles", f);
                     d.put("status", ok ? "ok" : "erro");
                     prefs().edit().remove("downloadId").remove("pendingSource").remove("pendingId").apply();
                     break;
@@ -264,6 +281,148 @@ public class MapsPlugin extends Plugin {
             d.put("error", ex.getMessage());
         }
         r.put("download", d);
+    }
+
+    // ---------- vários mapas de uma vez (ex.: Brasil completo = todos os estados) ----------
+
+    /** {id, items:[{id, url}], mobileData?}: todos entram na fila do DownloadManager. */
+    @PluginMethod
+    public void downloadMany(PluginCall call) {
+        com.getcapacitor.JSArray items = call.getArray("items");
+        if (items == null || items.length() == 0) {
+            call.reject("Nada para baixar");
+            return;
+        }
+        cancelBulkJobs();
+        DownloadManager dm = (DownloadManager) getContext().getSystemService(Context.DOWNLOAD_SERVICE);
+        org.json.JSONArray jobs = new org.json.JSONArray();
+        try {
+            for (int i = 0; i < items.length(); i++) {
+                org.json.JSONObject it = items.getJSONObject(i);
+                String mid = cleanId(it.optString("id"));
+                String url = it.optString("url");
+                if (!url.startsWith("https://")) continue;
+                File part = new File(dir(), mid + ".pmtiles.baixando");
+                if (part.exists()) part.delete();
+                DownloadManager.Request req = new DownloadManager.Request(Uri.parse(url))
+                    .setTitle("Estoa: mapa " + (i + 1) + " de " + items.length())
+                    .setDescription("Baixando mapas para usar sem internet")
+                    .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
+                    .setDestinationUri(Uri.fromFile(part))
+                    .setAllowedOverMetered(call.getBoolean("mobileData", true));
+                long id = dm.enqueue(req);
+                org.json.JSONObject j = new org.json.JSONObject();
+                j.put("dm", id);
+                j.put("id", mid);
+                j.put("part", part.getAbsolutePath());
+                jobs.put(j);
+                prefs().edit().putString("bulkJobs", jobs.toString()).putString("bulkId", call.getString("id", "")).apply();
+            }
+        } catch (Exception e) {
+            String m = e.getMessage() != null ? e.getMessage() : e.toString();
+            if (Storage.wantsCard(getContext())) m = "Não deu para baixar no cartão: " + m;
+            call.reject(m);
+            return;
+        }
+        call.resolve();
+    }
+
+    @PluginMethod
+    public void cancelMany(PluginCall call) {
+        cancelBulkJobs();
+        call.resolve();
+    }
+
+    private synchronized void cancelBulkJobs() {
+        DownloadManager dm = (DownloadManager) getContext().getSystemService(Context.DOWNLOAD_SERVICE);
+        try {
+            org.json.JSONArray jobs = new org.json.JSONArray(prefs().getString("bulkJobs", "[]"));
+            for (int i = 0; i < jobs.length(); i++) {
+                org.json.JSONObject j = jobs.getJSONObject(i);
+                if (!j.optBoolean("done")) {
+                    dm.remove(j.getLong("dm"));
+                    new File(j.getString("part")).delete();
+                }
+            }
+        } catch (Exception ignored) {}
+        prefs().edit().remove("bulkJobs").remove("bulkId").apply();
+    }
+
+    /** Andamento somado; cada mapa que termina já vale (troca o .baixando pelo .pmtiles). */
+    private synchronized JSObject checkBulk() {
+        String raw = prefs().getString("bulkJobs", null);
+        if (raw == null) return null;
+        DownloadManager dm = (DownloadManager) getContext().getSystemService(Context.DOWNLOAD_SERVICE);
+        JSObject d = new JSObject();
+        d.put("id", prefs().getString("bulkId", ""));
+        long done = 0, total = 0;
+        int ok = 0, failed = 0, paused = 0;
+        try {
+            org.json.JSONArray jobs = new org.json.JSONArray(raw);
+            for (int i = 0; i < jobs.length(); i++) {
+                org.json.JSONObject j = jobs.getJSONObject(i);
+                if (j.optBoolean("done")) {
+                    ok++;
+                    long sz = j.optLong("size");
+                    done += sz;
+                    total += sz;
+                    continue;
+                }
+                try (Cursor c = dm.query(new DownloadManager.Query().setFilterById(j.getLong("dm")))) {
+                    if (c == null || !c.moveToFirst()) {
+                        failed++;
+                        continue;
+                    }
+                    int status = c.getInt(c.getColumnIndexOrThrow(DownloadManager.COLUMN_STATUS));
+                    long sd = c.getLong(c.getColumnIndexOrThrow(DownloadManager.COLUMN_BYTES_DOWNLOADED_SO_FAR));
+                    long st = c.getLong(c.getColumnIndexOrThrow(DownloadManager.COLUMN_TOTAL_SIZE_BYTES));
+                    done += Math.max(0, sd);
+                    total += Math.max(0, st);
+                    if (status == DownloadManager.STATUS_SUCCESSFUL) {
+                        String mid = j.getString("id");
+                        closeChannel(mid);
+                        File part = new File(j.getString("part"));
+                        File f = new File(part.getParentFile(), mid + ".pmtiles");
+                        if (f.exists()) f.delete();
+                        if (part.renameTo(f)) {
+                            dropOthers(mid + ".pmtiles", f);
+                            j.put("done", true);
+                            j.put("size", f.length());
+                            ok++;
+                        } else failed++;
+                    } else if (status == DownloadManager.STATUS_FAILED) {
+                        failed++;
+                        d.put("reason", c.getInt(c.getColumnIndexOrThrow(DownloadManager.COLUMN_REASON)));
+                        new File(j.getString("part")).delete();
+                    } else if (status == DownloadManager.STATUS_PAUSED) paused++;
+                }
+            }
+            d.put("done", done);
+            d.put("total", total);
+            d.put("count", jobs.length());
+            d.put("finished", ok);
+            d.put("failed", failed);
+            if (ok + failed == jobs.length()) {
+                // Terminou: o que falhou pode ser baixado de novo depois
+                d.put("status", failed > 0 ? "erro" : "ok");
+                prefs().edit().remove("bulkJobs").remove("bulkId").apply();
+            } else {
+                d.put("status", paused > 0 ? "pausado" : "baixando");
+                prefs().edit().putString("bulkJobs", jobs.toString()).apply();
+            }
+        } catch (Exception e) {
+            d.put("status", "erro");
+            d.put("error", e.getMessage());
+        }
+        return d;
+    }
+
+    // ---------- onde guardar (celular ou cartão microSD) ----------
+
+    @PluginMethod
+    public void setStorage(PluginCall call) {
+        Storage.setCard(getContext(), call.getBoolean("card", false));
+        call.resolve(Storage.info(getContext()));
     }
 
     // ---------- escolher um arquivo .pmtiles ----------
@@ -318,9 +477,10 @@ public class MapsPlugin extends Plugin {
                     if (!new String(magic, 0, 7, "US-ASCII").equals("PMTiles")) throw new Exception("Esse arquivo não é um mapa PMTiles");
                 }
                 closeChannel(pickedId);
-                File f = mapFile(pickedId);
+                File f = new File(part.getParentFile(), pickedId + ".pmtiles");
                 if (f.exists()) f.delete();
                 if (!part.renameTo(f)) throw new Exception("Não deu para salvar o mapa");
+                dropOthers(pickedId + ".pmtiles", f);
                 JSObject r = new JSObject();
                 r.put("id", pickedId);
                 r.put("size", f.length());

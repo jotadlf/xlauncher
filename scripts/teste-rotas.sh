@@ -65,6 +65,10 @@ done
 log "  fim do download: $S"
 log "  arquivos: $(adb shell ls -l /sdcard/Android/data/$PKG/files/routing/segments/ | tr '\n' ' ')"
 
+log "== 1a. Vários mapas juntos (como o Brasil completo, aqui só Amapá e Roraima)"
+log "  $(cdp "await P('Maps','downloadMany',{id:'brasil-completo',items:[{id:'br-ap',url:'https://github.com/jotadlf/xlauncher/releases/download/mapas/br-ap.pmtiles'},{id:'br-rr',url:'https://github.com/jotadlf/xlauncher/releases/download/mapas/br-rr.pmtiles'}]}); for (let i=0;i<120;i++){const m=await P('Maps','info'); if(!m.bulk||m.bulk.status!=='baixando'&&m.bulk.status!=='pausado') return 'fim: '+JSON.stringify(m.bulk||null)+' mapas='+m.maps.map(x=>x.id).join(','); await new Promise(r=>setTimeout(r,3000));} return 'demorou'")"
+log "  guardar em: $(cdp "return JSON.stringify((await P('Maps','info')).storage)")"
+
 log "== 1b. Senha do Estoa (o Bunker, onde fica o Mapa, só abre com ela)"
 log "  $(cdp "await P('Messages','createAccount',{name:'Teste rotas',password:'ab12!@'}); for (let i=0;i<120;i++){const s=await P('Messages','status'); if(s.state==='running') return 'perfil pronto em '+i+' s'; await new Promise(r=>setTimeout(r,1000));} return JSON.stringify(await P('Messages','status'))")"
 

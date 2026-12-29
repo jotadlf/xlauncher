@@ -41,3 +41,4 @@ button.maps-person { padding: 0; cursor: pointer; }
 .warn-text { color: #ffb4a8; }
 .maps-dest { width: 24px; height: 24px; border-radius: 50% 50% 50% 0; transform: rotate(-45deg); background: #ff5c5c; border: 3px solid #fff; }
 .maps-origin { width: 16px; height: 16px; border-radius: 50%; background: #6fdc8c; border: 3px solid #fff; box-shadow: 0 0 0 4px rgba(111, 220, 140, 0.3); }
+.maps-route .btns { flex-direction: row; justify-content: space-between; }
