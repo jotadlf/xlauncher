@@ -50,7 +50,7 @@ export default function DesktopApp() {
       {mod && <ModuleScreen mod={mod} onClose={() => setMod(null)} />}
       {settings && (
         <Sheet title="Opções" onClose={() => setSettings(false)}>
-          <div className="sheet-foot">Estoa 0.2 para PC · GPLv3</div>
+          <div className="sheet-foot">Estoa 0.3 para PC · GPLv3</div>
         </Sheet>
       )}
     </div>

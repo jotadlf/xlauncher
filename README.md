@@ -65,7 +65,8 @@ Mesmo código React do celular, empacotado com Tauri (`src-tauri/`). Regra: o PC
 - Mesma tela inicial e mesmo Bunker. Sem Favoritos, Jogos e Apps (são apps do Android).
 - **Arquivos**: motor de sincronização embutido no pacote (`/usr/bin/estoa-sync`, Syncthing v2.2.0 oficial, MPL-2.0, baixado e conferido por `scripts/fetch-sync-engine.sh`). Não usa nem lê nenhum Syncthing do sistema. Roda enquanto o Estoa está aberto. Configuração, ID e banco em `~/.local/share/com.atx.estoa/sync`. API só local em 127.0.0.1:8385; sincroniza pela porta 22001.
 - **Mapas**: baixa o mapa de Goiás (ou escolhe um `.pmtiles`) e guarda em `~/.local/share/com.atx.estoa/maps`. PC sem GPS.
-- Biblioteca e Mensagens: ainda as telas de teste do navegador (a fazer: Kiwix e Briar no PC).
+- **Biblioteca**: mesma tela do celular. O leitor é o kiwix-serve oficial (GPLv3, `/usr/bin/estoa-kiwix`, baixado e conferido por `scripts/fetch-kiwix.sh`), só em 127.0.0.1. Livros baixados em `~/.local/share/com.atx.estoa/zim`; também lê pastas e arquivos escolhidos.
+- Mensagens: ainda a tela de teste do navegador (a fazer: Briar no PC).
 
 Instalar: baixe `Estoa-pc.deb` em **Releases** (tag `pc-v…`) e rode:
 
@@ -75,7 +76,7 @@ sudo apt install ./Estoa-pc.deb
 
 Ou, sem instalar: `chmod +x Estoa-pc.AppImage && ./Estoa-pc.AppImage`.
 
-Desenvolver: `scripts/fetch-sync-engine.sh` e depois `npm run desktop` (precisa de Rust e `libwebkit2gtk-4.1-dev`).
+Desenvolver: `scripts/fetch-sync-engine.sh`, `scripts/fetch-kiwix.sh` e depois `npm run desktop` (precisa de Rust e `libwebkit2gtk-4.1-dev`).
 
 ## Chave de assinatura
 
