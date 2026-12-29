@@ -4,7 +4,7 @@ Tela inicial Android, offline e tudo em um. Substitui o XLauncher.
 
 O código antigo do XLauncher continua no histórico (último commit: `36f6188`, versão 4.3).
 
-Abas **FAVORITOS · JOGOS · APPS · OFFLINE**. A aba OFFLINE reúne os módulos que funcionam sem internet e sem depender de grandes empresas.
+Tela inicial com cara de celular: relógio, ícones do **Bunker** (Mensagens, Mapas, Biblioteca, Arquivos), favoritos e uma dock com **Jogos**, **Apps** e **Opções**. O Bunker reúne os módulos que funcionam sem internet e sem depender de grandes empresas.
 
 Stack: React + Vite + Capacitor 9. Plugins nativos em Java, em `android/app/src/main/java/com/atx/estoa/`.
 
@@ -18,15 +18,16 @@ Stack: React + Vite + Capacitor 9. Plugins nativos em Java, em `android/app/src/
 | 4 | Mapas: MapLibre offline (Goiás) | planejado |
 | 5 | Mensagens: núcleo Briar/Bramble + Tor, tudo salvo no celular | planejado |
 
-Cada módulo fica em `src/modules/registry.ts`. Para ligar um módulo, preencha `Screen` com a tela real.
+Cada módulo fica em `src/modules/registry.ts`. Para ligar um módulo, preencha `Screen` com a tela real. O ícone de app de cada módulo fica em `src/home/appIcons.tsx` (chave = `id` do módulo).
 
 ## Usar
 
-- Toque: abre o app.
-- Segurar: menu (favoritar, fixar na aba APPS, marcar como jogo, informações).
-- Lupa: todos os apps, com busca.
-- Engrenagem: usar o Estoa como tela inicial.
-- Controle ou teclado: setas movem o foco, Enter abre, `[` `]` trocam de aba, `m` abre o menu.
+- Toque: abre o app ou o módulo do Bunker.
+- Segurar: menu (favoritar na tela inicial, mover para Jogos, informações).
+- Deslizar para cima ou **Apps**: todos os apps, com busca.
+- **Jogos**: pasta com os jogos.
+- **Opções**: usar o Estoa como tela inicial.
+- Controle ou teclado: setas movem o foco, Enter abre, `m` abre o menu.
 
 ## Baixar e instalar (Linux Mint)
 
