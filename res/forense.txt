@@ -1,0 +1,68 @@
+== 1. Senha fraca recusada
+  abc12345: A senha precisa de pelo menos 2 números, 2 letras e 2 caracteres especiais (como ! @ # $)
+== 2. Perfil com senha no padrão (2 números, 2 letras, 2 símbolos)
+  running em 1 s
+== 3. Conteúdo com marcas (grupo, mensagens, link do grupo, cópia)
+  grupo com 6 mensagens; link de 248 letras
+== 4. Perícia com o Estoa aberto e destrancado (root, pasta do app inteira)
+  arquivos na pasta do app: 41, 5.1M
+  'GRUPO-MARCA-K2Q': 0 arquivo(s) em UTF-8, 0 em UTF-16
+  'MSG-MARCA-K2Q': 0 arquivo(s) em UTF-8, 0 em UTF-16
+  'Vitima-MARCA-K2Q': 0 arquivo(s) em UTF-8, 0 em UTF-16
+  'COPIA-MARCA-K2Q': 0 arquivo(s) em UTF-8, 0 em UTF-16
+  app_briar_db: 1 arquivo(s)
+  app_briar_key: 2 arquivo(s)
+  chave no chip (keystore) com o nome do Estoa: 1
+  pref: AwOriginVisitLoggerPrefs.xml
+  pref: CapWebViewSettings.xml
+  pref: WebViewChromiumPrefs.xml
+  pref: estoa_groups.xml
+  pref: estoa_meta.xml
+  logcat com marca: 0
+  notificações com marca: 0
+== 4b. Tela das Mensagens: print e miniatura dos apps recentes
+  janela com FLAG_SECURE: 1
+  print da tela das Mensagens: 2195 bytes
+  miniaturas salvas pelo sistema: 3
+== 5. Trancar e errar a senha
+  tentativa errada 1: Senha errada
+  tentativa errada 2: Senha errada
+  tentativa errada 3: Senha errada. Próxima tentativa em 30 s.
+  tentativa errada 4: Muitas tentativas. Espere 30 s e tente de novo.
+  tentativa errada 5: Muitas tentativas. Espere 30 s e tente de novo.
+  senha certa logo depois: Muitas tentativas. Espere 30 s e tente de novo.
+== 6. Perícia com o Estoa trancado
+  arquivos na pasta do app: 54, 13M
+  'GRUPO-MARCA-K2Q': 0 arquivo(s) em UTF-8, 0 em UTF-16
+  'MSG-MARCA-K2Q': 0 arquivo(s) em UTF-8, 0 em UTF-16
+  'Vitima-MARCA-K2Q': 0 arquivo(s) em UTF-8, 0 em UTF-16
+  'COPIA-MARCA-K2Q': 0 arquivo(s) em UTF-8, 0 em UTF-16
+  app_briar_db: 1 arquivo(s)
+  app_briar_key: 2 arquivo(s)
+  chave no chip (keystore) com o nome do Estoa: 1
+  pref: AwOriginVisitLoggerPrefs.xml
+  pref: CapWebViewSettings.xml
+  pref: WebViewChromiumPrefs.xml
+  pref: estoa_groups.xml
+  pref: estoa_lock.xml
+  pref: estoa_meta.xml
+== 7. Pânico
+  confirmação errada: Confirmação errada
+apertado
+  tela de desinstalar aberta: 14
+  processo logo após apertar: '6094'
+  processo depois do pânico: '6094' (o Android reabre a tela inicial, que é o Estoa)
+  arquivos na pasta do app: 49, 8.8M
+  'GRUPO-MARCA-K2Q': 0 arquivo(s) em UTF-8, 0 em UTF-16
+  'MSG-MARCA-K2Q': 0 arquivo(s) em UTF-8, 0 em UTF-16
+  'Vitima-MARCA-K2Q': 0 arquivo(s) em UTF-8, 0 em UTF-16
+  'COPIA-MARCA-K2Q': 0 arquivo(s) em UTF-8, 0 em UTF-16
+  app_briar_db: 0 arquivo(s)
+  app_briar_key: 0 arquivo(s)
+  chave no chip (keystore) com o nome do Estoa: 0
+  pref: AwOriginVisitLoggerPrefs.xml
+  pref: CapWebViewSettings.xml
+  pref: WebViewChromiumPrefs.xml
+  estado ao abrir de novo: {"state":"no_account","lifecycle":"CREATED"}
+  senha antiga depois do pânico: Não deu para abrir: INVALID_CIPHERTEXT
+  logcat com marca no fim: 0
