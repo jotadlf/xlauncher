@@ -41,7 +41,7 @@ export function StockShare({ lastPeer, fileError, onSynced }: { lastPeer: number
 
   const how = (
     <p className="st-hint">
-      O Estoque vai pela sincronização do próprio Estoa, direto entre os celulares, sem servidor. Cada celular grava o seu arquivo e lê
+      O Estoque vai pela sincronização do próprio Estoa, direto entre os aparelhos, sem servidor. Cada aparelho grava o seu arquivo e lê
       o do outro; quando os dois mudam o mesmo item, vale a mudança mais recente.
     </p>
   );
@@ -78,7 +78,7 @@ export function StockShare({ lastPeer, fileError, onSynced }: { lastPeer: number
       <>
         <div className="st-goal">
           <div className="st-card-head"><span>Estoque compartilhado</span><b>{stateLabel(status, folder.paused)}</b></div>
-          <small>{lastPeer ? `Última mudança do outro celular: ${new Date(lastPeer).toLocaleString('pt-BR')}` : 'Ainda não chegou nada do outro celular.'}</small>
+          <small>{lastPeer ? `Última mudança do outro aparelho: ${new Date(lastPeer).toLocaleString('pt-BR')}` : 'Ainda não chegou nada do outro aparelho.'}</small>
         </div>
         <section className="st-section">
           <h2><span>Com quem</span></h2>
@@ -109,7 +109,7 @@ export function StockShare({ lastPeer, fileError, onSynced }: { lastPeer: number
       <>
         <div className="st-goal">
           <div className="st-card-head"><span>Estoque recebido</span></div>
-          <small>{pending.offeredBy.map((o) => deviceName(o.deviceID)).join(', ')} quer compartilhar o Estoque com este celular.</small>
+          <small>{pending.offeredBy.map((o) => deviceName(o.deviceID)).join(', ')} quer compartilhar o Estoque com este aparelho.</small>
         </div>
         <button
           className="st-cta"
@@ -154,10 +154,10 @@ export function StockShare({ lastPeer, fileError, onSynced }: { lastPeer: number
           >
             Compartilhar Estoque
           </button>
-          <p className="st-hint">No outro celular, abra Estoque › Compartilhar e toque em Aceitar.</p>
+          <p className="st-hint">No outro aparelho, abra Estoque › Compartilhar e toque em Aceitar.</p>
         </>
       ) : (
-        <p className="st-hint">Primeiro conecte o outro celular em Arquivos › Aparelhos. Depois volte aqui.</p>
+        <p className="st-hint">Primeiro conecte o outro aparelho em Arquivos › Aparelhos. Depois volte aqui.</p>
       )}
       {err && <div className="st-error">{err}</div>}
     </>

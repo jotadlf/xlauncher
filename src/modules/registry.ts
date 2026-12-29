@@ -56,6 +56,5 @@ export const modules: EstoaModule[] = [
     icon: BoxIcon,
     Screen: StockScreen,
     planned: ['Meta por idade e número de pessoas', 'O que tem, o que falta e validade', 'Remédios da família', 'Compartilhar com outro celular'],
-    androidOnly: true,
   },
 ];

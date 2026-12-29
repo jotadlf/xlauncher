@@ -64,9 +64,10 @@ Mesmo código React do celular, empacotado com Tauri (`src-tauri/`). Regra: o PC
 
 - Mesma tela inicial e mesmo Bunker. Sem Favoritos, Jogos e Apps (são apps do Android).
 - **Arquivos**: motor de sincronização embutido no pacote (`/usr/bin/estoa-sync`, Syncthing v2.2.0 oficial, MPL-2.0, baixado e conferido por `scripts/fetch-sync-engine.sh`). Não usa nem lê nenhum Syncthing do sistema. Roda enquanto o Estoa está aberto. Configuração, ID e banco em `~/.local/share/com.atx.estoa/sync`. API só local em 127.0.0.1:8385; sincroniza pela porta 22001.
-- **Mapas**: baixa o mapa de Goiás (ou escolhe um `.pmtiles`) e guarda em `~/.local/share/com.atx.estoa/maps`. PC sem GPS.
+- **Mapas**: mesmo catálogo do celular (mundo leve, Brasil, estados, países), vários mapas juntos, ou um `.pmtiles` escolhido. Guarda em `~/.local/share/com.atx.estoa/maps/<id>.pmtiles`. PC sem GPS.
 - **Biblioteca**: mesma tela do celular. O leitor é o kiwix-serve oficial (GPLv3, `/usr/bin/estoa-kiwix`, baixado e conferido por `scripts/fetch-kiwix.sh`), só em 127.0.0.1. Livros baixados em `~/.local/share/com.atx.estoa/zim`; também lê pastas e arquivos escolhidos.
-- **Mensagens**: mesma tela do celular, com o núcleo do Briar para PC (briar-headless, GPLv3, do submódulo `android/briar`) e um Java mínimo, gerados pelo workflow `briar-pc.yml` e baixados por `scripts/fetch-briar.sh`. Conta, contatos por link (ou QR do celular lido como link) e conversas de texto, pelo Tor, tudo salvo em `~/.local/share/com.atx.estoa/briar`. O núcleo do PC ainda não tem imagens nem caixa postal.
+- **Mensagens**: mesma tela do celular, com o núcleo do Briar para PC (briar-headless, GPLv3, do submódulo `android/briar`) e um Java mínimo, gerados pelo workflow `briar-pc.yml` e baixados por `scripts/fetch-briar.sh`. Leva a extensão do Estoa (`pc/briar-estoa`): conversa com imagens (anexos do próprio Briar, reduzidas até ~32 KB) e apagar mensagens, que a API padrão do briar-headless não tem. Conta, contatos por link ou QR lido de uma imagem, emojis, apagar conversa ou contato, e a localização que o contato compartilha (o PC só recebe: não tem GPS), pelo Tor, tudo salvo em `~/.local/share/com.atx.estoa/briar`. Sem caixa postal e sem câmera.
+- **Estoque**: mesma tela do celular. O arquivo `estoque-<aparelho>.json` fica em `~/.local/share/com.atx.estoa/estoque` e vai para o celular pela sincronização do próprio Estoa.
 
 Instalar: baixe `Estoa-pc.deb` em **Releases** (tag `pc-v…`) e rode:
 

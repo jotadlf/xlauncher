@@ -1,4 +1,5 @@
 import { Fragment, useCallback, useEffect, useRef, useState } from 'react';
+import { isDesktop } from '../../platform';
 import { readErrors, clearErrors } from '../../components/errorlog';
 import { Messages, errMsg, type Contact, type Mailbox, type Message, type MsgStatus, type Pending } from '../../native/messages';
 import './messages.css';
@@ -488,7 +489,7 @@ function Chat({ contact, tick, onBack }: { contact: Contact; tick: number; onBac
                   ? `Apagar todas as mensagens com ${live.name}? O contato continua.`
                   : `Remover ${live.name} e apagar a conversa? Para falar de novo, vocês precisam trocar o QR outra vez.`}
               </p>
-              <p className="msg-dim msg-small">Apaga só neste celular. No celular de {live.name} tudo continua como está.</p>
+              <p className="msg-dim msg-small">Apaga só neste {isDesktop ? 'PC' : 'celular'}. No aparelho de {live.name} tudo continua como está.</p>
               <div className="loc-row">
                 <button className="msg-btn ghost" data-nav onClick={() => setMenu(null)}>Cancelar</button>
                 <button
@@ -566,7 +567,7 @@ function Chat({ contact, tick, onBack }: { contact: Contact; tick: number; onBac
             <button className={'chat-icon' + (emoji ? ' on' : '')} data-nav aria-label="Emojis" onClick={() => setEmoji((v) => !v)}>😊</button>
             <textarea ref={input} data-nav rows={1} placeholder="Mensagem" value={text} onChange={(e) => setText(e.target.value)} />
             <button className="chat-icon" data-nav aria-label="Imagem da galeria" disabled={sendingImg} onClick={() => sendImage('gallery')}>🖼️</button>
-            <button className="chat-icon" data-nav aria-label="Tirar foto" disabled={sendingImg} onClick={() => sendImage('camera')}>📷</button>
+            {!isDesktop && <button className="chat-icon" data-nav aria-label="Tirar foto" disabled={sendingImg} onClick={() => sendImage('camera')}>📷</button>}
           </div>
           <button className="chat-send" data-nav aria-label="Enviar" disabled={!text.trim()} onClick={send}>
             <svg viewBox="0 0 24 24" width="22" height="22" fill="currentColor"><path d="M3 20.5 21 12 3 3.5v6.6L15 12 3 13.9z" /></svg>
@@ -812,6 +813,9 @@ function LocationCard({ contact, onError }: { contact: Contact; onError: (m: str
       ) : (
         <p className="msg-dim msg-small">{contact.name} não está compartilhando a localização com você.</p>
       )}
+      {isDesktop ? (
+        <p className="msg-dim msg-small">O PC não tem GPS: daqui dá só para ver a localização que {contact.name} manda.</p>
+      ) : (
       <div className="loc-row">
         <span className="msg-dim msg-small">
           {contact.sharing
@@ -822,6 +826,7 @@ function LocationCard({ contact, onError }: { contact: Contact; onError: (m: str
           {contact.sharing ? 'Parar' : 'Compartilhar'}
         </button>
       </div>
+      )}
     </div>
   );
 }

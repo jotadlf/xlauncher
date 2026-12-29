@@ -5,7 +5,6 @@ import 'maplibre-gl/dist/maplibre-gl.css';
 import { Messages } from '../../native/messages';
 import './maps.css';
 import { Sheet, SheetItem } from '../../components/Sheet';
-import { isDesktop } from '../../platform';
 import { isNative, Maps, mapsOf, watchLocation, type DownloadState, type Fix, type MapFile, type MapInfo } from './native';
 import { buildStyle, transformRequest, registerLocalMaps } from './mapSource';
 import catalogo, { urlDoMapa, type MapaCatalogo } from './catalogo';
@@ -119,7 +118,7 @@ export default function MapsScreen({ onClose }: { onClose: () => void }) {
           download={downloading ? info?.download : undefined}
           busy={busy}
           error={error}
-          canDownload={(id) => isNative && (!isDesktop || id === 'goias')}
+          canDownload={() => isNative}
           onDownload={startDownload}
           onCancel={() => Maps.cancelDownload().then(refresh)}
           onRemove={remove}

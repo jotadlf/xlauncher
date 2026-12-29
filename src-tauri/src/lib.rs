@@ -8,6 +8,7 @@ mod library;
 mod maps;
 mod messages;
 mod settings;
+mod stock;
 mod sync;
 
 use settings::Settings;
@@ -82,8 +83,15 @@ pub fn run() {
             messages::msg_messages,
             messages::msg_set_open,
             messages::msg_send,
+            messages::msg_send_image,
+            messages::msg_image,
+            messages::msg_clear_chat,
+            messages::msg_received,
             messages::msg_events,
             messages::msg_debug_log,
+            stock::stock_dir,
+            stock::stock_read_all,
+            stock::stock_write,
         ])
         .build(tauri::generate_context!())
         .expect("erro ao abrir o Estoa");

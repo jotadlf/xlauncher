@@ -1,0 +1,41 @@
+diff --git a/briar-headless/src/main/java/org/briarproject/briar/headless/Router.kt b/briar-headless/src/main/java/org/briarproject/briar/headless/Router.kt
+index 579552d..34b4de1 100644
+--- a/briar-headless/src/main/java/org/briarproject/briar/headless/Router.kt
++++ b/briar-headless/src/main/java/org/briarproject/briar/headless/Router.kt
+@@ -16,6 +16,7 @@ import io.javalin.http.NotFoundResponse
+ import org.briarproject.bramble.api.contact.ContactId
+ import org.briarproject.briar.headless.blogs.BlogController
+ import org.briarproject.briar.headless.contact.ContactController
++import org.briarproject.briar.headless.estoa.EstoaController
+ import org.briarproject.briar.headless.event.WebSocketController
+ import org.briarproject.briar.headless.forums.ForumController
+ import org.briarproject.briar.headless.messaging.MessagingController
+@@ -41,7 +42,8 @@ constructor(
+     private val contactController: ContactController,
+     private val messagingController: MessagingController,
+     private val forumController: ForumController,
+-    private val blogController: BlogController
++    private val blogController: BlogController,
++    private val estoaController: EstoaController
+ ) {
+ 
+     private val logger = getLogger(Router::javaClass.name)
+@@ -99,6 +101,18 @@ constructor(
+                 path("/messages/:contactId/all") {
+                     delete { ctx -> messagingController.deleteAllMessages(ctx) }
+                 }
++                path("/estoa") {
++                    path("/messages/:contactId") {
++                        get { ctx -> estoaController.list(ctx) }
++                        post { ctx -> estoaController.send(ctx) }
++                    }
++                    path("/messages/:contactId/delete") {
++                        post { ctx -> estoaController.delete(ctx) }
++                    }
++                    path("/attachment") {
++                        get { ctx -> estoaController.attachment(ctx) }
++                    }
++                }
+                 path("/forums") {
+                     get { ctx -> forumController.list(ctx) }
+                     post { ctx -> forumController.create(ctx) }

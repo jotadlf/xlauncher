@@ -24,7 +24,7 @@ export interface MapInfo {
   source?: string | null;
   updated?: number;
   download?: DownloadState;
-  /** Mapas no aparelho (Android). O PC ainda guarda um só: sem esta lista, é o de Goiás. */
+  /** Mapas no aparelho (Android e PC). Sem esta lista (versão antiga), é o de Goiás. */
   maps?: MapFile[];
 }
 
@@ -59,7 +59,7 @@ export const Maps: MapsPlugin = isDesktop ? desktopMaps : registerPlugin<MapsPlu
 /** Mapa de Goiás gerado pelo workflow "Mapa de Goiás" (.github/workflows/mapa-goias.yml). */
 export const DEFAULT_MAP_URL = "https://github.com/jotadlf/xlauncher/releases/download/mapa-goias/goias.pmtiles";
 
-/** Lista os mapas no aparelho, também no PC (que ainda guarda um só). */
+/** Lista os mapas no aparelho. */
 export function mapsOf(i: MapInfo | null): MapFile[] {
   if (!i) return [];
   if (i.maps) return i.maps;
