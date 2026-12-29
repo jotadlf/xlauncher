@@ -31,3 +31,13 @@ button.maps-person { padding: 0; cursor: pointer; }
 .maps-fab-people { position: relative; font-size: 20px; }
 .maps-fab-count { position: absolute; top: -2px; right: -2px; background: #6fdc8c; color: #0b0b0e; font-size: 11px; font-weight: 700; border-radius: 9px; padding: 0 5px; line-height: 16px; }
 .maps-person.photo { background-size: cover; background-position: center; }
+/* Rota */
+.maps-route { position: absolute; left: 12px; right: 72px; bottom: calc(env(safe-area-inset-bottom) + 40px); z-index: 3; background: rgba(23, 24, 29, 0.97); border-radius: 14px; padding: 12px 14px; display: flex; flex-direction: column; gap: 8px; box-shadow: 0 4px 16px rgba(0, 0, 0, 0.5); }
+.maps-route-modes { display: flex; gap: 6px; flex-wrap: wrap; }
+.maps-chip { padding: 6px 12px; border-radius: 99px; background: var(--card-hi); color: var(--dim); font-size: 14px; }
+.maps-chip.on { background: var(--accent); color: #0b0b0e; font-weight: 600; }
+.maps-route-sum { font-size: 18px; }
+.maps-route .btns { display: flex; gap: 14px; flex-wrap: wrap; }
+.warn-text { color: #ffb4a8; }
+.maps-dest { width: 24px; height: 24px; border-radius: 50% 50% 50% 0; transform: rotate(-45deg); background: #ff5c5c; border: 3px solid #fff; }
+.maps-origin { width: 16px; height: 16px; border-radius: 50%; background: #6fdc8c; border: 3px solid #fff; box-shadow: 0 0 0 4px rgba(111, 220, 140, 0.3); }

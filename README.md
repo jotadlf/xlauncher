@@ -58,6 +58,12 @@ adb install -r Estoa.apk
 
 Depois: Configurações > Apps > Apps padrão > Tela inicial > Estoa (ou engrenagem do Estoa > Usar como tela inicial).
 
+## Rotas offline (Mapa, Android)
+
+- Motor: BRouter (MIT), submódulo `android/brouter` fixado num commit; o módulo Gradle `:brouter` (`android/brouter-lib`) compila só o roteamento. Perfis (carro `car-vario`, a pé `hiking-mountain`, bicicleta `trekking`) em `android/app/src/main/assets/brouter`.
+- Dados: pedaços `.rd5` de 5° x 5° do brouter.de (gerados toda semana do OpenStreetMap, com relevo), guardados no release `rotas` pelo workflow `rotas.yml`. Pacote de Goiás e DF = 4 pedaços. Lista em `src/modules/maps/routes.ts`.
+- Uso: baixar o pacote em Baixar mapas, segurar o dedo num ponto e tocar em Rota até aqui. Sai da posição do GPS ou de outro ponto escolhido. Tudo sem internet.
+
 ## Estoa para PC (Linux Mint)
 
 Mesmo código React do celular, empacotado com Tauri (`src-tauri/`). Regra: o PC copia o que o Android já tem.
@@ -109,4 +115,4 @@ Requer Node 24 e Java 21.
 
 ## Licença
 
-GPLv3 ou posterior. Ver `LICENSE`. Etapas 3 e 5 usam libkiwix e Briar (GPL).
+GPLv3 ou posterior. Ver `LICENSE`. Etapas 3 e 5 usam libkiwix e Briar (GPL). As rotas usam o BRouter (MIT).

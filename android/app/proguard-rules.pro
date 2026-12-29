@@ -57,3 +57,7 @@
 -dontwarn com.fasterxml.jackson.databind.ext.Java7SupportImpl
 -dontwarn java.beans.**
 -dontwarn javax.annotation.**
+
+# Mapas: rotas offline (BRouter, MIT)
+-keep class btools.** { *; }
+-dontwarn btools.**

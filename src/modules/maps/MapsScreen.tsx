@@ -11,6 +11,7 @@ import { buildStyle, transformRequest, registerLocalMaps } from './mapSource';
 import catalogo, { urlDoMapa, type MapaCatalogo } from './catalogo';
 import { loadPoints, loadView, savePoints, saveView, type SavedPoint } from './storage';
 import { search, type Hit } from './search';
+import { arquivosDoPacote, km, pacotesRotas, PERFIS, Routes, routesSupported, tempo, type PacoteRotas, type Perfil, type RouteDownload, type RouteFile, type RouteResult } from './routes';
 
 const mb = (n: number) => (n >= 1e9 ? (n / 1073741824).toFixed(1).replace('.', ',') + ' GB' : Math.max(1, Math.round(n / 1048576)) + ' MB');
 
@@ -20,6 +21,8 @@ export default function MapsScreen({ onClose }: { onClose: () => void }) {
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [view, setView] = useState<'mapa' | 'baixar'>('mapa');
+  const [rfiles, setRfiles] = useState<RouteFile[]>([]);
+  const [rdl, setRdl] = useState<RouteDownload | undefined>();
 
   const refresh = useCallback(async () => {
     if (!isNative) {
@@ -33,6 +36,16 @@ export default function MapsScreen({ onClose }: { onClose: () => void }) {
     } catch (e) {
       setError(String((e as Error).message ?? e));
     }
+    if (routesSupported) {
+      try {
+        const r = await Routes.info();
+        setRfiles(r.files);
+        setRdl(r.download && (r.download.status === 'baixando' || r.download.status === 'pausado') ? r.download : undefined);
+        if (r.download?.status === 'erro') setError('O download das rotas falhou. Confira a internet e tente de novo.');
+      } catch (e) {
+        setError(String((e as Error).message ?? e));
+      }
+    }
   }, []);
 
   useEffect(() => {
@@ -42,10 +55,10 @@ export default function MapsScreen({ onClose }: { onClose: () => void }) {
   // Enquanto baixa, atualiza o andamento.
   const downloading = !!info?.download && (info.download.status === 'baixando' || info.download.status === 'pausado');
   useEffect(() => {
-    if (!downloading) return;
+    if (!downloading && !rdl) return;
     const t = setInterval(refresh, 1000);
     return () => clearInterval(t);
-  }, [downloading, refresh]);
+  }, [downloading, !!rdl, refresh]);
 
   const startDownload = async (m: MapaCatalogo) => {
     setError(null);
@@ -55,6 +68,21 @@ export default function MapsScreen({ onClose }: { onClose: () => void }) {
     } catch (e) {
       setError(String((e as Error).message ?? e));
     }
+  };
+
+  const startRoutes = async (p: PacoteRotas) => {
+    setError(null);
+    try {
+      await Routes.download({ id: p.id, files: arquivosDoPacote(p) });
+      await refresh();
+    } catch (e) {
+      setError(String((e as Error).message ?? e));
+    }
+  };
+
+  const removeRoutes = async (p: PacoteRotas) => {
+    await Routes.remove({ names: arquivosDoPacote(p).map((f) => f.name) });
+    refresh();
   };
 
   const pick = async () => {
@@ -124,6 +152,7 @@ export default function MapsScreen({ onClose }: { onClose: () => void }) {
           onCancel={() => Maps.cancelDownload().then(refresh)}
           onRemove={remove}
           onPick={pick}
+          routes={routesSupported ? { files: rfiles, download: rdl, onDownload: startRoutes, onRemove: removeRoutes, onCancel: () => Routes.cancelDownload().then(refresh) } : undefined}
         />
       )}
     </div>
@@ -142,6 +171,7 @@ function Catalog(p: {
   onCancel: () => void;
   onRemove: (id: string) => void;
   onPick: () => void;
+  routes?: RoutesCatalog;
 }) {
   const [confirm, setConfirm] = useState<string | null>(null);
   const have = new Map(p.files.map((f) => [f.id, f]));
@@ -191,6 +221,7 @@ function Catalog(p: {
         {total > 0 && ` No aparelho: ${mb(total)}.`}
       </div>
       {p.error && <div className="warn">{p.error}</div>}
+      {p.routes && <RoutePacks {...p.routes} busy={!!dl} />}
       {GRUPOS.map((g) => (
         <div key={g} className="field">
           <div className="section">{g.toUpperCase()}</div>
@@ -212,6 +243,58 @@ function Catalog(p: {
         </div>
       </div>
       <div className="row-sub pad">Dados: © colaboradores do OpenStreetMap (ODbL), no formato da Protomaps.</div>
+    </div>
+  );
+}
+
+interface RoutesCatalog {
+  files: RouteFile[];
+  download?: RouteDownload;
+  onDownload: (p: PacoteRotas) => void;
+  onRemove: (p: PacoteRotas) => void;
+  onCancel: () => void;
+}
+
+function RoutePacks(p: RoutesCatalog & { busy: boolean }) {
+  const [confirm, setConfirm] = useState<string | null>(null);
+  const have = new Map(p.files.map((f) => [f.name, f]));
+  return (
+    <div className="field">
+      <div className="section">ROTAS (NAVEGAÇÃO SEM INTERNET)</div>
+      {pacotesRotas.map((r) => {
+        const files = r.pedacos.map((n) => have.get(n + '.rd5'));
+        const all = files.every(Boolean);
+        const some = files.some(Boolean);
+        const size = files.reduce((t, f) => t + (f?.size ?? 0), 0);
+        const mine = p.download && p.download.id === r.id;
+        return (
+          <div className="card maps-row" key={r.id}>
+            <div className="row-main">
+              <div className="row-title">{r.nome}</div>
+              <div className="row-sub">
+                {all ? `No aparelho · ${mb(size)}` : some ? `Incompleto · ${mb(size)}` : r.size ? mb(r.size) : 'Tamanho aparece ao baixar'}
+                {r.nota ? ` · ${r.nota}` : ''}
+              </div>
+              {mine && p.download && <Progress d={p.download as DownloadState} onCancel={p.onCancel} />}
+            </div>
+            {!mine &&
+              (all ? (
+                <button
+                  className={'text-btn' + (confirm === r.id ? ' danger' : '')}
+                  data-nav
+                  onClick={() => (confirm === r.id ? (setConfirm(null), p.onRemove(r)) : setConfirm(r.id))}
+                >
+                  {confirm === r.id ? 'Apagar mesmo?' : 'Apagar'}
+                </button>
+              ) : (
+                <button className="btn" data-nav disabled={!!p.download || p.busy} onClick={() => p.onDownload(r)}>
+                  Baixar
+                </button>
+              ))}
+          </div>
+        );
+      })}
+      <div className="row-sub pad">Com o pacote, segure o dedo num ponto do mapa e toque em Rota até aqui.</div>
     </div>
   );
 }
@@ -256,6 +339,18 @@ function MapView({ ids, file }: { ids: string[]; file?: File }) {
   const [showList, setShowList] = useState(false);
   const [mapError, setMapError] = useState<string | null>(null);
 
+  // Rota: destino, partida (GPS ou ponto no mapa), meio de transporte
+  const [dest, setDest] = useState<RoutePoint | null>(null);
+  const [origin, setOrigin] = useState<RoutePoint | 'gps'>('gps');
+  const [perfil, setPerfil] = useState<Perfil>(() => (localStorage.getItem('estoa.maps.perfil') as Perfil) || 'car');
+  const [route, setRoute] = useState<RouteResult | null>(null);
+  const [routing, setRouting] = useState(false);
+  const [routeErr, setRouteErr] = useState<string | null>(null);
+  const [pickOrigin, setPickOrigin] = useState(false);
+  const pickOriginRef = useRef(false);
+  pickOriginRef.current = pickOrigin;
+  const routeMarkers = useRef<Marker[]>([]);
+
   // Cria o mapa
   useEffect(() => {
     registerLocalMaps(ids, file);
@@ -290,11 +385,19 @@ function MapView({ ids, file }: { ids: string[]; file?: File }) {
       clear();
       if (e.originalEvent.touches.length !== 1) return;
       const at = e.lngLat;
-      timer = setTimeout(() => setPending({ lat: at.lat, lon: at.lng }), 600);
+      timer = setTimeout(() => pressAt(at.lat, at.lng), 600);
     });
     map.on('touchmove', clear);
     map.on('touchend', clear);
-    map.on('contextmenu', (e) => setPending({ lat: e.lngLat.lat, lon: e.lngLat.lng }));
+    map.on('contextmenu', (e) => pressAt(e.lngLat.lat, e.lngLat.lng));
+    // Escolhendo a partida da rota: o ponto segurado vira a partida
+    function pressAt(lat: number, lon: number) {
+      if (pickOriginRef.current) {
+        pickOriginRef.current = false;
+        setPickOrigin(false);
+        setOrigin({ lat, lon, name: 'Ponto no mapa' });
+      } else setPending({ lat, lon });
+    }
 
     mapRef.current = map;
     return () => {
@@ -405,10 +508,11 @@ function MapView({ ids, file }: { ids: string[]; file?: File }) {
     if (follow.current) map.easeTo({ center: [fix.lon, fix.lat], zoom: Math.max(map.getZoom(), 15), duration: 500 });
   }, [fix]);
 
-  const locate = async () => {
-    follow.current = true;
+  const locate = () => startGps(true);
+  const startGps = async (follows: boolean) => {
+    follow.current = follows;
     setGpsMsg(null);
-    if (fix && mapRef.current) mapRef.current.easeTo({ center: [fix.lon, fix.lat], zoom: Math.max(mapRef.current.getZoom(), 15) });
+    if (follows && fix && mapRef.current) mapRef.current.easeTo({ center: [fix.lon, fix.lat], zoom: Math.max(mapRef.current.getZoom(), 15) });
     if (gps !== 'off') return;
     setGps('waiting');
     try {
@@ -463,6 +567,111 @@ function MapView({ ids, file }: { ids: string[]; file?: File }) {
 
   const zoom = (d: number) => mapRef.current?.easeTo({ zoom: mapRef.current.getZoom() + d, duration: 250 });
 
+  // ---------- rota ----------
+  const hasFix = !!fix;
+  const fixRef = useRef<Fix | null>(null);
+  fixRef.current = fix;
+  const routeTo = (p: RoutePoint) => {
+    setRouteErr(null);
+    setRoute(null);
+    setDest(p);
+    if (origin === 'gps' && !fixRef.current) startGps(false);
+  };
+  const closeRoute = () => {
+    setDest(null);
+    setRoute(null);
+    setRouteErr(null);
+    setPickOrigin(false);
+    setOrigin('gps');
+  };
+  const choosePerfil = (p: Perfil) => {
+    setPerfil(p);
+    localStorage.setItem('estoa.maps.perfil', p);
+  };
+
+  // Calcula quando muda destino, partida, meio ou quando o GPS acha a posição
+  useEffect(() => {
+    if (!dest) return;
+    const from = origin === 'gps' ? (fixRef.current ? { lat: fixRef.current.lat, lon: fixRef.current.lon } : null) : origin;
+    if (!from) return;
+    if (!routesSupported) {
+      setRouteErr('Rotas offline por enquanto só no celular.');
+      return;
+    }
+    let live = true;
+    setRouting(true);
+    setRouteErr(null);
+    Routes.route({ from, to: { lat: dest.lat, lon: dest.lon }, profile: perfil })
+      .then((r) => {
+        if (!live) return;
+        setRoute(r);
+        // Mostra a rota inteira
+        const map = mapRef.current;
+        if (map && r.coords.length >= 4) {
+          const b = new maplibregl.LngLatBounds();
+          for (let i = 0; i < r.coords.length; i += 2) b.extend([r.coords[i], r.coords[i + 1]]);
+          follow.current = false;
+          map.fitBounds(b, { padding: { top: 90, bottom: 200, left: 50, right: 80 }, maxZoom: 16, duration: 600 });
+        }
+      })
+      .catch((e: { message?: string }) => live && (setRoute(null), setRouteErr(e.message ?? 'Não deu para calcular a rota.')))
+      .finally(() => live && setRouting(false));
+    return () => {
+      live = false;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [dest, origin, perfil, origin === 'gps' && hasFix]);
+
+  // Desenha a linha da rota e os marcadores de partida e chegada
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map) return;
+    const draw = () => {
+      const data = {
+        type: 'FeatureCollection' as const,
+        features: route
+          ? [
+              {
+                type: 'Feature' as const,
+                properties: {},
+                geometry: { type: 'LineString' as const, coordinates: pairs(route.coords) },
+              },
+            ]
+          : [],
+      };
+      const src = map.getSource('estoa-rota') as maplibregl.GeoJSONSource | undefined;
+      if (src) src.setData(data);
+      else {
+        map.addSource('estoa-rota', { type: 'geojson', data });
+        map.addLayer({ id: 'estoa-rota-borda', type: 'line', source: 'estoa-rota', layout: { 'line-join': 'round', 'line-cap': 'round' }, paint: { 'line-color': '#0b3a66', 'line-width': 9 } });
+        map.addLayer({ id: 'estoa-rota', type: 'line', source: 'estoa-rota', layout: { 'line-join': 'round', 'line-cap': 'round' }, paint: { 'line-color': '#4fb3ff', 'line-width': 5 } });
+      }
+    };
+    try {
+      draw();
+    } catch {
+      map.once('idle', () => {
+        try {
+          draw();
+        } catch {
+          /* mapa fechado */
+        }
+      });
+    }
+    routeMarkers.current.forEach((m) => m.remove());
+    routeMarkers.current = [];
+    if (dest) {
+      const el = document.createElement('div');
+      el.className = 'maps-dest';
+      routeMarkers.current.push(new maplibregl.Marker({ element: el, anchor: 'bottom' }).setLngLat([dest.lon, dest.lat]).addTo(map));
+    }
+    if (dest && origin !== 'gps') {
+      const el = document.createElement('div');
+      el.className = 'maps-origin';
+      routeMarkers.current.push(new maplibregl.Marker({ element: el }).setLngLat([origin.lon, origin.lat]).addTo(map));
+    }
+  }, [route, dest, origin]);
+
   const sorted = useMemo(() => [...points].sort((a, b) => a.name.localeCompare(b.name, 'pt-BR')), [points]);
 
   return (
@@ -504,7 +713,7 @@ function MapView({ ids, file }: { ids: string[]; file?: File }) {
         </button>
       </div>
 
-      {(gpsMsg || gps === 'waiting' || mapError) && (
+      {!dest && (gpsMsg || gps === 'waiting' || mapError) && (
         <div className="maps-toast">
           {mapError ?? gpsMsg ?? 'Procurando o GPS… a céu aberto é mais rápido.'}
           {gpsMsg && isNative && /desligada/.test(gpsMsg) && (
@@ -512,10 +721,47 @@ function MapView({ ids, file }: { ids: string[]; file?: File }) {
           )}
         </div>
       )}
-      {fix && gps === 'on' && !gpsMsg && (
+      {!dest && fix && gps === 'on' && !gpsMsg && (
         <div className="maps-toast small">
           {fix.lat.toFixed(5)}, {fix.lon.toFixed(5)}
           {fix.accuracy ? ` · ±${Math.round(fix.accuracy)} m` : ''}
+        </div>
+      )}
+
+      {dest && (
+        <div className="maps-route">
+          <div className="maps-route-modes">
+            {PERFIS.map((p) => (
+              <button key={p.id} className={'maps-chip' + (perfil === p.id ? ' on' : '')} data-nav onClick={() => choosePerfil(p.id)}>
+                {p.nome}
+              </button>
+            ))}
+          </div>
+          {pickOrigin ? (
+            <div className="row-sub">Segure o dedo no mapa onde a rota começa.</div>
+          ) : routing ? (
+            <div className="row-sub">Calculando a rota…</div>
+          ) : routeErr ? (
+            <div className="row-sub warn-text">{routeErr}</div>
+          ) : route ? (
+            <div className="maps-route-sum">
+              <b>{tempo(route.seconds)}</b> · {km(route.meters)}
+              {route.ascend > 20 ? <span className="row-sub"> · sobe {route.ascend} m</span> : null}
+            </div>
+          ) : origin === 'gps' && !hasFix ? (
+            <div className="row-sub">{gpsMsg ?? 'Procurando o GPS para saber de onde sair…'}</div>
+          ) : null}
+          <div className="row-sub">
+            De: {origin === 'gps' ? 'Minha posição' : origin.name} · Para: {dest.name}
+          </div>
+          <div className="btns">
+            {origin === 'gps' ? (
+              <button className="text-btn" data-nav onClick={() => setPickOrigin(true)}>Sair de outro ponto</button>
+            ) : (
+              <button className="text-btn" data-nav onClick={() => { setOrigin('gps'); if (!fixRef.current) startGps(false); }}>Sair da minha posição</button>
+            )}
+            <button className="text-btn" data-nav onClick={closeRoute}>Fechar rota</button>
+          </div>
         </div>
       )}
 
@@ -525,6 +771,7 @@ function MapView({ ids, file }: { ids: string[]; file?: File }) {
             <input className="input" data-nav autoFocus placeholder="Nome (ex.: casa, água, ponto de encontro)" value={name} onChange={(e) => setName(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && savePending()} />
             <div className="btns">
               <button className="btn" data-nav onClick={savePending}>Salvar</button>
+              <button className="btn ghost" data-nav onClick={() => { routeTo({ lat: pending.lat, lon: pending.lon, name: name.trim() || 'Ponto no mapa' }); setPending(null); setName(''); }}>Rota até aqui</button>
               <button className="btn ghost" data-nav onClick={() => setPending(null)}>Cancelar</button>
             </div>
           </div>
@@ -534,6 +781,7 @@ function MapView({ ids, file }: { ids: string[]; file?: File }) {
       {selected && (
         <Sheet title={`${selected.name} · ${selected.lat.toFixed(5)}, ${selected.lon.toFixed(5)}`} onClose={() => setSelected(null)}>
           <SheetItem onClick={() => { go({ kind: 'Ponto salvo', name: selected.name, lat: selected.lat, lon: selected.lon, zoom: 16 }); setSelected(null); }}>Centralizar</SheetItem>
+          <SheetItem onClick={() => { routeTo({ lat: selected.lat, lon: selected.lon, name: selected.name }); setSelected(null); }}>Rota até aqui</SheetItem>
           <SheetItem onClick={() => removePoint(selected)}>Apagar ponto</SheetItem>
         </Sheet>
       )}
@@ -552,6 +800,7 @@ function MapView({ ids, file }: { ids: string[]; file?: File }) {
       {person && (
         <Sheet title={`${person.name} · ${agoText(person.time)}${person.acc ? ` · ±${person.acc} m` : ''}`} onClose={() => setPerson(null)}>
           <SheetItem onClick={() => { centerOn(person); setPerson(null); }}>Centralizar</SheetItem>
+          <SheetItem onClick={() => { routeTo({ lat: person.lat, lon: person.lon, name: person.name }); setPerson(null); }}>Rota até aqui</SheetItem>
           <SheetItem onClick={() => { openChat(person.id); setPerson(null); }}>Abrir conversa</SheetItem>
         </Sheet>
       )}
@@ -568,6 +817,19 @@ function MapView({ ids, file }: { ids: string[]; file?: File }) {
       )}
     </div>
   );
+}
+
+interface RoutePoint {
+  lat: number;
+  lon: number;
+  name: string;
+}
+
+/** [lon, lat, lon, lat...] → [[lon, lat], ...] */
+function pairs(c: number[]) {
+  const out: [number, number][] = [];
+  for (let i = 0; i + 1 < c.length; i += 2) out.push([c[i], c[i + 1]]);
+  return out;
 }
 
 interface PersonLoc {
