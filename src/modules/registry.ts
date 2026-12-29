@@ -1,5 +1,6 @@
 import type { EstoaModule } from './types';
 import { BookIcon, ChatIcon, MapIcon, SyncIcon } from './icons';
+import { MessagesScreen } from './messages/MessagesScreen';
 
 /**
  * Módulos offline. Cada etapa troca o placeholder pela tela real
@@ -37,6 +38,7 @@ export const modules: EstoaModule[] = [
     subtitle: 'Conversas criptografadas',
     stage: 5,
     icon: ChatIcon,
+    Screen: MessagesScreen,
     planned: ['Núcleo Briar (Bramble) com Tor', 'Tudo salvo no celular', 'Caixa de correio no Note 11'],
   },
 ];

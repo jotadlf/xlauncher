@@ -23,3 +23,34 @@
 # Capacitor: manter plugins nativos (chamados por reflexão)
 -keep class com.atx.estoa.** { *; }
 -keep @com.getcapacitor.annotation.CapacitorPlugin public class * { *; }
+
+# --- Etapa 5: núcleo do Briar (regras do briar-android, sem as de interface) ---
+-dontobfuscate
+-keepattributes SourceFile, LineNumberTable, *Annotation*, Signature, InnerClasses, EnclosingMethod
+-keep,includedescriptorclasses class org.briarproject.** { *; }
+-keep class javax.inject.**
+-keep class org.h2.Driver { *; }
+-keep class org.h2.engine.Engine { *; }
+-keep class org.h2.store.fs.** { *; }
+-keep class org.h2.mvstore.db.MVTableEngine { *; }
+-dontwarn org.h2.**
+-dontnote org.h2.**
+-keep class dagger.** { *; }
+-dontwarn dagger.**
+-keep class net.i2p.crypto.eddsa.** { *; }
+-keep class org.whispersystems.curve25519.** { *; }
+-keep interface com.fasterxml.jackson.databind.annotation.JsonSerialize
+-keep @com.fasterxml.jackson.databind.annotation.JsonSerialize class * { *; }
+-keep class com.rometools.rome.feed.synd.impl.** { *; }
+-keep class com.rometools.rome.io.impl.** { *; }
+-dontwarn javax.xml.stream.**
+-dontwarn org.jaxen.**
+-dontwarn java.nio.**
+-dontwarn org.codehaus.mojo.animal_sniffer.IgnoreJRERequirement
+-dontwarn org.slf4j.impl.**
+-dontwarn org.conscrypt.**
+-dontwarn sun.security.x509.X509Key
+-dontwarn sun.misc.Unsafe
+-dontwarn com.fasterxml.jackson.databind.ext.Java7SupportImpl
+-dontwarn java.beans.**
+-dontwarn javax.annotation.**

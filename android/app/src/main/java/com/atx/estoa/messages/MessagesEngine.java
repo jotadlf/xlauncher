@@ -1,0 +1,490 @@
+package com.atx.estoa.messages;
+
+import android.app.NotificationChannel;
+import android.app.NotificationManager;
+import android.app.PendingIntent;
+import android.content.Context;
+import android.content.Intent;
+import android.os.Build;
+import android.util.Base64;
+
+import androidx.core.app.NotificationCompat;
+import androidx.core.content.ContextCompat;
+
+import com.atx.estoa.EstoaApp;
+import com.atx.estoa.MainActivity;
+import com.atx.estoa.R;
+import com.getcapacitor.JSArray;
+import com.getcapacitor.JSObject;
+
+import org.briarproject.bramble.api.Consumer;
+import org.briarproject.bramble.api.FormatException;
+import org.briarproject.bramble.api.UnsupportedVersionException;
+import org.briarproject.bramble.api.contact.Contact;
+import org.briarproject.bramble.api.contact.ContactId;
+import org.briarproject.bramble.api.contact.PendingContact;
+import org.briarproject.bramble.api.contact.PendingContactId;
+import org.briarproject.bramble.api.contact.PendingContactState;
+import org.briarproject.bramble.api.contact.event.ContactAddedEvent;
+import org.briarproject.bramble.api.contact.event.ContactRemovedEvent;
+import org.briarproject.bramble.api.contact.event.PendingContactAddedEvent;
+import org.briarproject.bramble.api.contact.event.PendingContactRemovedEvent;
+import org.briarproject.bramble.api.contact.event.PendingContactStateChangedEvent;
+import org.briarproject.bramble.api.crypto.DecryptionException;
+import org.briarproject.bramble.api.crypto.DecryptionResult;
+import org.briarproject.bramble.api.crypto.SecretKey;
+import org.briarproject.bramble.api.db.ContactExistsException;
+import org.briarproject.bramble.api.db.PendingContactExistsException;
+import org.briarproject.bramble.api.event.Event;
+import org.briarproject.bramble.api.event.EventListener;
+import org.briarproject.bramble.api.lifecycle.LifecycleManager.LifecycleState;
+import org.briarproject.bramble.api.lifecycle.LifecycleManager.StartResult;
+import org.briarproject.bramble.api.mailbox.MailboxPairingState;
+import org.briarproject.bramble.api.mailbox.MailboxPairingTask;
+import org.briarproject.bramble.api.mailbox.MailboxStatus;
+import org.briarproject.bramble.api.mailbox.event.OwnMailboxConnectionStatusEvent;
+import org.briarproject.bramble.api.plugin.LanTcpConstants;
+import org.briarproject.bramble.api.plugin.Plugin;
+import org.briarproject.bramble.api.plugin.TorConstants;
+import org.briarproject.bramble.api.plugin.event.ContactConnectedEvent;
+import org.briarproject.bramble.api.plugin.event.ContactDisconnectedEvent;
+import org.briarproject.bramble.api.plugin.event.TransportStateEvent;
+import org.briarproject.bramble.api.sync.GroupId;
+import org.briarproject.bramble.api.sync.MessageId;
+import org.briarproject.bramble.api.sync.event.MessagesAckedEvent;
+import org.briarproject.bramble.api.sync.event.MessagesSentEvent;
+import org.briarproject.bramble.api.Pair;
+import org.briarproject.briar.api.client.MessageTracker.GroupCount;
+import org.briarproject.briar.api.conversation.ConversationMessageHeader;
+import org.briarproject.briar.api.conversation.event.ConversationMessageReceivedEvent;
+import org.briarproject.briar.api.messaging.PrivateMessage;
+import org.briarproject.briar.api.messaging.PrivateMessageFormat;
+import org.briarproject.briar.api.messaging.PrivateMessageHeader;
+
+import java.security.GeneralSecurityException;
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.Collections;
+import java.util.List;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+
+import static java.util.Collections.emptyList;
+import static org.briarproject.briar.api.messaging.PrivateMessageFormat.TEXT_IMAGES;
+import static org.briarproject.briar.api.messaging.PrivateMessageFormat.TEXT_ONLY;
+
+/**
+ * Ponte entre a tela do Estoa e o núcleo do Briar. Tudo que mexe no banco
+ * roda numa thread própria. Nada sai do aparelho além do que o próprio
+ * protocolo do Briar manda (pelo Tor ou pelo Wi-Fi local).
+ */
+public final class MessagesEngine implements EventListener {
+
+	public interface Listener {
+		void onChanged(String what, JSObject data);
+	}
+
+	public interface Result<T> {
+		T run() throws Exception;
+	}
+
+	public interface Callback<T> {
+		void done(T value, String error);
+	}
+
+	static final String CHANNEL_MSG = "estoa_messages";
+	static final String CHANNEL_SERVICE = "estoa_messages_service";
+
+	private static MessagesEngine instance;
+
+	public static synchronized MessagesEngine get(Context ctx) {
+		if (instance == null) instance = new MessagesEngine(ctx.getApplicationContext());
+		return instance;
+	}
+
+	private final Context app;
+	private final MessagesComponent c;
+	private final ExecutorService worker = Executors.newSingleThreadExecutor();
+	private volatile Listener listener;
+	private volatile boolean starting = false;
+	private volatile String error = null;
+	/** Conversa aberta na tela: não notifica mensagens dela. */
+	private volatile int openContact = -1;
+	private MailboxPairingTask pairing;
+	private final Consumer<MailboxPairingState> pairingObserver = this::onPairing;
+
+	private MessagesEngine(Context app) {
+		this.app = app;
+		this.c = ((EstoaApp) app).getMessagesComponent();
+		c.eventBus().addListener(this);
+		createChannels();
+	}
+
+	public void setListener(Listener l) {
+		listener = l;
+	}
+
+	public void setOpenContact(int id) {
+		openContact = id;
+		if (id >= 0) {
+			NotificationManager nm = app.getSystemService(NotificationManager.class);
+			if (nm != null) nm.cancel(1000 + id);
+		}
+	}
+
+	public <T> void async(Result<T> r, Callback<T> cb) {
+		worker.execute(() -> {
+			try {
+				cb.done(r.run(), null);
+			} catch (Exception e) {
+				cb.done(null, e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage());
+			}
+		});
+	}
+
+	// ---------- Conta e ligar ----------
+
+	/** no_account | locked | starting | running | error */
+	public String state() {
+		LifecycleState s = c.lifecycleManager().getLifecycleState();
+		if (s == LifecycleState.RUNNING) return "running";
+		if (error != null) return "error";
+		if (starting || s.isAfter(LifecycleState.CREATED)) return "starting";
+		return c.accountManager().accountExists() ? "locked" : "no_account";
+	}
+
+	public JSObject status() {
+		JSObject o = new JSObject();
+		o.put("state", state());
+		o.put("error", error);
+		o.put("lifecycle", c.lifecycleManager().getLifecycleState().name());
+		if ("running".equals(state())) {
+			o.put("tor", pluginState(TorConstants.ID));
+			o.put("wifi", pluginState(LanTcpConstants.ID));
+		}
+		return o;
+	}
+
+	private String pluginState(org.briarproject.bramble.api.plugin.TransportId id) {
+		Plugin p = c.pluginManager().getPlugin(id);
+		return p == null ? "NONE" : p.getState().name();
+	}
+
+	public void createAccount(String name, String password) throws Exception {
+		if (c.accountManager().accountExists()) throw new Exception("Perfil já existe");
+		if (!c.accountManager().createAccount(name, password))
+			throw new Exception("Não deu para criar o perfil");
+		startService();
+	}
+
+	public void signIn(String password) throws Exception {
+		try {
+			c.accountManager().signIn(password);
+		} catch (DecryptionException e) {
+			if (e.getDecryptionResult() == DecryptionResult.INVALID_PASSWORD)
+				throw new Exception("Senha errada");
+			throw new Exception("Não deu para abrir: " + e.getDecryptionResult());
+		}
+		startService();
+	}
+
+	private void startService() {
+		error = null;
+		starting = true;
+		changed("state");
+		ContextCompat.startForegroundService(app, new Intent(app, MessagesService.class));
+	}
+
+	/** Chamado pelo serviço, numa thread própria. */
+	void runLifecycle() {
+		SecretKey key = c.accountManager().getDatabaseKey();
+		if (key == null) {
+			starting = false;
+			changed("state");
+			return;
+		}
+		StartResult r = c.lifecycleManager().startServices(key);
+		if (r == StartResult.SUCCESS || r == StartResult.ALREADY_RUNNING) {
+			try {
+				c.lifecycleManager().waitForStartup();
+			} catch (InterruptedException e) {
+				Thread.currentThread().interrupt();
+			}
+		} else {
+			error = "Falha ao ligar: " + r.name();
+		}
+		starting = false;
+		changed("state");
+	}
+
+	/** Desliga tudo. O Briar não religa no mesmo processo, então o Estoa reinicia. */
+	public void shutdown() {
+		worker.execute(() -> {
+			app.stopService(new Intent(app, MessagesService.class));
+			c.lifecycleManager().stopServices();
+			try {
+				c.lifecycleManager().waitForShutdown();
+			} catch (InterruptedException ignored) {
+			}
+			android.os.Process.killProcess(android.os.Process.myPid());
+		});
+	}
+
+	// ---------- Perfil e contatos ----------
+
+	public JSObject profile() throws Exception {
+		JSObject o = new JSObject();
+		o.put("name", c.identityManager().getLocalAuthor().getName());
+		o.put("link", c.contactManager().getHandshakeLink());
+		return o;
+	}
+
+	public JSObject contacts() throws Exception {
+		JSArray list = new JSArray();
+		List<Contact> all = new ArrayList<>(c.contactManager().getContacts());
+		List<JSObject> rows = new ArrayList<>();
+		for (Contact ct : all) {
+			GroupCount gc = c.conversationManager().getGroupCount(ct.getId());
+			JSObject o = new JSObject();
+			o.put("id", ct.getId().getInt());
+			o.put("name", ct.getAlias() != null ? ct.getAlias() : ct.getAuthor().getName());
+			o.put("realName", ct.getAuthor().getName());
+			o.put("connected", c.connectionRegistry().isConnected(ct.getId()));
+			o.put("unread", gc.getUnreadCount());
+			o.put("count", gc.getMsgCount());
+			o.put("last", gc.getLatestMsgTime());
+			rows.add(o);
+		}
+		Collections.sort(rows, (a, b) -> Long.compare(b.optLong("last"), a.optLong("last")));
+		for (JSObject o : rows) list.put(o);
+
+		JSArray pending = new JSArray();
+		Collection<Pair<PendingContact, PendingContactState>> ps = c.contactManager().getPendingContacts();
+		for (Pair<PendingContact, PendingContactState> p : ps) {
+			JSObject o = new JSObject();
+			o.put("id", Base64.encodeToString(p.getFirst().getId().getBytes(), Base64.NO_WRAP | Base64.URL_SAFE));
+			o.put("alias", p.getFirst().getAlias());
+			o.put("state", p.getSecond().name());
+			o.put("time", p.getFirst().getTimestamp());
+			pending.put(o);
+		}
+		JSObject r = new JSObject();
+		r.put("contacts", list);
+		r.put("pending", pending);
+		return r;
+	}
+
+	public void addContact(String link, String alias) throws Exception {
+		String own = c.contactManager().getHandshakeLink();
+		if (link.trim().equals(own)) throw new Exception("Esse é o seu próprio link");
+		try {
+			c.contactManager().addPendingContact(link.trim(), alias.trim());
+		} catch (UnsupportedVersionException e) {
+			throw new Exception("Link de uma versão que o Estoa não conhece");
+		} catch (FormatException e) {
+			throw new Exception("Link inválido");
+		} catch (GeneralSecurityException e) {
+			throw new Exception("Link inválido (chave)");
+		} catch (ContactExistsException e) {
+			throw new Exception("Essa pessoa já é contato");
+		} catch (PendingContactExistsException e) {
+			throw new Exception("Esse link já está esperando");
+		}
+	}
+
+	public void removePending(String id) throws Exception {
+		byte[] b = Base64.decode(id, Base64.NO_WRAP | Base64.URL_SAFE);
+		c.contactManager().removePendingContact(new PendingContactId(b));
+	}
+
+	public void removeContact(int id) throws Exception {
+		c.contactManager().removeContact(new ContactId(id));
+	}
+
+	public void renameContact(int id, String alias) throws Exception {
+		String a = alias == null || alias.trim().isEmpty() ? null : alias.trim();
+		c.contactManager().setContactAlias(new ContactId(id), a);
+	}
+
+	// ---------- Conversa ----------
+
+	public JSObject messages(int id) throws Exception {
+		ContactId cid = new ContactId(id);
+		List<ConversationMessageHeader> hs = new ArrayList<>(c.conversationManager().getMessageHeaders(cid));
+		Collections.sort(hs, (a, b) -> Long.compare(a.getTimestamp(), b.getTimestamp()));
+		JSArray list = new JSArray();
+		for (ConversationMessageHeader h : hs) {
+			JSObject o = new JSObject();
+			o.put("id", Base64.encodeToString(h.getId().getBytes(), Base64.NO_WRAP | Base64.URL_SAFE));
+			o.put("time", h.getTimestamp());
+			o.put("local", h.isLocal());
+			o.put("sent", h.isSent());
+			o.put("seen", h.isSeen());
+			if (h instanceof PrivateMessageHeader) {
+				PrivateMessageHeader p = (PrivateMessageHeader) h;
+				o.put("kind", "text");
+				o.put("text", p.hasText() ? c.messagingManager().getMessageText(h.getId()) : null);
+				o.put("attachments", p.getAttachmentHeaders().size());
+			} else {
+				o.put("kind", "other");
+			}
+			if (!h.isLocal() && !h.isRead())
+				c.conversationManager().setReadFlag(h.getGroupId(), h.getId(), true);
+			list.put(o);
+		}
+		JSObject r = new JSObject();
+		r.put("messages", list);
+		return r;
+	}
+
+	public void send(int id, String text) throws Exception {
+		ContactId cid = new ContactId(id);
+		Contact ct = c.contactManager().getContact(cid);
+		GroupId g = c.messagingManager().getContactGroup(ct).getId();
+		c.transactionManager().transaction(false, txn -> {
+			PrivateMessageFormat f = c.messagingManager().getContactMessageFormat(txn, cid);
+			long ts = c.conversationManager().getTimestampForOutgoingMessage(txn, cid);
+			PrivateMessage m;
+			try {
+				if (f == TEXT_ONLY) {
+					m = c.privateMessageFactory().createLegacyPrivateMessage(g, ts, text);
+				} else if (f == TEXT_IMAGES) {
+					m = c.privateMessageFactory().createPrivateMessage(g, ts, text, emptyList());
+				} else {
+					long timer = c.autoDeleteManager().getAutoDeleteTimer(txn, cid, ts);
+					m = c.privateMessageFactory().createPrivateMessage(g, ts, text, emptyList(), timer);
+				}
+			} catch (FormatException e) {
+				throw new AssertionError(e);
+			}
+			c.messagingManager().addLocalMessage(txn, m);
+		});
+	}
+
+	// ---------- Caixa postal (Briar Mailbox) ----------
+
+	public JSObject mailbox() throws Exception {
+		JSObject o = new JSObject();
+		boolean paired = c.transactionManager().transactionWithResult(true, txn -> c.mailboxManager().isPaired(txn));
+		o.put("paired", paired);
+		if (paired) {
+			MailboxStatus s = c.transactionManager().transactionWithResult(true, txn -> c.mailboxManager().getMailboxStatus(txn));
+			o.put("lastSuccess", s.getTimeOfLastSuccess());
+			o.put("lastAttempt", s.getTimeOfLastAttempt());
+			o.put("failures", s.getAttemptsSinceSuccess());
+			o.put("problem", s.hasProblem(c.clock().currentTimeMillis()));
+		}
+		return o;
+	}
+
+	/** Aceita o texto do QR do Briar Mailbox ou o link briar-mailbox:// que ele mostra. */
+	public void pairMailbox(String text) throws Exception {
+		String t = text.trim();
+		String payload = t.toLowerCase().startsWith("briar-mailbox://")
+				? c.mailboxManager().convertBase32Payload(t) : t;
+		MailboxPairingTask task = c.mailboxManager().startPairingTask(payload);
+		synchronized (this) {
+			pairing = task;
+		}
+		task.addObserver(pairingObserver);
+	}
+
+	private void onPairing(MailboxPairingState s) {
+		JSObject o = new JSObject();
+		o.put("state", s.getClass().getSimpleName());
+		changed("mailboxPairing", o);
+		if (!(s instanceof MailboxPairingState.Pending)) {
+			synchronized (this) {
+				if (pairing != null) pairing.removeObserver(pairingObserver);
+				pairing = null;
+			}
+			changed("mailbox");
+		}
+	}
+
+	public void unpairMailbox() throws Exception {
+		c.mailboxManager().unPair();
+	}
+
+	// ---------- Eventos ----------
+
+	@Override
+	public void eventOccurred(Event e) {
+		if (e instanceof ConversationMessageReceivedEvent) {
+			ConversationMessageReceivedEvent<?> m = (ConversationMessageReceivedEvent<?>) e;
+			JSObject o = new JSObject();
+			o.put("contactId", m.getContactId().getInt());
+			changed("message", o);
+			if (m.getContactId().getInt() != openContact) notifyMessage(m.getContactId());
+		} else if (e instanceof ContactAddedEvent || e instanceof ContactRemovedEvent
+				|| e instanceof PendingContactAddedEvent || e instanceof PendingContactRemovedEvent
+				|| e instanceof PendingContactStateChangedEvent
+				|| e instanceof ContactConnectedEvent || e instanceof ContactDisconnectedEvent) {
+			changed("contacts");
+		} else if (e instanceof MessagesSentEvent || e instanceof MessagesAckedEvent) {
+			changed("sent");
+		} else if (e instanceof TransportStateEvent) {
+			changed("state");
+		} else if (e instanceof OwnMailboxConnectionStatusEvent) {
+			changed("mailbox");
+		}
+	}
+
+	private void changed(String what) {
+		changed(what, new JSObject());
+	}
+
+	private void changed(String what, JSObject data) {
+		Listener l = listener;
+		if (l != null) l.onChanged(what, data);
+	}
+
+	// ---------- Notificações ----------
+
+	private void createChannels() {
+		if (Build.VERSION.SDK_INT < 26) return;
+		NotificationManager nm = app.getSystemService(NotificationManager.class);
+		if (nm == null) return;
+		nm.createNotificationChannel(new NotificationChannel(CHANNEL_MSG, "Mensagens novas",
+				NotificationManager.IMPORTANCE_HIGH));
+		NotificationChannel svc = new NotificationChannel(CHANNEL_SERVICE, "Mensagens ligadas",
+				NotificationManager.IMPORTANCE_MIN);
+		svc.setShowBadge(false);
+		nm.createNotificationChannel(svc);
+	}
+
+	PendingIntent openApp() {
+		Intent i = new Intent(app, MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+		return PendingIntent.getActivity(app, 0, i, PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
+	}
+
+	/** Como o Briar: só o nome, sem o texto da mensagem na tela de bloqueio. */
+	private void notifyMessage(ContactId cid) {
+		worker.execute(() -> {
+			String name;
+			try {
+				Contact ct = c.contactManager().getContact(cid);
+				name = ct.getAlias() != null ? ct.getAlias() : ct.getAuthor().getName();
+			} catch (Exception ex) {
+				name = "contato";
+			}
+			NotificationCompat.Builder b = new NotificationCompat.Builder(app, CHANNEL_MSG)
+					.setSmallIcon(R.mipmap.ic_launcher)
+					.setContentTitle("Mensagem nova")
+					.setContentText("De " + name)
+					.setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
+					.setAutoCancel(true)
+					.setContentIntent(openApp());
+			NotificationManager nm = app.getSystemService(NotificationManager.class);
+			try {
+				if (nm != null) nm.notify(1000 + cid.getInt(), b.build());
+			} catch (SecurityException ignored) {
+				// sem permissão de notificação
+			}
+		});
+	}
+
+	static MessageId messageId(String b64) {
+		return new MessageId(Base64.decode(b64, Base64.NO_WRAP | Base64.URL_SAFE));
+	}
+}

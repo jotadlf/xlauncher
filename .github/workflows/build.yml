@@ -3,6 +3,7 @@ name: Build APK
 on:
   push:
     branches: [ main ]
+  pull_request:
   workflow_dispatch:
 
 permissions:
@@ -15,6 +16,9 @@ jobs:
       ESTOA_VERSION_CODE: ${{ github.run_number }}
     steps:
       - uses: actions/checkout@v5
+        with:
+          # android/briar: núcleo do Briar (etapa 5, Mensagens)
+          submodules: true
 
       - uses: actions/setup-node@v5
         with:
@@ -77,6 +81,7 @@ jobs:
           path: Estoa.apk
 
       - uses: softprops/action-gh-release@v2
+        if: github.ref == 'refs/heads/main'
         with:
           tag_name: v0.1.${{ github.run_number }}
           name: Estoa 0.1.${{ github.run_number }}
@@ -85,7 +90,7 @@ jobs:
           files: Estoa.apk
 
       - name: Publicar log de erro
-        if: failure()
+        if: failure() && github.event_name != 'pull_request'
         shell: bash
         run: |
           git config user.name ci

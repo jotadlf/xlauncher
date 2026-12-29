@@ -1,0 +1,141 @@
+import { Capacitor, registerPlugin, type PluginListenerHandle } from '@capacitor/core';
+
+/** Etapa 5: ponte com o núcleo do Briar (android/.../messages/MessagesPlugin.java). */
+
+export type MsgState = 'no_account' | 'locked' | 'starting' | 'running' | 'error';
+
+export interface MsgStatus {
+  state: MsgState;
+  error?: string | null;
+  lifecycle?: string;
+  /** Estado do Tor e do Wi-Fi local: ACTIVE, ENABLING, INACTIVE, DISABLED... */
+  tor?: string;
+  wifi?: string;
+}
+
+export interface Contact {
+  id: number;
+  name: string;
+  realName: string;
+  connected: boolean;
+  unread: number;
+  count: number;
+  last: number;
+}
+
+export interface Pending {
+  id: string;
+  alias: string;
+  state: 'WAITING_FOR_CONNECTION' | 'OFFLINE' | 'CONNECTING' | 'ADDING_CONTACT' | 'FAILED';
+  time: number;
+}
+
+export interface Message {
+  id: string;
+  time: number;
+  local: boolean;
+  sent: boolean;
+  seen: boolean;
+  kind: 'text' | 'other';
+  text?: string | null;
+  attachments?: number;
+}
+
+export interface Mailbox {
+  paired: boolean;
+  lastSuccess?: number;
+  lastAttempt?: number;
+  failures?: number;
+  problem?: boolean;
+}
+
+export interface MessagesPlugin {
+  status(): Promise<MsgStatus>;
+  createAccount(o: { name: string; password: string }): Promise<void>;
+  signIn(o: { password: string }): Promise<void>;
+  shutdown(): Promise<void>;
+  profile(): Promise<{ name: string; link: string }>;
+  contacts(): Promise<{ contacts: Contact[]; pending: Pending[] }>;
+  addContact(o: { link: string; alias: string }): Promise<void>;
+  removePending(o: { id: string }): Promise<void>;
+  removeContact(o: { id: number }): Promise<void>;
+  renameContact(o: { id: number; alias: string | null }): Promise<void>;
+  messages(o: { id: number }): Promise<{ messages: Message[] }>;
+  setOpen(o: { id: number }): Promise<void>;
+  send(o: { id: number; text: string }): Promise<void>;
+  mailbox(): Promise<Mailbox>;
+  pairMailbox(o: { text: string }): Promise<void>;
+  unpairMailbox(): Promise<void>;
+  askNotifications(): Promise<void>;
+  batteryInfo(): Promise<{ ignoring: boolean }>;
+  askBattery(): Promise<void>;
+  openBriar(): Promise<void>;
+  addListener(
+    event: 'changed',
+    fn: (ev: { what: string; contactId?: number; state?: string }) => void,
+  ): Promise<PluginListenerHandle>;
+}
+
+/** Versão de navegador, para ver a tela no PC com `npm run dev`. */
+function makeMock(): MessagesPlugin {
+  let state: MsgState = 'no_account';
+  let name = '';
+  const contacts: Contact[] = [];
+  const pending: Pending[] = [];
+  const msgs = new Map<number, Message[]>();
+  const listeners: ((ev: { what: string }) => void)[] = [];
+  const fire = (what: string) => listeners.forEach((l) => l({ what }));
+  return {
+    async status() {
+      return { state, tor: state === 'running' ? 'ACTIVE' : undefined, wifi: 'INACTIVE' };
+    },
+    async createAccount(o) {
+      name = o.name;
+      state = 'starting';
+      setTimeout(() => { state = 'running'; fire('state'); }, 600);
+    },
+    async signIn() { state = 'running'; },
+    async shutdown() { state = 'locked'; fire('state'); },
+    async profile() {
+      return { name, link: 'briar://aaaademo4wq3k2l7vjbqd5f6q2h7fxw4nqmyqwc3j5z3g4j2ytvbke' };
+    },
+    async contacts() { return { contacts, pending }; },
+    async addContact(o) {
+      const id = contacts.length + 1;
+      contacts.push({ id, name: o.alias, realName: o.alias, connected: true, unread: 0, count: 0, last: Date.now() });
+      msgs.set(id, []);
+      fire('contacts');
+    },
+    async removePending(o) { pending.splice(pending.findIndex((p) => p.id === o.id), 1); fire('contacts'); },
+    async removeContact(o) { contacts.splice(contacts.findIndex((c) => c.id === o.id), 1); fire('contacts'); },
+    async renameContact(o) { const c = contacts.find((c) => c.id === o.id); if (c && o.alias) c.name = o.alias; fire('contacts'); },
+    async messages(o) { return { messages: msgs.get(o.id) ?? [] }; },
+    async setOpen() {},
+    async send(o) {
+      const list = msgs.get(o.id) ?? [];
+      list.push({ id: String(Math.random()), time: Date.now(), local: true, sent: true, seen: false, kind: 'text', text: o.text });
+      msgs.set(o.id, list);
+      fire('sent');
+    },
+    async mailbox() { return { paired: false }; },
+    async pairMailbox() { throw new Error('Só no celular'); },
+    async unpairMailbox() {},
+    async askNotifications() {},
+    async batteryInfo() { return { ignoring: false }; },
+    async askBattery() {},
+    async openBriar() { throw new Error('Briar não instalado'); },
+    async addListener(_e, fn) {
+      listeners.push(fn);
+      return { remove: async () => { listeners.splice(listeners.indexOf(fn), 1); } };
+    },
+  };
+}
+
+export const Messages: MessagesPlugin = Capacitor.isNativePlatform()
+  ? registerPlugin<MessagesPlugin>('Messages')
+  : makeMock();
+
+export function errMsg(e: unknown): string {
+  const m = (e as { message?: string })?.message;
+  return m || String(e);
+}
