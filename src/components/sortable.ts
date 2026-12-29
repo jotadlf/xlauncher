@@ -103,6 +103,7 @@ function makeSorter(hr: { current: SortHandlers }, gr: { current: string }) {
     gy: number;
     scroller: HTMLElement | null;
     raf: number;
+    touch: boolean;
   } | null } = { current: null };
 
   const end = (cancel: boolean) => {
@@ -115,6 +116,9 @@ function makeSorter(hr: { current: SortHandlers }, gr: { current: string }) {
     window.removeEventListener('pointerup', onPointerUp);
     window.removeEventListener('pointercancel', onPointerCancel);
     window.removeEventListener('touchmove', blockTouch);
+    s.el.removeEventListener('touchmove', onElTouchMove);
+    s.el.removeEventListener('touchend', onElTouchEnd);
+    s.el.removeEventListener('touchcancel', onElTouchCancel);
     pressing = false;
     if (!s.dragging) return;
     busyUntil = Date.now() + 400;
@@ -183,10 +187,14 @@ function makeSorter(hr: { current: SortHandlers }, gr: { current: string }) {
   };
 
   const onPointerMove = (e: PointerEvent) => {
+    if (st.current && e.pointerId === st.current.pid) moveTo(e.clientX, e.clientY);
+  };
+
+  const moveTo = (x: number, y: number) => {
     const s = st.current;
-    if (!s || e.pointerId !== s.pid) return;
-    s.x = e.clientX;
-    s.y = e.clientY;
+    if (!s) return;
+    s.x = x;
+    s.y = y;
     if (!s.dragging) {
       if (Math.hypot(s.x - s.x0, s.y - s.y0) > SLOP) end(true); // é rolagem, não segurar
       return;
@@ -218,8 +226,24 @@ function makeSorter(hr: { current: SortHandlers }, gr: { current: string }) {
     if (st.current && e.pointerId === st.current.pid) end(false);
   };
   const onPointerCancel = (e: PointerEvent) => {
-    if (st.current && e.pointerId === st.current.pid) end(true);
+    const s = st.current;
+    if (!s || e.pointerId !== s.pid) return;
+    // No toque, quando o ícone troca de lista o elemento é recriado e o navegador
+    // cancela o ponteiro; os eventos de toque continuam no elemento antigo.
+    if (s.touch && s.dragging) return;
+    end(true);
   };
+  // Eventos de toque ficam presos ao elemento onde o dedo encostou, mesmo se ele
+  // sair da tela (troca de lista). Por eles o arraste continua até soltar.
+  const onElTouchMove = (e: TouchEvent) => {
+    const s = st.current;
+    if (!s) return;
+    if (s.dragging) e.preventDefault();
+    const t = e.touches[0];
+    if (t) moveTo(t.clientX, t.clientY);
+  };
+  const onElTouchEnd = () => end(false);
+  const onElTouchCancel = () => end(true);
   // Durante o arraste, o dedo não rola a tela.
   const blockTouch = (e: TouchEvent) => {
     if (st.current?.dragging) e.preventDefault();
@@ -243,8 +267,15 @@ function makeSorter(hr: { current: SortHandlers }, gr: { current: string }) {
       gy: 0,
       scroller: null,
       raf: 0,
+      touch: e.pointerType === 'touch',
     };
     if (e.pointerType !== 'mouse') pressing = true;
+    if (e.pointerType === 'touch') {
+      const el = e.currentTarget;
+      el.addEventListener('touchmove', onElTouchMove, { passive: false });
+      el.addEventListener('touchend', onElTouchEnd);
+      el.addEventListener('touchcancel', onElTouchCancel);
+    }
     window.addEventListener('pointermove', onPointerMove);
     window.addEventListener('pointerup', onPointerUp);
     window.addEventListener('pointercancel', onPointerCancel);

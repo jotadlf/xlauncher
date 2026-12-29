@@ -1,4 +1,4 @@
-import { useRef, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { PanicSheet } from '../components/PanicSheet';
 import type { AppEntry } from '../native/launcher';
 import type { EstoaModule } from '../modules/types';
@@ -77,6 +77,17 @@ export function HomeScreen(p: Props) {
   const touch = useRef<{ y: number; t: number } | null>(null);
   const [panic, setPanic] = useState(false);
   const [dragging, setDragging] = useState<string | null>(null);
+
+  // Voltar fecha a folha do Pânico.
+  useEffect(() => {
+    if (!panic) return;
+    const onBack = (e: Event) => {
+      e.preventDefault();
+      setPanic(false);
+    };
+    window.addEventListener('estoaback', onBack);
+    return () => window.removeEventListener('estoaback', onBack);
+  }, [panic]);
 
   const hidden = (id: string) =>
     !!p.desktop &&

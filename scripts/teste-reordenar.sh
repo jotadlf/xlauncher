@@ -97,7 +97,7 @@ log "   itens do Estoa na gaveta: $(drawerx)"
 log "6. sobe Camera e Jogos da gaveta"
 APP=$(J "document.querySelector('[data-sort-group=drawer]').dataset.sortId")
 read X Y <<< "$(pos '[data-sort-group=drawer]')"; dragzone $X $Y
-read X Y <<< "$(it s:games)"; dragzone $X $Y
+read X Y <<< "$(pos '[data-sort-group=drawer-x][data-sort-id="s:games"]')"; log "   Jogos na gaveta em: $X $Y"; dragzone $X $Y
 log "   itens do Estoa na gaveta depois: '$(drawerx)'"
 back
 shot 6-inicio-depois-da-gaveta
