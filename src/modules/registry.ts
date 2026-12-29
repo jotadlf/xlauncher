@@ -1,9 +1,10 @@
 import type { EstoaModule } from './types';
-import { BookIcon, BoxIcon, ChatIcon, MapIcon, SyncIcon } from './icons';
+import { BookIcon, BoxIcon, ChatIcon, FamilyIcon, MapIcon, SyncIcon } from './icons';
 import { SyncScreen } from './sync/SyncScreen';
 import { LibraryScreen } from './library/LibraryScreen';
 import { MapsModule } from './maps/MapsModule';
 import { MessagesScreen } from './messages/MessagesScreen';
+import { FamilyModule } from './family/FamilyModule';
 import { StockScreen } from './stock/StockScreen';
 
 /**
@@ -47,6 +48,16 @@ export const modules: EstoaModule[] = [
     icon: ChatIcon,
     Screen: MessagesScreen,
     planned: ['Núcleo Briar (Bramble) com Tor', 'Tudo salvo no celular', 'Caixa de correio no Note 11'],
+  },
+  {
+    id: 'family',
+    title: 'Família',
+    subtitle: 'Onde cada um está',
+    stage: 7,
+    icon: FamilyIcon,
+    Screen: FamilyModule,
+    planned: ['Posição de quem compartilha com você', 'Pedido ao abrir e envio a cada 30 min', 'Criptografado, sem servidor'],
+    androidOnly: true,
   },
   {
     id: 'stock',

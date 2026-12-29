@@ -29,6 +29,19 @@ export interface Contact {
   loc?: { lat: number; lon: number; acc?: number; time: number };
 }
 
+/** Uma pessoa no app Família. */
+export interface FamilyPerson {
+  id: number;
+  name: string;
+  connected: boolean;
+  /** Eu mando a minha posição para ela */
+  sharing: boolean;
+  /** time: quando o GPS leu. at: quando a pessoa mandou. */
+  loc?: { lat: number; lon: number; acc?: number; time: number; at?: number; battery?: number };
+  problem?: { text: string; time: number };
+  stoppedAt?: number;
+}
+
 export interface Pending {
   id: string;
   alias: string;
@@ -80,6 +93,8 @@ export interface MessagesPlugin {
   openBriar(): Promise<void>;
   qr(o: { text: string }): Promise<{ dataUrl: string }>;
   scan(o: { prompt?: string }): Promise<{ text: string | null }>;
+  family(): Promise<{ people: FamilyPerson[] }>;
+  askFamily(): Promise<void>;
   startSharing(o: { id: number }): Promise<void>;
   stopSharing(o: { id: number }): Promise<void>;
   sendImageFromGallery(o: { id: number; text?: string }): Promise<{ cancelled?: boolean }>;
@@ -145,6 +160,18 @@ function makeMock(): MessagesPlugin {
     async qr() {
       return { dataUrl: 'data:image/svg+xml;utf8,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><rect width="10" height="10" fill="white"/><rect x="1" y="1" width="3" height="3"/><rect x="6" y="1" width="3" height="3"/><rect x="1" y="6" width="3" height="3"/><rect x="5" y="5" width="2" height="2"/></svg>') };
     },
+    async family() {
+      const min = 60000;
+      const now = Date.now();
+      const people: FamilyPerson[] = [
+        { id: 901, name: 'Pessoa A', connected: true, sharing: true, loc: { lat: -17.8814, lon: -51.7144, acc: 12, time: now - 4 * min, at: now - 4 * min, battery: 82 } },
+        { id: 902, name: 'Pessoa B', connected: false, sharing: true, loc: { lat: -17.89, lon: -51.72, acc: 40, time: now - 70 * min, at: now - 70 * min, battery: 14 } },
+        { id: 903, name: 'Pessoa C', connected: false, sharing: false, loc: { lat: -16.68, lon: -49.26, time: now - 300 * min, at: now - 300 * min }, problem: { text: 'Localização desligada no celular', time: now - 20 * min } },
+        { id: 904, name: 'Pessoa D', connected: false, sharing: false, stoppedAt: now - 90 * min },
+      ];
+      return { people: state === 'running' ? people : [] };
+    },
+    async askFamily() {},
     async startSharing(o) { const c = contacts.find((c) => c.id === o.id); if (c) c.sharing = true; fire('contacts'); },
     async stopSharing(o) { const c = contacts.find((c) => c.id === o.id); if (c) c.sharing = false; fire('contacts'); },
     async sendImageFromGallery() { return { cancelled: true }; },

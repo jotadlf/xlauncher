@@ -54,7 +54,8 @@ public class MessagesService extends Service {
                     .setContentTitle("Compartilhando sua localização")
                     .setContentText("Com " + TextUtils.join(", ", sharing) + " · a cada 30 min")
                     .setOngoing(true)
-                    .setPriority(NotificationCompat.PRIORITY_LOW)
+                    .setPriority(NotificationCompat.PRIORITY_MIN)
+                    .setSilent(true)
                     .setContentIntent(e.openApp())
                     .addAction(0, "Parar", stop)
                     .build();

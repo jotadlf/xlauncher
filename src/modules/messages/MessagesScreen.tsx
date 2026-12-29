@@ -815,7 +815,7 @@ function LocationCard({ contact, onError }: { contact: Contact; onError: (m: str
       <div className="loc-row">
         <span className="msg-dim msg-small">
           {contact.sharing
-            ? 'Você está mandando sua localização a cada 30 min. Fica um aviso fixo nas notificações enquanto estiver ligado.'
+            ? 'Você está mandando sua localização a cada 30 min. A última de cada pessoa fica no app Família.'
             : `Mandar sua localização para ${contact.name} a cada 30 min, pelo mesmo caminho criptografado das mensagens.`}
         </span>
         <button className={'msg-btn' + (contact.sharing ? ' ghost' : '')} data-nav disabled={busy} onClick={toggle}>

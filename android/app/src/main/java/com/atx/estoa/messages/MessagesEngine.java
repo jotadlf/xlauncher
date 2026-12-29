@@ -110,7 +110,7 @@ public final class MessagesEngine implements EventListener {
 
 	static final String CHANNEL_MSG = "estoa_messages";
 	static final String CHANNEL_SERVICE = "estoa_messages_service";
-	static final String CHANNEL_LOC = "estoa_location";
+	static final String CHANNEL_LOC = "estoa_location_quiet";
 
 	private static MessagesEngine instance;
 
@@ -336,7 +336,10 @@ public final class MessagesEngine implements EventListener {
 		ContactId cid = new ContactId(id);
 		org.briarproject.briar.api.conversation.DeletionResult r = c.conversationManager().deleteAllMessages(cid);
 		android.content.SharedPreferences p = app.getSharedPreferences("estoa_location", Context.MODE_PRIVATE);
-		p.edit().remove("msg_in_" + id).remove("msg_out_" + id).apply();
+		android.content.SharedPreferences.Editor ed = p.edit();
+		for (String side : new String[]{"in", "out"})
+			for (String slot : new String[]{"", "-ask", "-problem"}) ed.remove("msg_" + side + slot + "_" + id);
+		ed.apply();
 		CrashLog.log("Mensagens: conversa " + id + " apagada, tudo=" + r.allDeleted());
 		JSObject o = new JSObject();
 		o.put("all", r.allDeleted());
@@ -452,7 +455,7 @@ public final class MessagesEngine implements EventListener {
 	/** Manda a posição (ou o aviso de parada) como mensagem do Briar e apaga a anterior. */
 	void sendLocationText(int id, String text) throws Exception {
 		MessageId m = sendWith(id, text, emptyList());
-		keepOnlyLatestLocation(new ContactId(id), "out", m);
+		keepOnlyLatestLocation(new ContactId(id), "out" + LocationShare.slot(text), m);
 	}
 
 	private final Object locLock = new Object();
@@ -469,6 +472,39 @@ public final class MessagesEngine implements EventListener {
 				c.conversationManager().deleteMessages(cid, Collections.singletonList(new MessageId(unb64(old))));
 			} catch (Throwable t) {
 				CrashLog.log("Localização: não apagou a anterior: " + t);
+			}
+		}
+	}
+
+	/** App Família: cada contato, com a última posição que mandou e se eu mando a minha. */
+	public JSObject family() throws Exception {
+		JSArray people = new JSArray();
+		for (Contact ct : c.contactManager().getContacts()) {
+			int id = ct.getId().getInt();
+			JSObject o = new JSObject();
+			o.put("id", id);
+			o.put("name", ct.getAlias() != null ? ct.getAlias() : ct.getAuthor().getName());
+			o.put("connected", c.connectionRegistry().isConnected(ct.getId()));
+			o.put("sharing", location.isSharing(id));
+			org.json.JSONObject loc = location.lastAny(id);
+			if (loc != null) o.put("loc", JSObject.fromJSONObject(loc));
+			org.json.JSONObject problem = location.problemOf(id);
+			if (problem != null) o.put("problem", JSObject.fromJSONObject(problem));
+			if (location.stoppedAt(id) > 0) o.put("stoppedAt", location.stoppedAt(id));
+			people.put(o);
+		}
+		JSObject r = new JSObject();
+		r.put("people", people);
+		return r;
+	}
+
+	/** Pede a posição de agora a todos que compartilham comigo. */
+	public void askFamily() throws Exception {
+		for (Contact ct : c.contactManager().getContacts()) {
+			try {
+				location.ask(ct.getId().getInt());
+			} catch (Exception e) {
+				CrashLog.log("Família: pedido não saiu: " + e);
 			}
 		}
 	}
@@ -676,7 +712,7 @@ public final class MessagesEngine implements EventListener {
 						if (LocationShare.isLocationText(text)) {
 							location.received(from.getInt(), text, mh.getTimestamp());
 							c.conversationManager().setReadFlag(mh.getGroupId(), mh.getId(), true);
-							keepOnlyLatestLocation(from, "in", mh.getId());
+							keepOnlyLatestLocation(from, "in" + LocationShare.slot(text), mh.getId());
 							changed("contacts");
 							return;
 						}
@@ -730,7 +766,8 @@ public final class MessagesEngine implements EventListener {
 		svc.setShowBadge(false);
 		nm.createNotificationChannel(svc);
 		NotificationChannel loc = new NotificationChannel(CHANNEL_LOC, "Compartilhando localização",
-				NotificationManager.IMPORTANCE_LOW);
+				NotificationManager.IMPORTANCE_MIN);
+		nm.deleteNotificationChannel("estoa_location"); // o antigo aparecia na barra
 		loc.setShowBadge(false);
 		nm.createNotificationChannel(loc);
 	}
