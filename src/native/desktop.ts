@@ -177,6 +177,9 @@ function makeDesktopMessages(): MessagesPlugin {
     sendGroup: unsupported('Grupos'),
     leaveGroup: unsupported('Grupos'),
     setOpenGroup: noop,
+    groupLink: unsupported('Convidar para o grupo'),
+    resetGroupLink: noop,
+    joinGroup: unsupported('Entrar em grupo'),
     debugLog: () => invoke('msg_debug_log'),
     clearCrash: noop,
     addListener: (async (_event: string, fn: (ev: Ev) => void) => {

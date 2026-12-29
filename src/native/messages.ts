@@ -150,6 +150,11 @@ export interface MessagesPlugin {
   sendGroup(o: { group: string; text: string }): Promise<void>;
   leaveGroup(o: { group: string }): Promise<void>;
   setOpenGroup(o: { group: string | null }): Promise<void>;
+  /** QR/link do grupo (só quem criou): quem lê vira contato e entra sozinho. */
+  groupLink(o: { group: string }): Promise<{ code: string; name: string }>;
+  resetGroupLink(o: { group: string }): Promise<void>;
+  /** sent = já era contato, pedido saiu; pending = quem criou precisa ler o seu QR. */
+  joinGroup(o: { code: string }): Promise<{ state: 'sent' | 'pending'; name: string; contactId?: number }>;
   image(o: { g: string; id: string; type: string }): Promise<{ ready: boolean; dataUrl?: string }>;
   debugLog(o: { logcat?: boolean }): Promise<{ crash?: string | null; recent: string; logcat: string }>;
   clearCrash(): Promise<void>;
@@ -241,9 +246,15 @@ function makeMock(): MessagesPlugin {
     },
     async leaveGroup(o) { groups.splice(groups.findIndex((g) => g.id === o.group), 1); fire('groups'); },
     async setOpenGroup() {},
+    async groupLink(o) { return { code: 'estoa-grupo:' + btoa(JSON.stringify({ g: o.group })), name: groups.find((g) => g.id === o.group)?.name ?? '' }; },
+    async resetGroupLink() {},
+    async joinGroup(o) {
+      if (!o.code.startsWith('estoa-grupo:')) throw new Error('Esse QR não é de um grupo das Mensagens');
+      return { state: 'pending', name: 'Família' };
+    },
     async debugLog() { return { crash: null, recent: '(navegador)', logcat: '' }; },
     async clearCrash() {},
-    async scan() { return { text: 'briar://bbbbdemooutrapessoa4wq3k2l7vjbqd5f6q2h7fxw4nqmyqw' }; },
+    async scan(o) { return { text: o.prompt?.includes('grupo') ? 'estoa-grupo:eyJnIjoiZzEifQ' : 'briar://bbbbdemooutrapessoa4wq3k2l7vjbqd5f6q2h7fxw4nqmyqw' }; },
     async addListener(_e, fn) {
       listeners.push(fn);
       return { remove: async () => { listeners.splice(listeners.indexOf(fn), 1); } };

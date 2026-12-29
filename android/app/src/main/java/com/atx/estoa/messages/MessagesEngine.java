@@ -405,7 +405,7 @@ public final class MessagesEngine implements EventListener {
 			try {
 				JSObject o = header(h);
 				// As posições do compartilhamento de localização não aparecem na conversa
-				if (LocationShare.isLocationText(o.optString("text", null))) continue;
+				if (LocationShare.isLocationText(o.optString("text", null)) || isJoinText(o.optString("text", null))) continue;
 				list.put(o);
 			} catch (Throwable t) {
 				CrashLog.log("Mensagem que não abriu: " + CrashLog.stack(t));
@@ -675,6 +675,7 @@ public final class MessagesEngine implements EventListener {
 	}
 
 	public JSObject groups() throws Exception {
+		worker.execute(this::processPendingJoins);
 		JSArray list = new JSArray();
 		List<JSObject> rows = new ArrayList<>();
 		LocalAuthor me = c.identityManager().getLocalAuthor();
@@ -845,6 +846,174 @@ public final class MessagesEngine implements EventListener {
 		changed("groups");
 	}
 
+
+	// ---------- Entrar em grupo por QR ou link (como os contatos) ----------
+
+	/** Marca da mensagem escondida que pede a entrada no grupo. */
+	static final String JOIN_MARK = "👥 Estoa · pedido para entrar no grupo";
+	static final String GROUP_CODE = "estoa-grupo:";
+
+	static boolean isJoinText(@Nullable String t) {
+		return t != null && t.startsWith(JOIN_MARK);
+	}
+
+	private android.content.SharedPreferences groupPrefs() {
+		return app.getSharedPreferences("estoa_groups", Context.MODE_PRIVATE);
+	}
+
+	/**
+	 * O código do QR/link do grupo: meu link de contato + o grupo + um segredo.
+	 * Só quem tem o segredo consegue o convite automático.
+	 */
+	public JSObject groupLink(String groupId) throws Exception {
+		GroupId g = new GroupId(unb64(groupId));
+		PrivateGroup pg = c.privateGroupManager().getPrivateGroup(g);
+		LocalAuthor me = c.identityManager().getLocalAuthor();
+		if (!pg.getCreator().getId().equals(me.getId())) throw new Exception("Só quem criou o grupo pode convidar");
+		android.content.SharedPreferences p = groupPrefs();
+		String secret = p.getString("secret_" + groupId, null);
+		if (secret == null) {
+			byte[] b = new byte[16];
+			new java.security.SecureRandom().nextBytes(b);
+			secret = b64(b);
+			p.edit().putString("secret_" + groupId, secret).apply();
+		}
+		org.json.JSONObject j = new org.json.JSONObject();
+		j.put("l", c.contactManager().getHandshakeLink());
+		j.put("g", groupId);
+		j.put("s", secret);
+		j.put("n", pg.getName());
+		JSObject o = new JSObject();
+		o.put("code", GROUP_CODE + b64(j.toString().getBytes("UTF-8")));
+		o.put("name", pg.getName());
+		return o;
+	}
+
+	/** Troca o segredo: o QR/link antigo para de funcionar. */
+	public void resetGroupLink(String groupId) {
+		groupPrefs().edit().remove("secret_" + groupId).apply();
+	}
+
+	/**
+	 * Quem leu o QR do grupo. Se já é contato de quem criou, pede a entrada na hora.
+	 * Se não é, vira contato pendente (quem criou lê o QR de volta) e o pedido sai
+	 * sozinho quando a conexão fechar. O convite que vier desse grupo é aceito sozinho.
+	 */
+	public JSObject joinGroup(String code) throws Exception {
+		String t = code == null ? "" : code.trim();
+		if (!t.startsWith(GROUP_CODE)) throw new Exception("Esse QR não é de um grupo das Mensagens");
+		org.json.JSONObject j;
+		try {
+			j = new org.json.JSONObject(new String(unb64(t.substring(GROUP_CODE.length())), "UTF-8"));
+		} catch (Exception e) {
+			throw new Exception("Link de grupo inválido");
+		}
+		String link = j.optString("l"), gid = j.optString("g"), secret = j.optString("s"), name = j.optString("n", "grupo");
+		if (link.isEmpty() || gid.isEmpty() || secret.isEmpty()) throw new Exception("Link de grupo inválido");
+		if (link.equals(c.contactManager().getHandshakeLink())) throw new Exception("Esse grupo é seu");
+		GroupId g = new GroupId(unb64(gid));
+		for (PrivateGroup pg : c.privateGroupManager().getPrivateGroups())
+			if (pg.getId().equals(g)) throw new Exception("Você já está nesse grupo");
+		groupPrefs().edit().putString("auto_" + gid, name).apply();
+		JSObject o = new JSObject();
+		o.put("name", name);
+		try {
+			org.briarproject.bramble.api.contact.PendingContact pc =
+					c.contactManager().addPendingContact(link, "Grupo " + name);
+			savePendingJoin(pc, gid, secret);
+			o.put("state", "pending");
+			CrashLog.log("Grupo por QR: contato pendente, pedido sai quando conectar");
+		} catch (PendingContactExistsException e) {
+			savePendingJoin(e.getPendingContact(), gid, secret);
+			o.put("state", "pending");
+		} catch (ContactExistsException e) {
+			Contact ct = c.contactManager().getContact(e.getRemoteAuthor().getId(), e.getLocalAuthorId());
+			sendJoinRequest(ct.getId(), gid, secret);
+			o.put("state", "sent");
+			o.put("contactId", ct.getId().getInt());
+		} catch (UnsupportedVersionException | FormatException | GeneralSecurityException e) {
+			throw new Exception("Link de grupo inválido");
+		}
+		changed("contacts");
+		return o;
+	}
+
+	private void savePendingJoin(org.briarproject.bramble.api.contact.PendingContact pc, String gid, String secret) {
+		groupPrefs().edit().putString("join_" + b64(pc.getPublicKey().getEncoded()), gid + "." + secret).apply();
+	}
+
+	private void sendJoinRequest(ContactId cid, String gid, String secret) throws Exception {
+		sendWith(cid.getInt(), JOIN_MARK + "\n" + gid + "." + secret, emptyList());
+		CrashLog.log("Grupo por QR: pedido de entrada mandado ao contato " + cid.getInt());
+	}
+
+	/** Contato novo: se veio de um QR de grupo, manda o pedido de entrada. */
+	private void processPendingJoins() {
+		android.content.SharedPreferences p = groupPrefs();
+		List<String> keys = new ArrayList<>();
+		for (String k : p.getAll().keySet()) if (k.startsWith("join_")) keys.add(k);
+		if (keys.isEmpty()) return;
+		try {
+			for (Contact ct : c.contactManager().getContacts()) {
+				String k = "join_" + b64(ct.getHandshakePublicKey().getEncoded());
+				if (!keys.contains(k)) continue;
+				String v = p.getString(k, "");
+				int dot = v.indexOf('.');
+				if (dot < 0) continue;
+				sendJoinRequest(ct.getId(), v.substring(0, dot), v.substring(dot + 1));
+				p.edit().remove(k).apply();
+			}
+		} catch (Throwable t) {
+			CrashLog.log("Grupo por QR: pedido pendente: " + t);
+		}
+	}
+
+	/** Quem criou recebeu o pedido: confere o segredo e convida. */
+	private void onJoinRequest(ContactId from, String text) {
+		try {
+			String[] lines = text.split("\n");
+			String v = lines.length > 1 ? lines[1].trim() : "";
+			int dot = v.indexOf('.');
+			if (dot < 0) return;
+			String gid = v.substring(0, dot), secret = v.substring(dot + 1);
+			String mine = groupPrefs().getString("secret_" + gid, null);
+			if (mine == null || !mine.equals(secret)) {
+				CrashLog.log("Grupo por QR: pedido com link velho ou errado, ignorado");
+				return;
+			}
+			GroupId g = new GroupId(unb64(gid));
+			if (c.privateGroupManager().isDissolved(g)) return;
+			Contact ct = c.contactManager().getContact(from);
+			org.briarproject.briar.api.sharing.SharingManager.SharingStatus st =
+					c.groupInvitationManager().getSharingStatus(ct, g);
+			if (st != org.briarproject.briar.api.sharing.SharingManager.SharingStatus.SHAREABLE) {
+				CrashLog.log("Grupo por QR: contato " + from.getInt() + " já está/foi convidado (" + st + ")");
+				return;
+			}
+			invite(gid, Collections.singletonList(from.getInt()));
+			CrashLog.log("Grupo por QR: convite automático para o contato " + from.getInt());
+		} catch (Throwable t) {
+			CrashLog.log("Grupo por QR: " + t);
+		}
+	}
+
+	/** Convite que chegou de um grupo cujo QR eu li: aceita sozinho. */
+	private boolean autoAccept(ContactId from, GroupInvitationRequest r) {
+		String gid = b64(r.getNameable().getId().getBytes());
+		android.content.SharedPreferences p = groupPrefs();
+		if (!p.contains("auto_" + gid)) return false;
+		try {
+			c.groupInvitationManager().respondToInvitation(from, r.getSessionId(), true);
+			p.edit().remove("auto_" + gid).apply();
+			CrashLog.log("Grupo por QR: entrou sozinho no grupo");
+			changed("groups");
+			return true;
+		} catch (Throwable t) {
+			CrashLog.log("Grupo por QR: aceitar sozinho falhou: " + t);
+			return false;
+		}
+	}
+
 	/** A imagem guardada no banco criptografado, como data URL para a tela. */
 	public JSObject image(String g, String id, String type) throws Exception {
 		AttachmentHeader h = new AttachmentHeader(new GroupId(unb64(g)), new MessageId(unb64(id)),
@@ -941,8 +1110,22 @@ public final class MessagesEngine implements EventListener {
 			ContactId from = m.getContactId();
 			worker.execute(() -> {
 				try {
+					if (mh instanceof GroupInvitationRequest && autoAccept(from, (GroupInvitationRequest) mh)) {
+						changed("message", o);
+						return;
+					}
 					if (mh instanceof PrivateMessageHeader && ((PrivateMessageHeader) mh).hasText()) {
 						String text = c.messagingManager().getMessageText(mh.getId());
+						if (isJoinText(text)) {
+							c.conversationManager().setReadFlag(mh.getGroupId(), mh.getId(), true);
+							onJoinRequest(from, text);
+							try {
+								c.conversationManager().deleteMessages(from, Collections.singletonList(mh.getId()));
+							} catch (Throwable t) {
+								CrashLog.log("Grupo por QR: não apagou o pedido: " + t);
+							}
+							return;
+						}
 						if (LocationShare.isLocationText(text)) {
 							CrashLog.log("Localização: chegou do contato " + from.getInt());
 							location.received(from.getInt(), text, mh.getTimestamp());
@@ -959,7 +1142,10 @@ public final class MessagesEngine implements EventListener {
 				changed("message", o);
 				if (from.getInt() != openContact) notifyMessage(from);
 			});
-		} else if (e instanceof ContactAddedEvent || e instanceof ContactRemovedEvent
+		} else if (e instanceof ContactAddedEvent) {
+			worker.execute(this::processPendingJoins);
+			changed("contacts");
+		} else if (e instanceof ContactRemovedEvent
 				|| e instanceof PendingContactAddedEvent || e instanceof PendingContactRemovedEvent
 				|| e instanceof PendingContactStateChangedEvent
 				|| e instanceof ContactConnectedEvent || e instanceof ContactDisconnectedEvent) {

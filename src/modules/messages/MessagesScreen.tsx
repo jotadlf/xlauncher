@@ -15,6 +15,7 @@ type View =
   | { kind: 'chat'; contact: Contact }
   | { kind: 'group'; group: Group }
   | { kind: 'newGroup' }
+  | { kind: 'joinGroup' }
   | { kind: 'add' }
   | { kind: 'mailbox' }
   | { kind: 'more' };
@@ -101,7 +102,7 @@ export function MessagesScreen({ onClose }: { onClose: () => void }) {
 
   const back = () => (view.kind === 'list' ? onClose() : setView({ kind: 'list' }));
   const title =
-    view.kind === 'chat' ? view.contact.name : view.kind === 'add' ? 'Adicionar contato' : view.kind === 'newGroup' ? 'Novo grupo' : view.kind === 'mailbox' ? 'Caixa postal' : view.kind === 'more' ? 'Mensagens' : 'Mensagens';
+    view.kind === 'chat' ? view.contact.name : view.kind === 'add' ? 'Adicionar contato' : view.kind === 'newGroup' ? 'Novo grupo' : view.kind === 'joinGroup' ? 'Entrar em grupo' : view.kind === 'mailbox' ? 'Caixa postal' : view.kind === 'more' ? 'Mensagens' : 'Mensagens';
 
   if (status?.state === 'running' && view.kind === 'chat')
     return (
@@ -155,6 +156,8 @@ export function MessagesScreen({ onClose }: { onClose: () => void }) {
         <Chat contact={view.contact} tick={tick} onBack={back} />
       ) : view.kind === 'add' ? (
         <AddContact onDone={() => setView({ kind: 'list' })} />
+      ) : view.kind === 'joinGroup' ? (
+        <JoinGroup onDone={() => setView({ kind: 'list' })} />
       ) : view.kind === 'newGroup' ? (
         <NewGroup onDone={(g) => setView(g ? { kind: 'group', group: g } : { kind: 'list' })} />
       ) : view.kind === 'mailbox' ? (
@@ -162,7 +165,7 @@ export function MessagesScreen({ onClose }: { onClose: () => void }) {
       ) : view.kind === 'more' ? (
         <More />
       ) : (
-        <ContactList status={status} tick={tick} onOpen={(c) => setView({ kind: 'chat', contact: c })} onGroup={(g) => setView({ kind: 'group', group: g })} onNewGroup={() => setView({ kind: 'newGroup' })} onAdd={() => setView({ kind: 'add' })} onMailbox={() => setView({ kind: 'mailbox' })} onMore={() => setView({ kind: 'more' })} />
+        <ContactList status={status} tick={tick} onOpen={(c) => setView({ kind: 'chat', contact: c })} onGroup={(g) => setView({ kind: 'group', group: g })} onNewGroup={() => setView({ kind: 'newGroup' })} onJoinGroup={() => setView({ kind: 'joinGroup' })} onAdd={() => setView({ kind: 'add' })} onMailbox={() => setView({ kind: 'mailbox' })} onMore={() => setView({ kind: 'more' })} />
       )}
     </div>
   );
@@ -236,7 +239,7 @@ function SignIn({ onDone }: { onDone: () => void }) {
   );
 }
 
-function ContactList(p: { status: MsgStatus; tick: number; onOpen: (c: Contact) => void; onGroup: (g: Group) => void; onNewGroup: () => void; onAdd: () => void; onMailbox: () => void; onMore: () => void }) {
+function ContactList(p: { status: MsgStatus; tick: number; onOpen: (c: Contact) => void; onGroup: (g: Group) => void; onNewGroup: () => void; onJoinGroup: () => void; onAdd: () => void; onMailbox: () => void; onMore: () => void }) {
   const [contacts, setContacts] = useState<Contact[]>([]);
   const [pending, setPending] = useState<Pending[]>([]);
   const [groups, setGroups] = useState<Group[]>([]);
@@ -280,7 +283,8 @@ function ContactList(p: { status: MsgStatus; tick: number; onOpen: (c: Contact) 
       </div>
       <div className="msg-actions">
         <button className="msg-btn" data-nav onClick={p.onAdd}>Adicionar contato</button>
-        {!isDesktop && contacts.length > 0 && <button className="msg-btn ghost" data-nav onClick={p.onNewGroup}>Novo grupo</button>}
+        {!isDesktop && <button className="msg-btn ghost" data-nav onClick={p.onNewGroup}>Novo grupo</button>}
+        {!isDesktop && <button className="msg-btn ghost" data-nav onClick={p.onJoinGroup}>Entrar em grupo</button>}
         {SHOW_MAILBOX && <button className="msg-btn ghost" data-nav onClick={p.onMailbox}>Caixa postal</button>}
         <button className="msg-btn ghost" data-nav onClick={p.onMore}>Mais</button>
       </div>
@@ -364,6 +368,7 @@ function AddContact({ onDone }: { onDone: () => void }) {
   const [err, setErr] = useState('');
   const [manual, setManual] = useState(false);
   const [copied, setCopied] = useState(false);
+  const [groupNote, setGroupNote] = useState('');
   useEffect(() => {
     Messages.profile()
       .then((p) => {
@@ -379,6 +384,10 @@ function AddContact({ onDone }: { onDone: () => void }) {
       const r = await Messages.scan({ prompt: 'Aponte para o QR das Mensagens da outra pessoa' });
       if (!r.text) return;
       const t = r.text.trim();
+      if (t.startsWith('estoa-grupo:')) {
+        const j = await Messages.joinGroup({ code: t });
+        return setGroupNote(joinText(j));
+      }
       if (!t.toLowerCase().startsWith('briar://')) return setErr('Esse QR não é de um contato das Mensagens');
       if (t === mine) return setErr('Esse é o seu próprio QR');
       setLink(t);
@@ -427,6 +436,7 @@ function AddContact({ onDone }: { onDone: () => void }) {
           <button className="text-btn" data-nav onClick={() => setLink('')}>Ler de novo</button>
         </>
       )}
+      {groupNote && <p className="msg-ok">{groupNote}</p>}
       {err && <p className="msg-err">{err}</p>}
       <button className="text-btn msg-left" data-nav onClick={() => setManual((m) => !m)}>
         {manual ? 'Esconder' : 'Sem câmera? Trocar o link em texto (também serve para o app Briar)'}
@@ -733,7 +743,21 @@ function GroupChat({ group, tick, onBack }: { group: Group; tick: number; onBack
   const [outbox, setOutbox] = useState<GroupMsg[]>([]);
   const [text, setText] = useState('');
   const [err, setErr] = useState('');
-  const [menu, setMenu] = useState<null | 'menu' | 'members' | 'invite' | 'leave'>(null);
+  const [menu, setMenu] = useState<null | 'menu' | 'members' | 'invite' | 'qr' | 'leave'>(null);
+  const [qr, setQr] = useState<{ code: string; img: string } | null>(null);
+  const [copied, setCopied] = useState(false);
+  const openQr = async () => {
+    setMenu('qr');
+    setCopied(false);
+    try {
+      const l = await Messages.groupLink({ group: group.id });
+      const q = await Messages.qr({ text: l.code });
+      setQr({ code: l.code, img: q.dataUrl });
+    } catch (e) {
+      setErr(errMsg(e));
+      setMenu(null);
+    }
+  };
   const [invitable, setInvitable] = useState<{ id: number; name: string; status: string }[]>([]);
   const [pick, setPick] = useState<number[]>([]);
   const box = useRef<HTMLDivElement>(null);
@@ -798,7 +822,8 @@ function GroupChat({ group, tick, onBack }: { group: Group; tick: number; onBack
           {menu === 'menu' ? (
             <>
               <button className="chat-opt" data-nav onClick={() => setMenu('members')}>Pessoas no grupo</button>
-              {info.mine && !info.dissolved && <button className="chat-opt" data-nav onClick={openInvite}>Convidar</button>}
+              {info.mine && !info.dissolved && <button className="chat-opt" data-nav onClick={openQr}>Convidar por QR ou link</button>}
+              {info.mine && !info.dissolved && <button className="chat-opt" data-nav onClick={openInvite}>Convidar contatos</button>}
               <button className="chat-opt danger" data-nav onClick={() => setMenu('leave')}>{info.mine ? 'Encerrar o grupo' : 'Sair do grupo'}</button>
             </>
           ) : menu === 'members' ? (
@@ -812,6 +837,37 @@ function GroupChat({ group, tick, onBack }: { group: Group; tick: number; onBack
                 </div>
               ))}
               <button className="msg-btn ghost" data-nav onClick={() => setMenu(null)}>Fechar</button>
+            </>
+          ) : menu === 'qr' ? (
+            <>
+              <div className="msg-qr">{qr ? <img src={qr.img} alt="QR do grupo" /> : <span className="msg-dim">…</span>}</div>
+              <p className="msg-dim msg-small">
+                A pessoa toca em Mensagens › Entrar em grupo e lê este QR. Se ela já é seu contato, entra sozinha quando os dois estiverem conectados.
+                Se ainda não é, ela vira contato também: leia o QR dela em Adicionar contato e ela entra em seguida.
+              </p>
+              <div className="loc-row">
+                <button className="msg-btn ghost" data-nav disabled={!qr}
+                  onClick={async () => {
+                    try {
+                      await navigator.clipboard.writeText(qr!.code);
+                      setCopied(true);
+                    } catch {
+                      setErr('Não deu para copiar o link.');
+                    }
+                  }}>
+                  {copied ? 'Link copiado' : 'Copiar link'}
+                </button>
+                <button className="text-btn" data-nav
+                  onClick={async () => {
+                    await Messages.resetGroupLink({ group: group.id }).catch(() => {});
+                    setQr(null);
+                    openQr();
+                  }}>
+                  Trocar o QR
+                </button>
+                <button className="msg-btn ghost" data-nav onClick={() => setMenu(null)}>Fechar</button>
+              </div>
+              <p className="msg-dim msg-small">Trocar o QR invalida o QR e o link antigos.</p>
             </>
           ) : menu === 'invite' ? (
             <>
@@ -911,6 +967,80 @@ function GroupChat({ group, tick, onBack }: { group: Group; tick: number; onBack
           </div>
         )}
       </div>
+    </div>
+  );
+}
+
+function joinText(j: { state: 'sent' | 'pending'; name: string }) {
+  return j.state === 'sent'
+    ? `Pedido para entrar em “${j.name}” enviado. Você entra sozinho quando quem criou estiver conectado.`
+    : `Falta um passo para “${j.name}”: quem criou o grupo precisa ler o seu QR em Mensagens › Adicionar contato. Depois você entra sozinho.`;
+}
+
+/** Entrar em grupo pelo QR ou link, igual a adicionar contato. */
+function JoinGroup({ onDone }: { onDone: () => void }) {
+  const [code, setCode] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState('');
+  const [res, setRes] = useState<{ state: 'sent' | 'pending'; name: string } | null>(null);
+  const [qr, setQr] = useState('');
+  const join = async (c: string) => {
+    setErr('');
+    setBusy(true);
+    try {
+      const r = await Messages.joinGroup({ code: c.trim() });
+      setRes(r);
+      if (r.state === 'pending') {
+        const p = await Messages.profile();
+        setQr((await Messages.qr({ text: p.link })).dataUrl);
+      }
+    } catch (e) {
+      setErr(errMsg(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+  const scan = async () => {
+    setErr('');
+    try {
+      const r = await Messages.scan({ prompt: 'Aponte para o QR do grupo' });
+      if (r.text) join(r.text);
+    } catch (e) {
+      setErr(errMsg(e));
+    }
+  };
+  const paste = async () => {
+    try {
+      setCode((await navigator.clipboard.readText()).trim());
+    } catch {
+      /* cola à mão */
+    }
+  };
+  if (res)
+    return (
+      <div className="msg-body msg-form">
+        <p className="msg-ok">{joinText(res)}</p>
+        {res.state === 'pending' && (
+          <>
+            <div className="msg-section">Seu QR</div>
+            <div className="msg-qr">{qr ? <img src={qr} alt="Seu QR" /> : <span className="msg-dim">…</span>}</div>
+            <p className="msg-dim msg-small">Mostre este QR para quem criou o grupo. Pelo Tor a primeira conexão pode levar alguns minutos.</p>
+          </>
+        )}
+        <button className="msg-btn" data-nav onClick={onDone}>Pronto</button>
+      </div>
+    );
+  return (
+    <div className="msg-body msg-form">
+      <p className="msg-dim">Peça para quem criou o grupo abrir o grupo › ⋮ › Convidar por QR ou link.</p>
+      <button className="msg-btn" data-nav disabled={busy} onClick={scan}>Ler o QR do grupo</button>
+      <div className="msg-section">Ou cole o link</div>
+      <div className="msg-inline">
+        <input className="search" data-nav placeholder="estoa-grupo:…" value={code} onChange={(e) => setCode(e.target.value)} />
+        <button className="text-btn" data-nav onClick={paste}>Colar</button>
+      </div>
+      <button className="msg-btn ghost" data-nav disabled={busy || !code.trim()} onClick={() => join(code)}>Entrar</button>
+      {err && <p className="msg-err">{err}</p>}
     </div>
   );
 }

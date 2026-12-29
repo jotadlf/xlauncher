@@ -426,6 +426,24 @@ public class MessagesPlugin extends Plugin {
     }
 
     @PluginMethod
+    public void groupLink(PluginCall call) {
+        String g = call.getString("group", "");
+        run(call, () -> engine.groupLink(g));
+    }
+
+    @PluginMethod
+    public void resetGroupLink(PluginCall call) {
+        String g = call.getString("group", "");
+        run(call, () -> { engine.resetGroupLink(g); return null; });
+    }
+
+    @PluginMethod
+    public void joinGroup(PluginCall call) {
+        String code = call.getString("code", "");
+        run(call, () -> engine.joinGroup(code));
+    }
+
+    @PluginMethod
     public void setOpenGroup(PluginCall call) {
         if (engine != null) engine.setOpenGroup(call.getString("group", null));
         call.resolve();
