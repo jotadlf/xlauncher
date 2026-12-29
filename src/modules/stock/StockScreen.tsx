@@ -3,7 +3,7 @@ import {
   FOOD_IDEAS, FOOD_TIPS, GROUPS, MED_NOTE, PERIODS, SECTIONS, SOURCES, WATER, WATER_TIPS, sourceIndex,
 } from './data';
 import {
-  addMonths, brDate, expState, fmt, itemRows, kcalPerDay, live, newId, people, shoppingList, summary,
+  addMonths, brDate, expState, fmt, hiddenItems, itemRows, kcalPerDay, live, newId, people, shoppingList, summary,
   waterPerDay, type FoodLot, type House, type ItemRec, type ItemRow, type Med, type WaterLot,
 } from './model';
 import { useStock } from './useStock';
@@ -448,6 +448,7 @@ function FoodTab({ st, go }: { st: St; go: (t: Tab) => void }) {
 function ItemsTab({ st, go }: { st: St; go: (t: Tab) => void }) {
   const { recs, house } = st;
   const rows = itemRows(recs, house);
+  const hidden = hiddenItems(recs);
   const [edit, setEdit] = useState<ItemRow | null>(null);
   const [newName, setNewName] = useState('');
   const sections = [...SECTIONS, 'Meus itens'];
@@ -469,6 +470,9 @@ function ItemsTab({ st, go }: { st: St; go: (t: Tab) => void }) {
           <div className="st-actions">
             {!edit.custom && edit.rec?.target !== undefined && (
               <button className="st-cta ghost" data-nav onClick={() => { save(edit, { target: undefined }); setEdit(null); }}>Meta padrão</button>
+            )}
+            {!edit.custom && (
+              <button className="st-cta danger" data-nav onClick={() => { save(edit, { hidden: true }); setEdit(null); }}>Tirar da lista</button>
             )}
             {edit.custom && edit.rec && (
               <button className="st-cta danger" data-nav onClick={() => { st.remove(edit.rec!.id); setEdit(null); }}>Apagar item</button>
@@ -501,6 +505,21 @@ function ItemsTab({ st, go }: { st: St; go: (t: Tab) => void }) {
         );
       })}
 
+      {hidden.length > 0 && (
+        <Section title="Tirados da lista">
+          <div className="st-list">
+            {hidden.map((d) => (
+              <div className="st-row" key={d.key}>
+                <div className="st-row-text"><b>{d.name}</b><small>Não conta no que falta</small></div>
+                <button className="text-btn" data-nav onClick={() => { const rec = live<ItemRec>(recs, 'item').find((r) => r.key === d.key); if (rec) st.put({ ...rec, hidden: false }); }}>
+                  Voltar
+                </button>
+              </div>
+            ))}
+          </div>
+        </Section>
+      )}
+
       <Section title="Adicionar item">
         <div className="st-add">
           <input value={newName} placeholder="Ex.: vela, papel higiênico" onChange={(e) => setNewName(e.target.value)} />
@@ -517,7 +536,7 @@ function ItemsTab({ st, go }: { st: St; go: (t: Tab) => void }) {
             Adicionar
           </button>
         </div>
-        <p className="st-hint">Toque no nome de um item para mudar a meta ou pôr validade (pilhas, por exemplo).</p>
+        <p className="st-hint">Toque no nome de um item para mudar a meta, pôr validade (pilhas, por exemplo) ou tirar da lista o que você não quer.</p>
       </Section>
     </>
   );

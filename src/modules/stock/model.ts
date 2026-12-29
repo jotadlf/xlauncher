@@ -43,6 +43,8 @@ export interface ItemRec extends Base {
   name?: string;
   section?: string;
   expiry?: string;
+  /** Item sugerido que a pessoa tirou da lista (não conta no que falta). */
+  hidden?: boolean;
 }
 
 export interface Med extends Base {
@@ -181,7 +183,7 @@ export function itemRows(recs: Records, h: House) {
   const rows = ITEMS.map((def) => {
     const rec = byKey.get(def.key);
     return { def, rec, key: def.key, name: def.name, section: def.section, have: rec?.have ?? 0, target: itemTarget(def, h, rec), custom: false };
-  }).filter((r) => !r.def.needs || r.target > 0 || r.have > 0);
+  }).filter((r) => !r.rec?.hidden && (!r.def.needs || r.target > 0 || r.have > 0));
   for (const rec of byKey.values()) {
     if (ITEMS.some((d) => d.key === rec.key)) continue;
     rows.push({
@@ -193,6 +195,12 @@ export function itemRows(recs: Records, h: House) {
 }
 
 export type ItemRow = ReturnType<typeof itemRows>[number];
+
+/** Itens sugeridos que a pessoa tirou da lista. */
+export function hiddenItems(recs: Records) {
+  const hidden = new Set(live<ItemRec>(recs, 'item').filter((r) => r.hidden).map((r) => r.key));
+  return ITEMS.filter((d) => hidden.has(d.key));
+}
 
 export function summary(recs: Records, h: House) {
   const w = waterPerDay(h);
