@@ -245,6 +245,7 @@ function ContactList(p: { status: MsgStatus; tick: number; onOpen: (c: Contact) 
   const [groups, setGroups] = useState<Group[]>([]);
   const [invites, setInvites] = useState<GroupInvite[]>([]);
   const [gErr, setGErr] = useState('');
+  const [held, setHeld] = useState<Contact | null>(null);
   useEffect(() => {
     let live = true;
     Messages.groups().then((r) => { if (live) { setGroups(r.groups); setInvites(r.invitations); } }).catch(() => {});
@@ -331,23 +332,44 @@ function ContactList(p: { status: MsgStatus; tick: number; onOpen: (c: Contact) 
       ))}
       {contacts.length > 0 && <div className="msg-section">Conversas</div>}
       {contacts.map((c) => (
-        <button key={c.id} className="msg-row" data-nav onClick={() => p.onOpen(c)}>
-          <Avatar name={c.name} img={c.avatar} cls="list">
-            <span className={'msg-dot avatar-dot' + (c.connected ? ' on' : '')} />
-          </Avatar>
-          <span className="msg-row-name">
-            {c.name}
-            <span className="msg-dim msg-small">
-              {c.connected ? 'Conectado agora' : 'Desligado · as mensagens ficam guardadas'}
-              {c.loc ? ' · 📍 compartilha com você' : ''}
-              {c.sharing ? ' · você compartilha' : ''}
-            </span>
-          </span>
-          {c.unread > 0 && <span className="msg-badge">{c.unread}</span>}
-          <span className="msg-dim">{when(c.last)}</span>
-          <span className="msg-chev">›</span>
-        </button>
+        <ContactRow key={c.id} c={c} onOpen={() => p.onOpen(c)} onLong={() => setHeld(c)} />
       ))}
+      {held && (
+        <ActionSheet
+          title={held.name}
+          note={`Apaga só neste ${isDesktop ? 'PC' : 'celular'}. No aparelho de ${held.name} tudo continua como está.`}
+          onClose={() => setHeld(null)}
+          options={[
+            {
+              label: 'Apagar mensagens',
+              confirm: `Apagar todas as mensagens com ${held.name}? O contato continua.`,
+              run: async () => {
+                try {
+                  const r = await Messages.clearChat({ id: held.id });
+                  imgCache.clear();
+                  if (!r.all) setGErr('Algumas mensagens não puderam ser apagadas (convites em andamento).');
+                } catch (e) {
+                  setGErr(errMsg(e));
+                }
+              },
+            },
+            {
+              label: 'Remover contato',
+              danger: true,
+              confirm: `Remover ${held.name} e apagar a conversa? Para falar de novo, vocês precisam trocar o QR outra vez.`,
+              confirmLabel: 'Remover',
+              run: async () => {
+                try {
+                  await Messages.removeContact({ id: held.id });
+                  setContacts((l) => l.filter((x) => x.id !== held.id));
+                } catch (e) {
+                  setGErr(errMsg(e));
+                }
+              },
+            },
+          ]}
+        />
+      )}
       {pending.length > 0 && <div className="msg-section">Esperando conectar</div>}
       {pending.map((x) => (
         <div key={x.id} className="msg-row static">
@@ -507,6 +529,14 @@ function Chat({ contact, tick, onBack }: { contact: Contact; tick: number; onBac
     const t = text.trim();
     if (!t) return;
     setErr('');
+    if (editing) {
+      const m = editing;
+      setEditing(null);
+      setText('');
+      if (t !== m.text)
+        Messages.editMessage({ id: contact.id, msg: m.id, text: t }).then(load).catch((e) => { setErr(errMsg(e)); setText(t); });
+      return;
+    }
     setText('');
     const tmp: Message = { id: 'tmp-' + Date.now() + Math.random(), time: Date.now(), local: true, sent: false, seen: false, kind: 'text', text: t };
     setOutbox((o) => [...o, tmp]);
@@ -523,7 +553,9 @@ function Chat({ contact, tick, onBack }: { contact: Contact; tick: number; onBac
   };
   const [live, setLive] = useState(contact);
   const [locOpen, setLocOpen] = useState(false);
-  const [menu, setMenu] = useState<null | 'menu' | 'clear' | 'remove'>(null);
+  const [heldMsg, setHeldMsg] = useState<Message | null>(null);
+  const [editing, setEditing] = useState<Message | null>(null);
+  const [clip, setClip] = useState(false);
   useEffect(() => {
     Messages.contacts().then((r) => { const c = r.contacts.find((x) => x.id === contact.id); if (c) setLive(c); }).catch(() => {});
   }, [contact.id, tick]);
@@ -536,55 +568,8 @@ function Chat({ contact, tick, onBack }: { contact: Contact; tick: number; onBac
           <span className="chat-name">{live.name}</span>
           <span className={'chat-status' + (live.connected ? ' on' : '')}>{live.connected ? 'conectado' : 'desligado · a mensagem espera'}</span>
         </span>
-        <button className={'chat-loc-btn' + (live.sharing || live.loc ? ' on' : '')} data-nav aria-label="Localização" onClick={() => { setMenu(null); setLocOpen((v) => !v); }}>📍</button>
-        <button className="chat-menu-btn" data-nav aria-label="Opções da conversa" onClick={() => { setLocOpen(false); setMenu((m) => (m ? null : 'menu')); }}>⋮</button>
+        <button className={'chat-loc-btn' + (live.sharing || live.loc ? ' on' : '')} data-nav aria-label="Localização" onClick={() => setLocOpen((v) => !v)}>📍</button>
       </div>
-      {menu && (
-        <div className="loc-card">
-          {menu === 'menu' ? (
-            <>
-              <button className="chat-opt" data-nav onClick={() => setMenu('clear')}>Apagar mensagens</button>
-              <button className="chat-opt danger" data-nav onClick={() => setMenu('remove')}>Remover contato</button>
-            </>
-          ) : (
-            <>
-              <p className="chat-confirm">
-                {menu === 'clear'
-                  ? `Apagar todas as mensagens com ${live.name}? O contato continua.`
-                  : `Remover ${live.name} e apagar a conversa? Para falar de novo, vocês precisam trocar o QR outra vez.`}
-              </p>
-              <p className="msg-dim msg-small">Apaga só neste {isDesktop ? 'PC' : 'celular'}. No aparelho de {live.name} tudo continua como está.</p>
-              <div className="loc-row">
-                <button className="msg-btn ghost" data-nav onClick={() => setMenu(null)}>Cancelar</button>
-                <button
-                  className="msg-btn danger"
-                  data-nav
-                  onClick={async () => {
-                    const what = menu;
-                    setMenu(null);
-                    try {
-                      if (what === 'clear') {
-                        const r = await Messages.clearChat({ id: contact.id });
-                        imgCache.clear();
-                        setOutbox([]);
-                        load();
-                        if (!r.all) setErr('Algumas mensagens não puderam ser apagadas (convites ou apresentações em andamento).');
-                      } else {
-                        await Messages.removeContact({ id: contact.id });
-                        onBack();
-                      }
-                    } catch (e) {
-                      setErr(errMsg(e));
-                    }
-                  }}
-                >
-                  {menu === 'clear' ? 'Apagar' : 'Remover'}
-                </button>
-              </div>
-            </>
-          )}
-        </div>
-      )}
       {locOpen && <LocationCard contact={live} onError={setErr} />}
       <div className="chat-body" ref={box}>
         {shown.length === 0 && <p className="chat-empty">Nenhuma mensagem ainda. Mesmo com a pessoa desligada, a mensagem fica guardada e sai quando ela ligar.</p>}
@@ -605,19 +590,50 @@ function Chat({ contact, tick, onBack }: { contact: Contact; tick: number; onBac
             <Fragment key={m.id}>
               {newDay && <div className="chat-day"><span>{dayLabel(m.time)}</span></div>}
               <div className={'chat-row' + (m.local ? ' me' : '')}>
-                <div className={'chat-bubble' + (m.local ? ' me' : '') + (lastOfGroup ? ' tail' : '') + (onlyImage ? ' pic' : '')}>
+                <Bubble cls={'chat-bubble' + (m.local ? ' me' : '') + (lastOfGroup ? ' tail' : '') + (onlyImage ? ' pic' : '') + (heldMsg?.id === m.id ? ' held' : '')}
+                  onLong={() => { if (!m.id.startsWith('tmp-')) setHeldMsg(m); }}>
                   {m.images?.map((im) => <Img key={im.id} im={im} tick={tick} onOpen={setFull} />)}
                   {m.kind === 'text' ? (m.text ? <span className="chat-text">{m.text}</span> : null) : <i className="chat-other">(item do Briar que o Estoa ainda não mostra)</i>}
                   <span className="chat-meta">
+                    {m.edited && <span className="chat-edited">editada</span>}
                     {clock(m.time)}
                     {m.local && <span className={'chat-check' + (m.seen ? ' seen' : '')}>{m.seen ? '✓✓' : m.sent ? '✓' : '🕓'}</span>}
                   </span>
-                </div>
+                </Bubble>
               </div>
             </Fragment>
           );
         })}
       </div>
+      {heldMsg && (
+        <ActionSheet
+          title="Mensagem"
+          note={heldMsg.local ? 'Para todos: o Estoa da outra pessoa apaga também. Não vale para quem usa o app Briar, e ela pode já ter lido.' : undefined}
+          onClose={() => setHeldMsg(null)}
+          options={[
+            ...(heldMsg.text
+              ? [{ label: 'Copiar texto', run: () => { navigator.clipboard.writeText(heldMsg.text ?? '').catch(() => setErr('Não deu para copiar.')); } }]
+              : []),
+            ...(heldMsg.local && heldMsg.text && heldMsg.kind === 'text'
+              ? [{ label: 'Editar', run: () => { setEditing(heldMsg); setText(heldMsg.text ?? ''); input.current?.focus(); } }]
+              : []),
+            {
+              label: 'Apagar só para mim',
+              danger: true,
+              confirm: 'Apagar esta mensagem deste celular?',
+              run: () => Messages.deleteMessage({ id: contact.id, msg: heldMsg.id, all: false }).then(load).catch((e) => setErr(errMsg(e))),
+            },
+            ...(heldMsg.local
+              ? [{
+                  label: 'Apagar para todos',
+                  danger: true,
+                  confirm: `Apagar aqui e no Estoa de ${live.name}?`,
+                  run: () => Messages.deleteMessage({ id: contact.id, msg: heldMsg.id, all: true }).then(load).catch((e) => setErr(errMsg(e))),
+                }]
+              : []),
+          ]}
+        />
+      )}
       {full && (
         <div className="msg-full" onClick={() => setFull(null)}>
           <img src={full} alt="Imagem" />
@@ -626,11 +642,24 @@ function Chat({ contact, tick, onBack }: { contact: Contact; tick: number; onBac
       <div className="chat-foot">
         {err && <p className="msg-err">{err}</p>}
         {sendingImg && <p className="msg-dim msg-small">Preparando a imagem…</p>}
+        {editing && (
+          <div className="chat-editing">
+            <span>✏️ Editando a mensagem</span>
+            <button className="text-btn" data-nav onClick={() => { setEditing(null); setText(''); }}>Cancelar</button>
+          </div>
+        )}
+        {clip && (
+          <div className="chat-clip">
+            <button className="chat-opt" data-nav onClick={() => { setClip(false); sendImage('gallery'); }}>🖼️ Foto</button>
+            {!isDesktop && <button className="chat-opt" data-nav onClick={() => { setClip(false); sendImage('camera'); }}>📷 Câmera</button>}
+          </div>
+        )}
         <div className="chat-compose">
           <div className="chat-input">
             <textarea ref={input} data-nav rows={1} placeholder="Mensagem" value={text} onChange={(e) => setText(e.target.value)} />
-            <button className="chat-icon" data-nav aria-label="Imagem da galeria" disabled={sendingImg} onClick={() => sendImage('gallery')}>🖼️</button>
-            {!isDesktop && <button className="chat-icon" data-nav aria-label="Tirar foto" disabled={sendingImg} onClick={() => sendImage('camera')}>📷</button>}
+            {!editing && (
+              <button className={'chat-icon' + (clip ? ' on' : '')} data-nav aria-label="Anexar" title="Anexar" disabled={sendingImg} onClick={() => setClip((v) => !v)}>📎</button>
+            )}
           </div>
           <button className="chat-send" data-nav aria-label="Enviar" disabled={!text.trim()} onClick={send}>
             <svg viewBox="0 0 24 24" width="22" height="22" fill="currentColor"><path d="M3 20.5 21 12 3 3.5v6.6L15 12 3 13.9z" /></svg>
@@ -1052,6 +1081,129 @@ function JoinGroup({ onDone }: { onDone: () => void }) {
       {err && <p className="msg-err">{err}</p>}
     </div>
   );
+}
+
+/** Toque longo (meio segundo) sem disparar o toque normal depois. */
+function useLongPress(onLong: () => void, onTap?: () => void) {
+  const t = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const fired = useRef(false);
+  // Já abriu neste toque (o Android manda também o contextmenu depois do tempo)
+  const pressFired = useRef(false);
+  const start = useRef<{ x: number; y: number } | null>(null);
+  const clear = () => {
+    if (t.current) clearTimeout(t.current);
+    t.current = null;
+  };
+  return {
+    onPointerDown: (e: React.PointerEvent) => {
+      fired.current = false;
+      pressFired.current = false;
+      start.current = { x: e.clientX, y: e.clientY };
+      clear();
+      t.current = setTimeout(() => {
+        fired.current = true;
+        pressFired.current = true;
+        navigator.vibrate?.(20);
+        onLong();
+      }, 500);
+    },
+    onPointerMove: (e: React.PointerEvent) => {
+      const s0 = start.current;
+      if (s0 && Math.hypot(e.clientX - s0.x, e.clientY - s0.y) > 10) clear();
+    },
+    onPointerUp: () => {
+      clear();
+      pressFired.current = false;
+    },
+    onPointerCancel: () => {
+      clear();
+      pressFired.current = false;
+    },
+    onContextMenu: (e: React.MouseEvent) => {
+      e.preventDefault();
+      clear();
+      if (pressFired.current) return;
+      pressFired.current = true;
+      fired.current = true;
+      onLong();
+    },
+    onClick: () => {
+      if (fired.current) {
+        fired.current = false;
+        return;
+      }
+      onTap?.();
+    },
+  };
+}
+
+interface SheetOpt {
+  label: string;
+  danger?: boolean;
+  /** Pergunta antes de fazer */
+  confirm?: string;
+  confirmLabel?: string;
+  run: () => void | Promise<void>;
+}
+
+/** Menu que sobe de baixo, com confirmação para o que apaga. */
+function ActionSheet({ title, note, options, onClose }: { title: string; note?: string; options: SheetOpt[]; onClose: () => void }) {
+  const [ask, setAsk] = useState<SheetOpt | null>(null);
+  return (
+    <div className="msg-sheet-bg" onClick={onClose}>
+      <div className="msg-sheet" onClick={(e) => e.stopPropagation()}>
+        {ask ? (
+          <>
+            <p className="chat-confirm">{ask.confirm}</p>
+            {note && <p className="msg-dim msg-small">{note}</p>}
+            <div className="loc-row">
+              <button className="msg-btn ghost" data-nav onClick={onClose}>Cancelar</button>
+              <button className="msg-btn danger" data-nav onClick={() => { onClose(); ask.run(); }}>{ask.confirmLabel ?? 'Apagar'}</button>
+            </div>
+          </>
+        ) : (
+          <>
+            <div className="msg-sheet-title">{title}</div>
+            {options.map((o) => (
+              <button key={o.label} className={'chat-opt' + (o.danger ? ' danger' : '')} data-nav
+                onClick={() => (o.confirm ? setAsk(o) : (onClose(), o.run()))}>
+                {o.label}
+              </button>
+            ))}
+            <button className="chat-opt" data-nav onClick={onClose}>Cancelar</button>
+          </>
+        )}
+      </div>
+    </div>
+  );
+}
+
+function ContactRow({ c, onOpen, onLong }: { c: Contact; onOpen: () => void; onLong: () => void }) {
+  const lp = useLongPress(onLong, onOpen);
+  return (
+    <button className="msg-row" data-nav {...lp}>
+      <Avatar name={c.name} img={c.avatar} cls="list">
+        <span className={'msg-dot avatar-dot' + (c.connected ? ' on' : '')} />
+      </Avatar>
+      <span className="msg-row-name">
+        {c.name}
+        <span className="msg-dim msg-small">
+          {c.connected ? 'Conectado agora' : 'Desligado · as mensagens ficam guardadas'}
+          {c.loc ? ' · 📍 compartilha com você' : ''}
+          {c.sharing ? ' · você compartilha' : ''}
+        </span>
+      </span>
+      {c.unread > 0 && <span className="msg-badge">{c.unread}</span>}
+      <span className="msg-dim">{when(c.last)}</span>
+      <span className="msg-chev">›</span>
+    </button>
+  );
+}
+
+/** Balão que abre opções ao segurar. */
+function Bubble({ cls, onLong, children }: { cls: string; onLong: () => void; children: ReactNode }) {
+  const lp = useLongPress(onLong);
+  return <div className={cls} {...lp}>{children}</div>;
 }
 
 function authorColor(name: string) {

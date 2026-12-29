@@ -153,3 +153,17 @@
 .msg-icon { position: relative; width: 44px; height: 44px; border-radius: 50%; font-size: 21px; display: grid; place-items: center; background: var(--card); }
 .msg-icon:active { background: var(--card-hi); }
 .msg-plus { position: absolute; right: 3px; bottom: 3px; width: 16px; height: 16px; border-radius: 50%; background: var(--accent); color: #0b0b0e; font-size: 13px; font-weight: 800; line-height: 16px; text-align: center; }
+
+/* Segurar: menu de baixo */
+.msg-sheet-bg { position: fixed; inset: 0; z-index: 40; background: rgba(0,0,0,0.55); display: flex; align-items: flex-end; }
+.msg-sheet { width: 100%; background: #15171d; border-radius: 18px 18px 0 0; padding: 12px 14px calc(env(safe-area-inset-bottom) + 12px); display: flex; flex-direction: column; gap: 4px; }
+.msg-sheet-title { color: var(--dim); font-size: 13px; padding: 2px 6px 6px; }
+.chat-bubble { -webkit-touch-callout: none; user-select: none; }
+.chat-bubble.held { filter: brightness(1.25); }
+.chat-edited { font-style: italic; margin-right: 3px; }
+.chat-editing { display: flex; justify-content: space-between; align-items: center; background: #1e2129; border-radius: 12px; padding: 4px 12px; font-size: 13px; color: var(--accent); }
+.chat-clip { display: flex; gap: 6px; background: #1e2129; border: 1px solid #2a2e38; border-radius: 14px; padding: 4px; align-self: flex-start; }
+.msg-row { -webkit-touch-callout: none; user-select: none; }
+/* Placeholder no meio, à esquerda */
+.chat-input { align-items: center; }
+.chat-input textarea { padding: 10px 6px; line-height: 22px; min-height: 42px; box-sizing: border-box; display: block; }

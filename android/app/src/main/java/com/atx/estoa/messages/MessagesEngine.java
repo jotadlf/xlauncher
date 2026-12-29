@@ -401,11 +401,24 @@ public final class MessagesEngine implements EventListener {
 		List<ConversationMessageHeader> hs = new ArrayList<>(c.conversationManager().getMessageHeaders(cid));
 		Collections.sort(hs, (a, b) -> Long.compare(a.getTimestamp(), b.getTimestamp()));
 		JSArray list = new JSArray();
+		android.content.SharedPreferences ed = editPrefs();
+		List<MessageId> gone = new ArrayList<>();
 		for (ConversationMessageHeader h : hs) {
 			try {
 				JSObject o = header(h);
-				// As posições do compartilhamento de localização não aparecem na conversa
-				if (LocationShare.isLocationText(o.optString("text", null)) || isJoinText(o.optString("text", null))) continue;
+				// Localização, pedidos de grupo e de apagar/editar não aparecem na conversa
+				if (isControlText(o.optString("text", null))) continue;
+				String mid = o.getString("id");
+				if (!h.isLocal() && ed.getBoolean("d_" + id + "_" + mid, false)) {
+					gone.add(h.getId());
+					ed.edit().remove("d_" + id + "_" + mid).apply();
+					continue;
+				}
+				String edited = ed.getString("e_" + id + "_" + mid, null);
+				if (edited != null && o.optString("kind").equals("text")) {
+					o.put("text", edited);
+					o.put("edited", true);
+				}
 				list.put(o);
 			} catch (Throwable t) {
 				CrashLog.log("Mensagem que não abriu: " + CrashLog.stack(t));
@@ -417,6 +430,13 @@ public final class MessagesEngine implements EventListener {
 				o.put("seen", h.isSeen());
 				o.put("kind", "other");
 				list.put(o);
+			}
+		}
+		if (!gone.isEmpty()) {
+			try {
+				c.conversationManager().deleteMessages(cid, gone);
+			} catch (Throwable t) {
+				CrashLog.log("Mensagens: apagar pendente: " + t);
 			}
 		}
 		JSObject r = new JSObject();
@@ -1014,6 +1034,83 @@ public final class MessagesEngine implements EventListener {
 		}
 	}
 
+
+	// ---------- Apagar e editar uma mensagem (controle do próprio Estoa) ----------
+
+	static final String DEL_MARK = "🗑️ Estoa · apagar mensagem";
+	static final String EDIT_MARK = "✏️ Estoa · editar mensagem";
+
+	static boolean isControlText(@Nullable String t) {
+		return t != null && (t.startsWith(DEL_MARK) || t.startsWith(EDIT_MARK) || t.startsWith(JOIN_MARK)
+				|| LocationShare.isLocationText(t));
+	}
+
+	private android.content.SharedPreferences editPrefs() {
+		return app.getSharedPreferences("estoa_edits", Context.MODE_PRIVATE);
+	}
+
+	/** Apaga só neste celular. */
+	public void deleteForMe(int id, String msgId) throws Exception {
+		c.conversationManager().deleteMessages(new ContactId(id), Collections.singletonList(messageId(msgId)));
+		editPrefs().edit().remove("e_" + id + "_" + msgId).apply();
+	}
+
+	/** Apaga aqui e pede para o Estoa da outra pessoa apagar também. */
+	public void deleteForAll(int id, String msgId) throws Exception {
+		requireMine(id, msgId);
+		sendWith(id, DEL_MARK + "\n" + msgId, emptyList());
+		deleteForMe(id, msgId);
+	}
+
+	/** Troca o texto aqui e manda a troca para o Estoa da outra pessoa. */
+	public void editMessage(int id, String msgId, String text) throws Exception {
+		String t = text == null ? "" : text.trim();
+		if (t.isEmpty()) throw new Exception("A mensagem não pode ficar vazia");
+		requireMine(id, msgId);
+		sendWith(id, EDIT_MARK + "\n" + msgId + "\n" + t, emptyList());
+		editPrefs().edit().putString("e_" + id + "_" + msgId, t).apply();
+	}
+
+	private void requireMine(int id, String msgId) throws Exception {
+		MessageId m = messageId(msgId);
+		for (ConversationMessageHeader h : c.conversationManager().getMessageHeaders(new ContactId(id)))
+			if (h.getId().equals(m)) {
+				if (!h.isLocal()) throw new Exception("Só dá para fazer isso com mensagens suas");
+				return;
+			}
+		throw new Exception("Essa mensagem não existe mais");
+	}
+
+	/** Chegou um pedido de apagar ou editar: vale só para mensagens que essa pessoa mandou. */
+	private void onControl(ContactId from, String text) {
+		String[] l = text.split("\n", 3);
+		if (l.length < 2) return;
+		String msgId = l[1].trim();
+		try {
+			MessageId target = messageId(msgId);
+			boolean theirs = false, found = false;
+			for (ConversationMessageHeader h : c.conversationManager().getMessageHeaders(from))
+				if (h.getId().equals(target)) {
+					found = true;
+					theirs = !h.isLocal();
+				}
+			if (text.startsWith(DEL_MARK)) {
+				if (found && theirs) {
+					c.conversationManager().deleteMessages(from, Collections.singletonList(target));
+					CrashLog.log("Mensagens: o contato " + from.getInt() + " apagou uma mensagem para todos");
+				} else if (!found) {
+					// Ainda não chegou: some assim que chegar
+					editPrefs().edit().putBoolean("d_" + from.getInt() + "_" + msgId, true).apply();
+				}
+				editPrefs().edit().remove("e_" + from.getInt() + "_" + msgId).apply();
+			} else if (text.startsWith(EDIT_MARK) && l.length == 3 && (!found || theirs)) {
+				editPrefs().edit().putString("e_" + from.getInt() + "_" + msgId, l[2]).apply();
+			}
+		} catch (Throwable t) {
+			CrashLog.log("Mensagens: controle de apagar/editar: " + t);
+		}
+	}
+
 	/** A imagem guardada no banco criptografado, como data URL para a tela. */
 	public JSObject image(String g, String id, String type) throws Exception {
 		AttachmentHeader h = new AttachmentHeader(new GroupId(unb64(g)), new MessageId(unb64(id)),
@@ -1116,6 +1213,17 @@ public final class MessagesEngine implements EventListener {
 					}
 					if (mh instanceof PrivateMessageHeader && ((PrivateMessageHeader) mh).hasText()) {
 						String text = c.messagingManager().getMessageText(mh.getId());
+						if (text != null && (text.startsWith(DEL_MARK) || text.startsWith(EDIT_MARK))) {
+							c.conversationManager().setReadFlag(mh.getGroupId(), mh.getId(), true);
+							onControl(from, text);
+							try {
+								c.conversationManager().deleteMessages(from, Collections.singletonList(mh.getId()));
+							} catch (Throwable t) {
+								CrashLog.log("Mensagens: não apagou o controle: " + t);
+							}
+							changed("message", o);
+							return;
+						}
 						if (isJoinText(text)) {
 							c.conversationManager().setReadFlag(mh.getGroupId(), mh.getId(), true);
 							onJoinRequest(from, text);

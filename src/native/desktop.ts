@@ -177,6 +177,8 @@ function makeDesktopMessages(): MessagesPlugin {
     sendGroup: unsupported('Grupos'),
     leaveGroup: unsupported('Grupos'),
     setOpenGroup: noop,
+    deleteMessage: unsupported('Apagar uma mensagem'),
+    editMessage: unsupported('Editar mensagem'),
     groupLink: unsupported('Convidar para o grupo'),
     resetGroupLink: noop,
     joinGroup: unsupported('Entrar em grupo'),

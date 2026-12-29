@@ -426,6 +426,22 @@ public class MessagesPlugin extends Plugin {
     }
 
     @PluginMethod
+    public void deleteMessage(PluginCall call) {
+        int id = call.getInt("id", -1);
+        String m = call.getString("msg", "");
+        boolean all = call.getBoolean("all", false);
+        run(call, () -> { if (all) engine.deleteForAll(id, m); else engine.deleteForMe(id, m); return null; });
+    }
+
+    @PluginMethod
+    public void editMessage(PluginCall call) {
+        int id = call.getInt("id", -1);
+        String m = call.getString("msg", "");
+        String text = call.getString("text", "");
+        run(call, () -> { engine.editMessage(id, m, text); return null; });
+    }
+
+    @PluginMethod
     public void groupLink(PluginCall call) {
         String g = call.getString("group", "");
         run(call, () -> engine.groupLink(g));

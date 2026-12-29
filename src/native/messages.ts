@@ -99,6 +99,8 @@ export interface Message {
   group?: string;
   answered?: boolean;
   accepted?: boolean;
+  /** O texto foi trocado por quem mandou */
+  edited?: boolean;
   attachments?: number;
   images?: { g: string; id: string; type: string }[];
 }
@@ -150,6 +152,9 @@ export interface MessagesPlugin {
   sendGroup(o: { group: string; text: string }): Promise<void>;
   leaveGroup(o: { group: string }): Promise<void>;
   setOpenGroup(o: { group: string | null }): Promise<void>;
+  /** all: pede para o Estoa da outra pessoa apagar também (não vale para o app Briar). */
+  deleteMessage(o: { id: number; msg: string; all: boolean }): Promise<void>;
+  editMessage(o: { id: number; msg: string; text: string }): Promise<void>;
   /** QR/link do grupo (só quem criou): quem lê vira contato e entra sozinho. */
   groupLink(o: { group: string }): Promise<{ code: string; name: string }>;
   resetGroupLink(o: { group: string }): Promise<void>;
@@ -246,6 +251,8 @@ function makeMock(): MessagesPlugin {
     },
     async leaveGroup(o) { groups.splice(groups.findIndex((g) => g.id === o.group), 1); fire('groups'); },
     async setOpenGroup() {},
+    async deleteMessage(o) { const l = msgs.get(o.id) ?? []; msgs.set(o.id, l.filter((m) => m.id !== o.msg)); fire('sent'); },
+    async editMessage(o) { const m = (msgs.get(o.id) ?? []).find((x) => x.id === o.msg); if (m) { m.text = o.text; m.edited = true; } fire('sent'); },
     async groupLink(o) { return { code: 'estoa-grupo:' + btoa(JSON.stringify({ g: o.group })), name: groups.find((g) => g.id === o.group)?.name ?? '' }; },
     async resetGroupLink() {},
     async joinGroup(o) {
