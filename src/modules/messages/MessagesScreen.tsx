@@ -240,6 +240,13 @@ function ContactList(p: { status: MsgStatus; tick: number; onOpen: (c: Contact) 
       if (!live) return;
       setContacts(r.contacts);
       setPending(r.pending);
+      // Pedido dos Mapas: "Abrir conversa"
+      const want = sessionStorage.getItem('estoa.messages.open');
+      if (want) {
+        sessionStorage.removeItem('estoa.messages.open');
+        const c = r.contacts.find((x) => String(x.id) === want);
+        if (c) p.onOpen(c);
+      }
     }).catch(() => {});
     return () => { live = false; };
   }, [p.tick]);
@@ -256,6 +263,11 @@ function ContactList(p: { status: MsgStatus; tick: number; onOpen: (c: Contact) 
       </div>
       {contacts.length === 0 && pending.length === 0 && (
         <p className="msg-center msg-dim">Nenhum contato ainda. Toque em “Adicionar contato” e leiam o QR um do outro.</p>
+      )}
+      {contacts.some((c) => c.loc) && (
+        <button className="msg-btn ghost msg-left" data-nav onClick={openAllOnMap}>
+          📍 Ver todos no mapa ({contacts.filter((c) => c.loc).length})
+        </button>
       )}
       {contacts.length > 0 && <div className="msg-section">Conversas</div>}
       {contacts.map((c) => (
@@ -777,6 +789,12 @@ function ago(t: number) {
   if (m < 60) return `há ${m} min`;
   const h = Math.round(m / 60);
   return h < 24 ? `há ${h} h` : `há ${Math.round(h / 24)} d`;
+}
+
+/** Ver todos no mapa: abre os Mapas mostrando todo mundo que compartilha. */
+export function openAllOnMap() {
+  sessionStorage.setItem('estoa.maps.focus', JSON.stringify({ all: true }));
+  window.dispatchEvent(new CustomEvent('estoaopen', { detail: { module: 'maps' } }));
 }
 
 /** Ver no mapa: abre o módulo Mapas centrado na pessoa. */

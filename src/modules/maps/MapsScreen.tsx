@@ -324,39 +324,61 @@ function MapView({ ids, file }: { ids: string[]; file?: File }) {
 
   // Pessoas que compartilham a localização pelas Mensagens (+ "Ver no mapa")
   const people = useRef<Marker[]>([]);
+  const [peopleList, setPeopleList] = useState<PersonLoc[]>([]);
+  const [showPeople, setShowPeople] = useState(false);
+  const [person, setPerson] = useState<PersonLoc | null>(null);
   useEffect(() => {
     const map = mapRef.current;
     if (!map) return;
     let live = true;
     const focusRaw = sessionStorage.getItem('estoa.maps.focus');
     sessionStorage.removeItem('estoa.maps.focus');
-    const focus = focusRaw ? (JSON.parse(focusRaw) as { lat: number; lon: number }) : null;
-    if (focus) {
+    const focus = focusRaw ? (JSON.parse(focusRaw) as { lat?: number; lon?: number; all?: boolean }) : null;
+    if (focus && !focus.all && focus.lat != null && focus.lon != null) {
       follow.current = false;
       map.jumpTo({ center: [focus.lon, focus.lat], zoom: 15 });
     }
-    Messages.contacts()
-      .then((r) => {
-        if (!live) return;
-        people.current.forEach((m) => m.remove());
-        people.current = r.contacts
-          .filter((c) => c.loc)
-          .map((c) => {
-            const el = document.createElement('div');
+    let first = true;
+    const load = () =>
+      Messages.contacts()
+        .then((r) => {
+          if (!live) return;
+          const list = r.contacts.filter((c) => c.loc).map((c) => ({ id: c.id, name: c.name, lat: c.loc!.lat, lon: c.loc!.lon, acc: c.loc!.acc, time: c.loc!.time }));
+          setPeopleList(list);
+          people.current.forEach((m) => m.remove());
+          people.current = list.map((c) => {
+            const el = document.createElement('button');
             el.className = 'maps-person';
-            const min = Math.round((Date.now() - c.loc!.time) / 60000);
             el.textContent = c.name.trim().charAt(0).toUpperCase();
-            el.title = `${c.name} · há ${min} min`;
+            el.title = `${c.name} · ${agoText(c.time)}`;
+            el.onclick = (ev) => {
+              ev.stopPropagation();
+              setPerson(c);
+            };
             const label = document.createElement('span');
             label.className = 'maps-person-label';
-            label.textContent = `${c.name} · ${min < 60 ? `há ${min} min` : `há ${Math.round(min / 60)} h`}`;
+            label.textContent = `${c.name} · ${agoText(c.time)}`;
             el.appendChild(label);
-            return new maplibregl.Marker({ element: el }).setLngLat([c.loc!.lon, c.loc!.lat]).addTo(map);
+            return new maplibregl.Marker({ element: el }).setLngLat([c.lon, c.lat]).addTo(map);
           });
-      })
-      .catch(() => {});
+          // "Ver todos no mapa": enquadra todo mundo
+          if (first && focus?.all && list.length) {
+            follow.current = false;
+            if (list.length === 1) map.jumpTo({ center: [list[0].lon, list[0].lat], zoom: 14 });
+            else {
+              const bounds = new maplibregl.LngLatBounds();
+              list.forEach((c) => bounds.extend([c.lon, c.lat]));
+              map.fitBounds(bounds, { padding: 80, maxZoom: 15, duration: 0 });
+            }
+          }
+          first = false;
+        })
+        .catch(() => {});
+    load();
+    const t = setInterval(load, 60000);
     return () => {
       live = false;
+      clearInterval(t);
     };
   }, [file]);
 
@@ -397,6 +419,11 @@ function MapView({ ids, file }: { ids: string[]; file?: File }) {
   useEffect(() => {
     setHits(q.trim().length >= 2 ? search(q, points, mapRef.current) : []);
   }, [q, points]);
+
+  const centerOn = (c: PersonLoc) => {
+    follow.current = false;
+    mapRef.current?.easeTo({ center: [c.lon, c.lat], zoom: Math.max(mapRef.current.getZoom(), 15) });
+  };
 
   const go = (h: Hit) => {
     follow.current = false;
@@ -456,6 +483,11 @@ function MapView({ ids, file }: { ids: string[]; file?: File }) {
         <button className="maps-fab" data-nav aria-label="Aproximar" onClick={() => zoom(1)}>+</button>
         <button className="maps-fab" data-nav aria-label="Afastar" onClick={() => zoom(-1)}>−</button>
         <button className="maps-fab" data-nav aria-label="Pontos salvos" onClick={() => setShowList(true)}>★</button>
+        {peopleList.length > 0 && (
+          <button className="maps-fab maps-fab-people" data-nav aria-label="Pessoas" onClick={() => setShowPeople(true)}>
+            👥<span className="maps-fab-count">{peopleList.length}</span>
+          </button>
+        )}
         <button className={'maps-fab' + (gps === 'on' ? ' on' : gps === 'waiting' ? ' wait' : '')} data-nav aria-label="Minha posição" onClick={locate}>
           ◎
         </button>
@@ -495,6 +527,23 @@ function MapView({ ids, file }: { ids: string[]; file?: File }) {
         </Sheet>
       )}
 
+      {showPeople && (
+        <Sheet title="Pessoas que compartilham a localização com você" onClose={() => setShowPeople(false)}>
+          <div className="maps-list">
+            {peopleList.map((c) => (
+              <SheetItem key={c.id} onClick={() => { setShowPeople(false); setPerson(c); centerOn(c); }}>
+                {c.name} · {agoText(c.time)}{c.acc ? ` · ±${c.acc} m` : ''}
+              </SheetItem>
+            ))}
+          </div>
+        </Sheet>
+      )}
+      {person && (
+        <Sheet title={`${person.name} · ${agoText(person.time)}${person.acc ? ` · ±${person.acc} m` : ''}`} onClose={() => setPerson(null)}>
+          <SheetItem onClick={() => { centerOn(person); setPerson(null); }}>Centralizar</SheetItem>
+          <SheetItem onClick={() => { openChat(person.id); setPerson(null); }}>Abrir conversa</SheetItem>
+        </Sheet>
+      )}
       {showList && (
         <Sheet title={points.length ? 'Pontos salvos' : 'Nenhum ponto salvo. Segure o dedo no mapa para salvar um.'} onClose={() => setShowList(false)}>
           <div className="maps-list">
@@ -508,4 +557,27 @@ function MapView({ ids, file }: { ids: string[]; file?: File }) {
       )}
     </div>
   );
+}
+
+interface PersonLoc {
+  id: number;
+  name: string;
+  lat: number;
+  lon: number;
+  acc?: number;
+  time: number;
+}
+
+function agoText(t: number) {
+  const m = Math.round((Date.now() - t) / 60000);
+  if (m < 1) return 'agora';
+  if (m < 60) return `há ${m} min`;
+  const h = Math.round(m / 60);
+  return h < 24 ? `há ${h} h` : `há ${Math.round(h / 24)} d`;
+}
+
+/** Abre a conversa com a pessoa nas Mensagens. */
+function openChat(id: number) {
+  sessionStorage.setItem('estoa.messages.open', String(id));
+  window.dispatchEvent(new CustomEvent('estoaopen', { detail: { module: 'messages' } }));
 }
