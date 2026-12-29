@@ -1,0 +1,36 @@
+== 1. Baixar o pacote de rotas de Goiás e o mapa leve do Brasil (com internet)
+  rotas: pedido
+  mapa: pedido
+  fim do download: sem download | arquivos 4 | mapa 1
+  arquivos: total 40128 -rwxrws--- 1 u0_a192 ext_data_rw  7043272 2026-12-29 17:51 W50_S15.rd5 -rwxrws--- 1 u0_a192 ext_data_rw 22227829 2026-12-29 17:51 W50_S20.rd5 -rwxrws--- 1 u0_a192 ext_data_rw  3620177 2026-12-29 17:51 W55_S15.rd5 -rwxrws--- 1 u0_a192 ext_data_rw  8176689 2026-12-29 17:51 W55_S20.rd5 
+== 1a. Vários mapas juntos (como o Brasil completo, aqui só Amapá e Roraima)
+  fim: {"id":"brasil-completo","done":64801501,"total":64801501,"count":2,"finished":2,"failed":0,"status":"ok"} mapas=br-ap,brasil,br-rr
+  mapas no aparelho: br-ap 28 MB, brasil 60 MB, br-rr 34 MB
+  guardar em: {"hasCard":true,"card":false,"phoneFree":4991524864,"cardFree":1069469696}
+== 1c. Cartão microSD: guardar Sergipe nele
+private mounted null
+emulated;0 mounted null
+public:253,80 mounted 0000-0000
+  escolher cartão: {"hasCard":true,"card":true,"phoneFree":4991524864,"cardFree":1069469696}
+  fim: {"id":"teste-cartao","done":59809379,"total":59809379,"count":1,"finished":1,"failed":0,"status":"ok"} | br-ap, brasil, br-rr, br-se (cartão)
+  na lista depois: br-ap, brasil, br-rr, br-se (cartão)
+  pasta no cartão: total 58408 -rwxrwx--- 1 root media_rw 59809379 2026-12-29 17:51 br-se.pmtiles 
+voltou ao celular
+== 1b. Senha do Estoa (o Bunker, onde fica o Mapa, só abre com ela)
+  perfil pronto em 1 s
+== 2. Desligar a internet do emulador
+  sem internet: ok (ping falhou)
+  github.com: sem resposta
+== 3. Rotas sem internet
+  Jataí → Goiânia (car): 319.7 km, 236 min, 1632 pontos, motor 1418 ms, total 1453 ms
+  Jataí → Rio Verde (car): 90.3 km, 68 min, 478 pontos, motor 108 ms, total 117 ms
+  Goiânia → Brasília (car): 208.7 km, 182 min, 1950 pontos, motor 1758 ms, total 1792 ms
+  Goiânia → Porangatu (car): 407.9 km, 338 min, 2273 pontos, motor 1711 ms, total 1748 ms
+  Jataí, centro → rodoviária (a pé) (foot): 1.3 km, 17 min, 40 pontos, motor 116 ms, total 121 ms
+  Jataí → Lago Bonito (bicicleta) (bike): 2.9 km, 10 min, 52 pontos, motor 93 ms, total 96 ms
+  Fora do pacote (São Paulo) (car): FALHOU NO_DATA Baixe o pacote de rotas desta região em Baixar mapas.
+== 4. Tela: Mapa em Jataí, segurar o dedo e Rota até aqui
+abriu
+  na tela: text="3 min · 1,1 km · sobe 41 m"
+  na tela (a pé): text="14 min · 1,0 km · sobe 41 m"
+fim

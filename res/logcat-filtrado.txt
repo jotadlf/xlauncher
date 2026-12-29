@@ -1,0 +1,294 @@
+12-29 17:51:06.086   522   781 W JobServiceContext: Sending onNetworkChanged for a job that isn't started. JobStatus{3b005dc #u0a134/83 com.google.android.webview/org.chromium.android_webview.services.AwVariationsSeedFetcher u=0 s=10134 NET CHARGING READY}
+12-29 17:51:06.087  3269  3269 D AndroidRuntime: >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+12-29 17:51:06.098  3269  3269 I AndroidRuntime: Using default boot image
+12-29 17:51:06.098  3269  3269 I AndroidRuntime: Leaving lock profiling enabled
+12-29 17:51:06.203  3269  3269 D nativeloader: InitDefaultPublicLibraries for_preload=1: libandroid.so:libaaudio.so:libamidi.so:libbinder_ndk.so:libc.so:libcamera2ndk.so:libdl.so:libEGL.so:libGLESv1_CM.so:libGLESv2.so:libGLESv3.so:libicu.so:libicui18n.so:libicuuc.so:libjnigraphics.so:liblog.so:libmediandk.so:libm.so:libnativehelper.so:libnativewindow.so:libOpenMAXAL.so:libOpenSLES.so:libRS.so:libstdc++.so:libsync.so:libvulkan.so:libwebviewchromium_plat_support.so:libz.so
+12-29 17:51:06.288  3269  3269 D AndroidRuntime: Calling main entry com.android.commands.monkey.Monkey
+12-29 17:51:06.289  3269  3269 W Monkey  : args: [-p, com.atx.estoa, -c, android.intent.category.LAUNCHER, 1]
+12-29 17:51:06.289  3269  3269 W Monkey  :  arg: "com.atx.estoa"
+12-29 17:51:06.289  3269  3269 W Monkey  : data="com.atx.estoa"
+12-29 17:51:06.409   829   859 V WindowManagerShell: Transition requested: android.os.BinderProxy@2e0e202 TransitionRequestInfo { type = OPEN, triggerTask = TaskInfo{userId=0 taskId=8 displayId=0 isRunning=true baseIntent=Intent { act=android.intent.action.MAIN cat=[android.intent.category.LAUNCHER] flg=0x10200000 cmp=com.atx.estoa/.MainActivity } baseActivity=ComponentInfo{com.atx.estoa/com.atx.estoa.MainActivity} topActivity=ComponentInfo{com.atx.estoa/com.atx.estoa.MainActivity} origActivity=null realActivity=ComponentInfo{com.atx.estoa/com.atx.estoa.MainActivity} numActivities=1 lastActiveTime=41476 supportsMultiWindow=true resizeMode=1 isResizeable=true minWidth=-1 minHeight=-1 defaultMinSize=220 token=WCT{android.window.IWindowContainerToken$Stub$Proxy@e290713} topActivityType=1 pictureInPictureParams=null shouldDockBigOverlays=false launchIntoPipHostTaskId=-1 lastParentTaskIdBeforePip=-1 displayCutoutSafeInsets=null topActivityInfo=ActivityInfo{351fd50 com.atx.estoa.MainActivity} launchCookies=[] positionInParent=Point(0, 0) parentTaskId=-1 isFocused=false isVisible=false isVisibleRequested=false isSleeping=false topActivityInSizeCompat=false topActivityEligibleForLetterboxEducation= false topActivityLetterboxed= false isFromDoubleTap= false topActivityLetterboxVerticalPosition= -1 topActivityLetterboxHorizontalPosition= -1 topActivityLetterboxWidth=-1 topActivityLetterboxHeight=-1 locusId=null displayAreaFeatureId=1 cameraCompatControlState=hidden}, remoteTransition = null, displayChange = null }
+12-29 17:51:06.438   522  1957 I ActivityTaskManager: START u0 {act=android.intent.action.MAIN cat=[android.intent.category.LAUNCHER] flg=0x10200000 cmp=com.atx.estoa/.MainActivity} with LAUNCH_SINGLE_TASK from uid 2000 (BAL_ALLOW_PERMISSION) result code=0
+12-29 17:51:06.447   522   817 D CoreBackPreview: Window{4df59c5 u0 Splash Screen com.atx.estoa}: Setting back callback OnBackInvokedCallbackInfo{mCallback=android.window.IOnBackInvokedCallback$Stub$Proxy@40762e6, mPriority=0, mIsAnimationCallback=false}
+12-29 17:51:06.470  3269  3269 I AndroidRuntime: VM exiting with result code 0.
+12-29 17:51:06.702   522   541 V WindowManager: Sent Transition #6 createdAt=12-29 17:51:06.357 via request=TransitionRequestInfo { type = OPEN, triggerTask = TaskInfo{userId=0 taskId=8 displayId=0 isRunning=true baseIntent=Intent { act=android.intent.action.MAIN cat=[android.intent.category.LAUNCHER] flg=0x10200000 cmp=com.atx.estoa/.MainActivity } baseActivity=ComponentInfo{com.atx.estoa/com.atx.estoa.MainActivity} topActivity=ComponentInfo{com.atx.estoa/com.atx.estoa.MainActivity} origActivity=null realActivity=ComponentInfo{com.atx.estoa/com.atx.estoa.MainActivity} numActivities=1 lastActiveTime=41476 supportsMultiWindow=true resizeMode=1 isResizeable=true minWidth=-1 minHeight=-1 defaultMinSize=220 token=WCT{RemoteToken{3cee0dd Task{899475 #8 type=standard A=10192:com.atx.estoa}}} topActivityType=1 pictureInPictureParams=null shouldDockBigOverlays=false launchIntoPipHostTaskId=-1 lastParentTaskIdBeforePip=-1 displayCutoutSafeInsets=null topActivityInfo=ActivityInfo{f874452 com.atx.estoa.MainActivity} launchCookies=[] positionInParent=Point(0, 0) parentTaskId=-1 isFocused=false isVisible=false isVisibleRequested=false isSleeping=false topActivityInSizeCompat=false topActivityEligibleForLetterboxEducation= false topActivityLetterboxed= false isFromDoubleTap= false topActivityLetterboxVerticalPosition= -1 topActivityLetterboxHorizontalPosition= -1 topActivityLetterboxWidth=-1 topActivityLetterboxHeight=-1 locusId=null displayAreaFeatureId=1 cameraCompatControlState=hidden}, remoteTransition = null, displayChange = null }
+12-29 17:51:06.719   522   541 V WindowManager:     info={id=6 t=OPEN f=0x0 trk=0 r=[0@Point(0, 0)] c=[{WCT{RemoteToken{3cee0dd Task{899475 #8 type=standard A=10192:com.atx.estoa}}} m=OPEN f=NONE leash=Surface(name=Task=8)/@0x2712a84 sb=Rect(0, 0 - 320, 640) eb=Rect(0, 0 - 320, 640) d=0},{WCT{RemoteToken{63c3ae4 Task{e1bf649 #1 type=home}}} m=TO_BACK f=SHOW_WALLPAPER leash=Surface(name=Task=1)/@0xc0e75ab sb=Rect(0, 0 - 320, 640) eb=Rect(0, 0 - 320, 640) d=0}]}
+12-29 17:51:06.756  3348  3348 I com.atx.estoa: Late-enabling -Xcheck:jni
+12-29 17:51:06.773   522   552 I ActivityManager: Start proc 3348:com.atx.estoa/u0a192 for next-top-activity {com.atx.estoa/com.atx.estoa.MainActivity}
+12-29 17:51:06.827  3348  3348 I com.atx.estoa: Using CollectorTypeCC GC.
+12-29 17:51:06.828  3348  3348 W com.atx.estoa: Unexpected CPU variant for x86: x86_64.
+12-29 17:51:06.828  3348  3348 W com.atx.estoa: Known variants: atom, sandybridge, silvermont, goldmont, goldmont-plus, tremont, kabylake, default
+12-29 17:51:06.888   522   799 I SdkSandboxManager: No SDKs used. Skipping SDK data reconcilation for CallingInfo{mUid=10192, mPackageName='com.atx.estoa, mAppProcessToken='null'}
+12-29 17:51:07.162   830   830 I SafetyLabelChangedBroadcastReceiver: received broadcast packageName: com.atx.estoa, current user: UserHandle{0}, packageChangeEvent: NEW_INSTALL, intent user: UserHandle{0}
+12-29 17:51:07.182  3348  3348 W ziparchive: Unable to open '/data/app/~~6cPn930q8Tp0xMNTKzpJ5A==/com.atx.estoa-rGF6h9kpoapgU0IaF9FHTg==/base.dm': No such file or directory
+12-29 17:51:07.182  3348  3348 W ziparchive: Unable to open '/data/app/~~6cPn930q8Tp0xMNTKzpJ5A==/com.atx.estoa-rGF6h9kpoapgU0IaF9FHTg==/base.dm': No such file or directory
+12-29 17:51:07.509  3348  3348 D nativeloader: Configuring clns-6 for other apk /data/app/~~6cPn930q8Tp0xMNTKzpJ5A==/com.atx.estoa-rGF6h9kpoapgU0IaF9FHTg==/base.apk. target_sdk_version=37, uses_libraries=, library_path=/data/app/~~6cPn930q8Tp0xMNTKzpJ5A==/com.atx.estoa-rGF6h9kpoapgU0IaF9FHTg==/lib/arm64:/data/app/~~6cPn930q8Tp0xMNTKzpJ5A==/com.atx.estoa-rGF6h9kpoapgU0IaF9FHTg==/base.apk!/lib/arm64-v8a, permitted_path=/data:/mnt/expand:/data/user/0/com.atx.estoa
+12-29 17:51:07.534  3348  3348 V GraphicsEnvironment: ANGLE GameManagerService for com.atx.estoa: false
+12-29 17:51:07.534  3348  3348 V GraphicsEnvironment: com.atx.estoa is not listed in per-application setting
+12-29 17:51:08.404  1039  1039 D CarrierSvcBindHelper: onPackageAdded: com.atx.estoa
+12-29 17:51:08.406  1039  1349 D ImsResolver: maybeAddedImsService, packageName: com.atx.estoa
+12-29 17:51:08.470  3348  3348 W com.atx.estoa: Accessing hidden method Landroid/view/ViewGroup;->makeOptionalFitsSystemWindows()V (unsupported, reflection, allowed)
+12-29 17:51:08.505  3348  3348 E com.atx.estoa: Failed to open APK '/data/resource-cache/com.android.systemui-neutral-tDC7.frro': Invalid file
+12-29 17:51:08.505  3348  3348 E com.atx.estoa: Failed to open APK '/data/resource-cache/com.android.systemui-accent-kU4K.frro': Invalid file
+12-29 17:51:08.505  3348  3348 E com.atx.estoa: Failed to open APK '/data/resource-cache/com.android.systemui-dynamic-FXrv.frro': Invalid file
+12-29 17:51:08.524  3348  3348 W com.atx.estoa: Entry not found
+12-29 17:51:08.527   522  2119 I AppsFilter: interaction: PackageSetting{4adb3b3 com.atx.estoa/10192} -> PackageSetting{a283d70 com.android.cts.priv.ctsshim/10184} BLOCKED
+12-29 17:51:08.528   522  2119 I AppsFilter: interaction: PackageSetting{4adb3b3 com.atx.estoa/10192} -> PackageSetting{a7a78e9 com.android.internal.display.cutout.emulation.corner/10025} BLOCKED
+12-29 17:51:08.528   522  2119 I AppsFilter: interaction: PackageSetting{4adb3b3 com.atx.estoa/10192} -> PackageSetting{432a96e com.android.internal.display.cutout.emulation.double/10048} BLOCKED
+12-29 17:51:08.528   522  2119 I AppsFilter: interaction: PackageSetting{4adb3b3 com.atx.estoa/10192} -> PackageSetting{245d80f com.google.android.onetimeinitializer/10127} BLOCKED
+12-29 17:51:08.528   522  2119 I AppsFilter: interaction: PackageSetting{4adb3b3 com.atx.estoa/10192} -> PackageSetting{a2bc09c com.google.android.ext.shared/10100} BLOCKED
+12-29 17:51:08.528   522  2119 I AppsFilter: interaction: PackageSetting{4adb3b3 com.atx.estoa/10192} -> PackageSetting{df8baa5 com.android.internal.systemui.navbar.gestural_wide_back/10007} BLOCKED
+12-29 17:51:08.528   522  2119 I AppsFilter: interaction: PackageSetting{4adb3b3 com.atx.estoa/10192} -> PackageSetting{c63ee7a com.android.virtualmachine.res/10173} BLOCKED
+12-29 17:51:08.528   522  2119 I AppsFilter: interaction: PackageSetting{4adb3b3 com.atx.estoa/10192} -> PackageSetting{591e62b com.google.android.federatedcompute/10186} BLOCKED
+12-29 17:51:08.528   522  2119 I AppsFilter: interaction: PackageSetting{4adb3b3 com.atx.estoa/10192} -> PackageSetting{3824a88 com.android.managedprovisioning.auto_generated_rro_product__/10024} BLOCKED
+12-29 17:51:08.528   522  2119 I AppsFilter: interaction: PackageSetting{4adb3b3 com.atx.estoa/10192} -> PackageSetting{e5f5c21 com.android.carrierconfig.auto_generated_rro_vendor__/10078} BLOCKED
+12-29 17:51:08.528   522  2119 I AppsFilter: interaction: PackageSetting{4adb3b3 com.atx.estoa/10192} -> PackageSetting{f327846 com.android.systemui.emulation.pixel_3_xl/10034} BLOCKED
+12-29 17:51:08.528   522  2119 I AppsFilter: interaction: PackageSetting{4adb3b3 com.atx.estoa/10192} -> PackageSetting{546ba07 com.android.systemui.emulation.pixel_4_xl/10059} BLOCKED
+12-29 17:51:08.528   522  2119 I AppsFilter: interaction: PackageSetting{4adb3b3 com.atx.estoa/10192} -> PackageSetting{4358734 com.android.systemui.emulation.pixel_fold/10009} BLOCKED
+12-29 17:51:08.528   522  2119 I AppsFilter: interaction: PackageSetting{4adb3b3 com.atx.estoa/10192} -> PackageSetting{34995d com.android.simappdialog.auto_generated_rro_product__/10030} BLOCKED
+12-29 17:51:08.528   522  2119 I AppsFilter: interaction: PackageSetting{4adb3b3 com.atx.estoa/10192} -> PackageSetting{80dd2d2 com.android.htmlviewer/10115} BLOCKED
+12-29 17:51:08.528   522  2119 I AppsFilter: interaction: PackageSetting{4adb3b3 com.atx.estoa/10192} -> PackageSetting{48aefa3 com.google.android.health.connect.backuprestore/10180} BLOCKED
+12-29 17:51:08.528   522  2119 I AppsFilter: interaction: PackageSetting{4adb3b3 com.atx.estoa/10192} -> PackageSetting{f3de2a0 com.android.systemui.auto_generated_rro_product__/10031} BLOCKED
+12-29 17:51:08.528   522  2119 I AppsFilter: interaction: PackageSetting{4adb3b3 com.atx.estoa/10192} -> PackageSetting{266e59 com.google.android.soundpicker/10136} BLOCKED
+12-29 17:51:08.528   522  2119 I AppsFilter: interaction: PackageSetting{4adb3b3 com.atx.estoa/10192} -> PackageSetting{7d24a1e com.google.android.marvin.talkbackoverlay/10077} BLOCKED
+12-29 17:51:08.528   522  2119 I AppsFilter: interaction: PackageSetting{4adb3b3 com.atx.estoa/10192} -> PackageSetting{852e2ff com.google.android.configupdater/10130} BLOCKED
+12-29 17:51:08.528   522  2119 I AppsFilter: interaction: PackageSetting{4adb3b3 com.atx.estoa/10192} -> PackageSetting{cae88cc com.android.internal.emulation.pixel_3a_xl/10044} BLOCKED
+12-29 17:51:08.528   522  2119 I AppsFilter: interaction: PackageSetting{4adb3b3 com.atx.estoa/10192} -> PackageSetting{dc69715 com.android.internal.emulation.pixel_6_pro/10018} BLOCKED
+12-29 17:51:08.528   522  2119 I AppsFilter: interaction: PackageSetting{4adb3b3 com.atx.estoa/10192} -> PackageSetting{ed4ea2a com.android.internal.emulation.pixel_7_pro/10004} BLOCKED
+12-29 17:51:08.528   522  2119 I AppsFilter: interaction: PackageSetting{4adb3b3 com.atx.estoa/10192} -> PackageSetting{67cb01b com.android.internal.emulation.pixel_8_pro/10058} BLOCKED
+12-29 17:51:08.528   522  2119 I AppsFilter: interaction: PackageSetting{4adb3b3 com.atx.estoa/10192} -> PackageSetting{a165b8 com.android.internal.emulation.pixel_3a/10053} BLOCKED
+12-29 17:51:08.528   522  2119 I AppsFilter: interaction: PackageSetting{4adb3b3 com.atx.estoa/10192} -> PackageSetting{6068f91 com.android.internal.emulation.pixel_4a/10011} BLOCKED
+12-29 17:51:08.528   522  2119 I AppsFilter: interaction: PackageSetting{4adb3b3 com.atx.estoa/10192} -> PackageSetting{baf7ef6 com.android.internal.emulation.pixel_6a/10023} BLOCKED
+12-29 17:51:08.528   522  2119 I AppsFilter: interaction: PackageSetting{4adb3b3 com.atx.estoa/10192} -> PackageSetting{aac32f7 com.android.internal.emulation.pixel_7a/10033} BLOCKED
+12-29 17:51:08.528   522  2119 I AppsFilter: interaction: PackageSetting{4adb3b3 com.atx.estoa/10192} -> PackageSetting{4e32564 com.google.android.overlay.googlewebview/10049} BLOCKED
+12-29 17:51:08.528   522  2119 I AppsFilter: interaction: PackageSetting{4adb3b3 com.atx.estoa/10192} -> PackageSetting{97393cd com.google.android.hotspot2.osulogin/10172} BLOCKED
+12-29 17:51:08.528   522  2119 I AppsFilter: interaction: PackageSetting{4adb3b3 com.atx.estoa/10192} -> PackageSetting{acc9482 com.android.simappdialog/10112} BLOCKED
+12-29 17:51:08.528   522  2119 I AppsFilter: interaction: PackageSetting{4adb3b3 com.atx.estoa/10192} -> PackageSetting{ce70793 com.android.internal.display.cutout.emulation.hole/10073} BLOCKED
+12-29 17:51:08.528   522  2119 I AppsFilter: interaction: PackageSetting{4adb3b3 com.atx.estoa/10192} -> PackageSetting{15f33d0 com.android.internal.display.cutout.emulation.tall/10065} BLOCKED
+12-29 17:51:08.528   522  2119 I AppsFilter: interaction: PackageSetting{4adb3b3 com.atx.estoa/10192} -> PackageSetting{a329fc9 com.android.internal.systemui.navbar.threebutton/10068} BLOCKED
+12-29 17:51:08.528   522  2119 I AppsFilter: interaction: PackageSetting{4adb3b3 com.atx.estoa/10192} -> PackageSetting{2b376ce com.android.systemui.auto_generated_rro_vendor__/10076} BLOCKED
+12-29 17:51:08.528   522  2119 I AppsFilter: interaction: PackageSetting{4adb3b3 com.atx.estoa/10192} -> PackageSetting{5f089ef com.android.internal.systemui.navbar.twobutton/10020} BLOCKED
+12-29 17:51:08.528   522  2119 I AppsFilter: interaction: PackageSetting{4adb3b3 com.atx.estoa/10192} -> PackageSetting{f4bbcfc com.google.android.as/10125} BLOCKED
+12-29 17:51:08.528   522  2119 I AppsFilter: interaction: PackageSetting{4adb3b3 com.atx.estoa/10192} -> PackageSetting{dbc6f85 com.android.internal.systemui.navbar.gestural_extra_wide_back/10045} BLOCKED
+12-29 17:51:08.528   522  2119 I AppsFilter: interaction: PackageSetting{4adb3b3 com.atx.estoa/10192} -> PackageSetting{91431da com.android.systemui.emulation.pixel_3/10015} BLOCKED
+12-29 17:51:08.528   522  2119 I AppsFilter: interaction: PackageSetting{4adb3b3 com.atx.estoa/10192} -> PackageSetting{d65d60b com.android.systemui.emulation.pixel_4/10037} BLOCKED
+12-29 17:51:08.528   522  2119 I AppsFilter: interaction: PackageSetting{4adb3b3 com.atx.estoa/10192} -> PackageSetting{315ace8 com.android.systemui.emulation.pixel_5/10071} BLOCKED
+12-29 17:51:08.528   522  2119 I AppsFilter: interaction: PackageSetting{4adb3b3 com.atx.estoa/10192} -> PackageSetting{e597f01 com.android.systemui.emulation.pixel_6/10074} BLOCKED
+12-29 17:51:08.528   522  2119 I AppsFilter: interaction: PackageSetting{4adb3b3 com.atx.estoa/10192} -> PackageSetting{c9391a6 com.android.systemui.emulation.pixel_7/10072} BLOCKED
+12-29 17:51:08.528   522  2119 I AppsFilter: interaction: PackageSetting{4adb3b3 com.atx.estoa/10192} -> PackageSetting{d99c7e7 com.android.systemui.emulation.pixel_8/10070} BLOCKED
+12-29 17:51:08.528   522  2119 I AppsFilter: interaction: PackageSetting{4adb3b3 com.atx.estoa/10192} -> PackageSetting{90caf94 com.android.nfc.auto_generated_rro_product__/10027} BLOCKED
+12-29 17:51:08.528   522  2119 I AppsFilter: interaction: PackageSetting{4adb3b3 com.atx.estoa/10192} -> PackageSetting{85e0a3d com.android.printspooler/10104} BLOCKED
+12-29 17:51:08.528   522  2119 I AppsFilter: interaction: PackageSetting{4adb3b3 com.atx.estoa/10192} -> PackageSetting{f572232 com.android.emergency.auto_generated_rro_product__/10041} BLOCKED
+12-29 17:51:08.528   522  2119 I AppsFilter: interaction: PackageSetting{4adb3b3 com.atx.estoa/10192} -> PackageSetting{930fb83 com.google.android.connectivity.resources.goldfish.overlay/10079} BLOCKED
+12-29 17:51:08.528   522  2119 I AppsFilter: interaction: PackageSetting{4adb3b3 com.atx.estoa/10192} -> PackageSetting{cf3100 com.android.dreams.basic/10103} BLOCKED
+12-29 17:51:08.528   522  2119 I AppsFilter: interaction: PackageSetting{4adb3b3 com.atx.estoa/10192} -> PackageSetting{f260d39 com.google.android.networkstack.tethering.emulator/10022} BLOCKED
+12-29 17:51:08.528   522  2119 I AppsFilter: interaction: PackageSetting{4adb3b3 com.atx.estoa/10192} -> PackageSetting{e512f7e com.android.providers.settings.auto_generated_rro_product__/10002} BLOCKED
+12-29 17:51:08.528   522  2119 I AppsFilter: interaction: PackageSetting{4adb3b3 com.atx.estoa/10192} -> PackageSetting{e7dccdf com.google.android.as.oss/10122} BLOCKED
+12-29 17:51:08.528   522  2119 I AppsFilter: interaction: PackageSetting{4adb3b3 com.atx.estoa/10192} -> PackageSetting{3765d2c com.android.traceur.auto_generated_rro_product__/10005} BLOCKED
+12-29 17:51:08.529   522  2119 I AppsFilter: interaction: PackageSetting{4adb3b3 com.atx.estoa/10192} -> PackageSetting{5d143f5 com.google.android.devicelockcontroller/10178} BLOCKED
+12-29 17:51:08.529   522  2119 I AppsFilter: interaction: PackageSetting{4adb3b3 com.atx.estoa/10192} -> PackageSetting{14cc58a com.android.internal.emulation.pixel_3/10046} BLOCKED
+12-29 17:51:08.529   522  2119 I AppsFilter: interaction: PackageSetting{4adb3b3 com.atx.estoa/10192} -> PackageSetting{49c57fb com.android.internal.emulation.pixel_4/10060} BLOCKED
+12-29 17:51:08.529   522  2119 I AppsFilter: interaction: PackageSetting{4adb3b3 com.atx.estoa/10192} -> PackageSetting{822018 com.android.internal.emulation.pixel_5/10012} BLOCKED
+12-29 17:51:08.529   522  2119 I AppsFilter: interaction: PackageSetting{4adb3b3 com.atx.estoa/10192} -> PackageSetting{7bf2a71 com.android.internal.emulation.pixel_6/10038} BLOCKED
+12-29 17:51:08.529   522  2119 I AppsFilter: interaction: PackageSetting{4adb3b3 com.atx.estoa/10192} -> PackageSetting{fb9b056 com.android.internal.emulation.pixel_7/10067} BLOCKED
+12-29 17:51:08.529   522  2119 I AppsFilter: interaction: PackageSetting{4adb3b3 com.atx.estoa/10192} -> PackageSetting{e4e78d7 com.android.internal.emulation.pixel_8/10039} BLOCKED
+12-29 17:51:08.529   522  2119 I AppsFilter: interaction: PackageSetting{4adb3b3 com.atx.estoa/10192} -> PackageSetting{d8525c4 com.google.android.captiveportallogin/10113} BLOCKED
+12-29 17:51:08.529   522  2119 I AppsFilter: interaction: PackageSetting{4adb3b3 com.atx.estoa/10192} -> PackageSetting{ccafcad com.android.musicfx/10088} BLOCKED
+12-29 17:51:08.529   522  2119 I AppsFilter: interaction: PackageSetting{4adb3b3 com.atx.estoa/10192} -> PackageSetting{6387be2 com.google.android.modulemetadata/10147} BLOCKED
+12-29 17:51:08.529   522  2119 I AppsFilter: interaction: PackageSetting{4adb3b3 com.atx.estoa/10192} -> PackageSetting{e97cb73 com.google.android.markup/10135} BLOCKED
+12-29 17:51:08.529   522  2119 I AppsFilter: interaction: PackageSetting{4adb3b3 com.atx.estoa/10192} -> PackageSetting{490da30 com.android.providers.settings.auto_generated_rro_vendor__/10080} BLOCKED
+12-29 17:51:08.529   522  2119 I AppsFilter: interaction: PackageSetting{4adb3b3 com.atx.estoa/10192} -> PackageSetting{547b6a9 com.google.android.rkpdapp/10183} BLOCKED
+12-29 17:51:08.529   522  2119 I AppsFilter: interaction: PackageSetting{4adb3b3 com.atx.estoa/10192} -> PackageSetting{8e6742e com.android.server.telecom.auto_generated_rro_product__/10032} BLOCKED
+12-29 17:51:08.529   522  2119 I AppsFilter: interaction: PackageSetting{4adb3b3 com.atx.estoa/10192} -> PackageSetting{b19abcf com.google.android.overlay.googleconfig/10055} BLOCKED
+12-29 17:51:08.529   522  2119 I AppsFilter: interaction: PackageSetting{4adb3b3 com.atx.estoa/10192} -> PackageSetting{d61695c com.android.bips.auto_generated_rro_product__/10035} BLOCKED
+12-29 17:51:08.529   522  2119 I AppsFilter: interaction: PackageSetting{4adb3b3 com.atx.estoa/10192} -> PackageSetting{9bc1465 com.google.android.apps.customization.pixel/10144} BLOCKED
+12-29 17:51:08.529   522  2119 I AppsFilter: interaction: PackageSetting{4adb3b3 com.atx.estoa/10192} -> PackageSetting{e69a53a com.google.android.tag/10082} BLOCKED
+12-29 17:51:08.529   522  2119 I AppsFilter: interaction: PackageSetting{4adb3b3 com.atx.estoa/10192} -> PackageSetting{82f35eb com.google.android.overlay.permissioncontroller/10003} BLOCKED
+12-29 17:51:08.529   522  2119 I AppsFilter: interaction: PackageSetting{4adb3b3 com.atx.estoa/10192} -> PackageSetting{d49bf48 com.google.android.partnersetup/10124} BLOCKED
+12-29 17:51:08.529   522  2119 I AppsFilter: interaction: PackageSetting{4adb3b3 com.atx.estoa/10192} -> PackageSetting{a5e91e1 com.google.android.apps.wallpaper.nexus/10142} BLOCKED
+12-29 17:51:08.529   522  2119 I AppsFilter: interaction: PackageSetting{4adb3b3 com.atx.estoa/10192} -> PackageSetting{fbcdb06 com.google.android.apps.nexuslauncher/10169} BLOCKED
+12-29 17:51:08.529   522  2119 I AppsFilter: interaction: PackageSetting{4adb3b3 com.atx.estoa/10192} -> PackageSetting{ac945c7 com.google.android.nearby.halfsheet/10175} BLOCKED
+12-29 17:51:08.529   522  2119 I AppsFilter: interaction: PackageSetting{4adb3b3 com.atx.estoa/10192} -> PackageSetting{9df87f4 com.android.theme.font.notoserifsource/10066} BLOCKED
+12-29 17:51:08.529   522  2119 I AppsFilter: interaction: PackageSetting{4adb3b3 com.atx.estoa/10192} -> PackageSetting{a516b1d com.google.android.safetycenter.resources/10188} BLOCKED
+12-29 17:51:08.529   522  2119 I AppsFilter: interaction: PackageSetting{4adb3b3 com.atx.estoa/10192} -> PackageSetting{8bba192 com.android.internal.display.cutout.emulation.waterfall/10040} BLOCKED
+12-29 17:51:08.529   522  2119 I AppsFilter: interaction: PackageSetting{4adb3b3 com.atx.estoa/10192} -> PackageSetting{c0a7763 com.android.internal.systemui.navbar.transparent/10029} BLOCKED
+12-29 17:51:08.529   522  2119 I AppsFilter: interaction: PackageSetting{4adb3b3 com.atx.estoa/10192} -> PackageSetting{a672f60 com.google.android.connectivity.resources/10174} BLOCKED
+12-29 17:51:08.529   522  2119 I AppsFilter: interaction: PackageSetting{4adb3b3 com.atx.estoa/10192} -> PackageSetting{29e9c19 com.android.providers.contacts.auto_generated_rro_product__/10019} BLOCKED
+12-29 17:51:08.529   522  2119 I AppsFilter: interaction: PackageSetting{4adb3b3 com.atx.estoa/10192} -> PackageSetting{56e44de com.google.android.feedback/10162} BLOCKED
+12-29 17:51:08.529   522  2119 I AppsFilter: interaction: PackageSetting{4adb3b3 com.atx.estoa/10192} -> PackageSetting{aa326bf com.google.android.printservice.recommendation/10110} BLOCKED
+12-29 17:51:08.529   522  2119 I AppsFilter: interaction: PackageSetting{4adb3b3 com.atx.estoa/10192} -> PackageSetting{3ffe18c com.android.systemui.emulation.pixel_3a_xl/10021} BLOCKED
+12-29 17:51:08.529   522  2119 I AppsFilter: interaction: PackageSetting{4adb3b3 com.atx.estoa/10192} -> PackageSetting{8f3e0d5 com.android.systemui.emulation.pixel_6_pro/10063} BLOCKED
+12-29 17:51:08.529   522  2119 I AppsFilter: interaction: PackageSetting{4adb3b3 com.atx.estoa/10192} -> PackageSetting{815d0ea com.android.systemui.emulation.pixel_7_pro/10054} BLOCKED
+12-29 17:51:08.529   522  2119 I AppsFilter: interaction: PackageSetting{4adb3b3 com.atx.estoa/10192} -> PackageSetting{5ed6fdb com.android.systemui.emulation.pixel_8_pro/10001} BLOCKED
+12-29 17:51:08.529   522  2119 I AppsFilter: interaction: PackageSetting{4adb3b3 com.atx.estoa/10192} -> PackageSetting{c8f8a78 com.google.mainline.telemetry/10151} BLOCKED
+12-29 17:51:08.529   522  2119 I AppsFilter: interaction: PackageSetting{4adb3b3 com.atx.estoa/10192} -> PackageSetting{61eb551 com.android.carrierconfig.auto_generated_rro_product__/10064} BLOCKED
+12-29 17:51:08.529   522  2119 I AppsFilter: interaction: PackageSetting{4adb3b3 com.atx.estoa/10192} -> PackageSetting{3f811b6 com.android.providers.partnerbookmarks/10101} BLOCKED
+12-29 17:51:08.529   522  2119 I AppsFilter: interaction: PackageSetting{4adb3b3 com.atx.estoa/10192} -> PackageSetting{ec92eb7 com.android.wallpaper.livepicker/10089} BLOCKED
+12-29 17:51:08.529   522  2119 I AppsFilter: interaction: PackageSetting{4adb3b3 com.atx.estoa/10192} -> PackageSetting{6ed624 com.android.providers.telephony.auto_generated_rro_product__/10062} BLOCKED
+12-29 17:51:08.529   522  2119 I AppsFilter: interaction: PackageSetting{4adb3b3 com.atx.estoa/10192} -> PackageSetting{848558d com.android.phone.auto_generated_rro_vendor__/10081} BLOCKED
+12-29 17:51:08.529   522  2119 I AppsFilter: interaction: PackageSetting{4adb3b3 com.atx.estoa/10192} -> PackageSetting{8eb9342 com.google.mainline.adservices/10137} BLOCKED
+12-29 17:51:08.529   522  2119 I AppsFilter: interaction: PackageSetting{4adb3b3 com.atx.estoa/10192} -> PackageSetting{a37ff53 com.android.imsserviceentitlement/10117} BLOCKED
+12-29 17:51:08.529   522  2119 I AppsFilter: interaction: PackageSetting{4adb3b3 com.atx.estoa/10192} -> PackageSetting{6d53090 com.google.android.healthconnect.controller/10179} BLOCKED
+12-29 17:51:08.529   522  2119 I AppsFilter: interaction: PackageSetting{4adb3b3 com.atx.estoa/10192} -> PackageSetting{cf1bd89 com.android.internal.emulation.pixel_2_xl/10016} BLOCKED
+12-29 17:51:08.529   522  2119 I AppsFilter: interaction: PackageSetting{4adb3b3 com.atx.estoa/10192} -> PackageSetting{ba3a18e com.android.internal.emulation.pixel_3_xl/10056} BLOCKED
+12-29 17:51:08.529   522  2119 I AppsFilter: interaction: PackageSetting{4adb3b3 com.atx.estoa/10192} -> PackageSetting{1b93daf com.android.internal.emulation.pixel_4_xl/10047} BLOCKED
+12-29 17:51:08.529   522  2119 I AppsFilter: interaction: PackageSetting{4adb3b3 com.atx.estoa/10192} -> PackageSetting{104c5bc com.android.internal.emulation.pixel_fold/10006} BLOCKED
+12-29 17:51:08.529   522  2119 I AppsFilter: interaction: PackageSetting{4adb3b3 com.atx.estoa/10192} -> PackageSetting{eafa945 com.android.bookmarkprovider/10114} BLOCKED
+12-29 17:51:08.529   522  2119 I AppsFilter: interaction: PackageSetting{4adb3b3 com.atx.estoa/10192} -> PackageSetting{6bc489a com.google.android.overlay.pixelconfigcommon/10014} BLOCKED
+12-29 17:51:08.529   522  2119 I AppsFilter: interaction: PackageSetting{4adb3b3 com.atx.estoa/10192} -> PackageSetting{d6605cb com.android.systemui.accessibility.accessibilitymenu.auto_generated_rro_product__/10050} BLOCKED
+12-29 17:51:08.529   522  2119 I AppsFilter: interaction: PackageSetting{4adb3b3 com.atx.estoa/10192} -> PackageSetting{3681a8 com.android.systemui.emulation.pixel_3a/10013} BLOCKED
+12-29 17:51:08.529   522  2119 I AppsFilter: interaction: PackageSetting{4adb3b3 com.atx.estoa/10192} -> PackageSetting{2a694c1 com.android.systemui.emulation.pixel_4a/10000} BLOCKED
+12-29 17:51:08.529   522  2119 I AppsFilter: interaction: PackageSetting{4adb3b3 com.atx.estoa/10192} -> PackageSetting{865466 com.android.systemui.emulation.pixel_6a/10042} BLOCKED
+12-29 17:51:08.529   522  2119 I AppsFilter: interaction: PackageSetting{4adb3b3 com.atx.estoa/10192} -> PackageSetting{3cd33a7 com.android.systemui.emulation.pixel_7a/10017} BLOCKED
+12-29 17:51:08.529   522  2119 I AppsFilter: interaction: PackageSetting{4adb3b3 com.atx.estoa/10192} -> PackageSetting{e461054 com.google.android.settings.intelligence/10118} BLOCKED
+12-29 17:51:08.529   522  2119 I AppsFilter: interaction: PackageSetting{4adb3b3 com.atx.estoa/10192} -> PackageSetting{1c6bbfd com.google.android.uwb.resources/10182} BLOCKED
+12-29 17:51:08.529   522  2119 I AppsFilter: interaction: PackageSetting{4adb3b3 com.atx.estoa/10192} -> PackageSetting{c00afa com.android.cts.ctsshim/10185} BLOCKED
+12-29 17:51:08.529   522  2119 I AppsFilter: interaction: PackageSetting{4adb3b3 com.atx.estoa/10192} -> PackageSetting{19350f2 com.google.android.wifi.resources/10170} BLOCKED
+12-29 17:51:08.529   522  2119 I AppsFilter: interaction: PackageSetting{4adb3b3 com.atx.estoa/10192} -> PackageSetting{b8f6343 com.google.android.wifi.dialog/10171} BLOCKED
+12-29 17:51:08.529   522  2119 I AppsFilter: interaction: PackageSetting{4adb3b3 com.atx.estoa/10192} -> PackageSetting{51dddc0 com.google.android.apps.wallpaper/10161} BLOCKED
+12-29 17:51:08.529   522  2119 I AppsFilter: interaction: PackageSetting{4adb3b3 com.atx.estoa/10192} -> PackageSetting{9c81af9 com.google.android.odad/10121} BLOCKED
+12-29 17:51:08.529   522  2119 I AppsFilter: interaction: PackageSetting{4adb3b3 com.atx.estoa/10192} -> PackageSetting{8018a3e com.android.settings.auto_generated_rro_product__/10028} BLOCKED
+12-29 17:51:08.529   522  2119 I AppsFilter: interaction: PackageSetting{4adb3b3 com.atx.estoa/10192} -> PackageSetting{abaf09f com.android.internal.systemui.navbar.gestural/10051} BLOCKED
+12-29 17:51:08.530   522  2119 I AppsFilter: interaction: PackageSetting{4adb3b3 com.atx.estoa/10192} -> PackageSetting{e315ec com.android.bluetoothmidiservice/10108} BLOCKED
+12-29 17:51:08.530   522  2119 I AppsFilter: interaction: PackageSetting{4adb3b3 com.atx.estoa/10192} -> PackageSetting{1e66db5 com.android.storagemanager.auto_generated_rro_product__/10026} BLOCKED
+12-29 17:51:08.530   522  2119 I AppsFilter: interaction: PackageSetting{4adb3b3 com.atx.estoa/10192} -> PackageSetting{3880c4a com.android.phone.auto_generated_rro_product__/10061} BLOCKED
+12-29 17:51:08.530   522  2119 I AppsFilter: interaction: PackageSetting{4adb3b3 com.atx.estoa/10192} -> PackageSetting{fe7f7bb android.auto_generated_rro_product__/10069} BLOCKED
+12-29 17:51:08.530   522  2119 I AppsFilter: interaction: PackageSetting{4adb3b3 com.atx.estoa/10192} -> PackageSetting{8e1a4d8 com.android.internal.systemui.navbar.gestural_narrow_back/10052} BLOCKED
+12-29 17:51:08.530   522  2119 I AppsFilter: interaction: PackageSetting{4adb3b3 com.atx.estoa/10192} -> PackageSetting{f5d3031 android.auto_generated_rro_vendor__/10075} BLOCKED
+12-29 17:51:08.530   522  2119 I AppsFilter: interaction: PackageSetting{4adb3b3 com.atx.estoa/10192} -> PackageSetting{642a316 com.google.android.apps.restore/10120} BLOCKED
+12-29 17:51:08.545  3348  3348 W com.atx.estoa: Accessing hidden method Landroid/os/Trace;->isTagEnabled(J)Z (unsupported, reflection, allowed)
+12-29 17:51:08.545  3348  3348 W com.atx.estoa: Accessing hidden method Landroid/os/Trace;->traceBegin(JLjava/lang/String;)V (unsupported, reflection, allowed)
+12-29 17:51:08.545  3348  3348 W com.atx.estoa: Accessing hidden method Landroid/os/Trace;->traceEnd(J)V (unsupported, reflection, allowed)
+12-29 17:51:08.545  3348  3348 W com.atx.estoa: Accessing hidden method Landroid/os/Trace;->asyncTraceBegin(JLjava/lang/String;I)V (unsupported, reflection, allowed)
+12-29 17:51:08.545  3348  3348 W com.atx.estoa: Accessing hidden method Landroid/os/Trace;->asyncTraceEnd(JLjava/lang/String;I)V (unsupported, reflection, allowed)
+12-29 17:51:08.576  3348  3533 I cr_VariationsUtils: Failed reading seed file "/data/user/0/com.atx.estoa/app_webview/variations_seed_new"
+12-29 17:51:08.576  3348  3533 I cr_VariationsUtils: Failed reading seed file "/data/user/0/com.atx.estoa/app_webview/variations_seed"
+12-29 17:51:08.708  1039  1039 D CarrierSvcBindHelper: onPackageModified: com.atx.estoa
+12-29 17:51:08.826  1039  1349 D ImsResolver: maybeAddedImsService, packageName: com.atx.estoa
+12-29 17:51:08.931   522   552 I ActivityManager: Start proc 3581:com.google.android.webview:sandboxed_process0:org.chromium.content.app.SandboxedProcessService0:0/u0ai9000 for  {com.atx.estoa/org.chromium.content.app.SandboxedProcessService0:0}
+12-29 17:51:09.013   522  2735 D ConnectivityService: requestNetwork for uid/pid:10192/3348 activeRequest: null callbackRequest: 93 [NetworkRequest [ REQUEST id=94, [ Capabilities: INTERNET&NOT_RESTRICTED&TRUSTED&NOT_VCN_MANAGED Uid: 10192 RequestorUid: 10192 RequestorPkg: com.atx.estoa UnderlyingNetworks: Null] ]] callback flags: 0 order: 2147483647
+12-29 17:51:09.013   522   754 D WifiNetworkFactory: got request NetworkRequest [ REQUEST id=94, [ Capabilities: INTERNET&NOT_RESTRICTED&TRUSTED&NOT_VCN_MANAGED Uid: 10192 RequestorUid: 10192 RequestorPkg: com.atx.estoa UnderlyingNetworks: Null] ]
+12-29 17:51:09.013   522   754 D UntrustedWifiNetworkFactory: got request NetworkRequest [ REQUEST id=94, [ Capabilities: INTERNET&NOT_RESTRICTED&TRUSTED&NOT_VCN_MANAGED Uid: 10192 RequestorUid: 10192 RequestorPkg: com.atx.estoa UnderlyingNetworks: Null] ]
+12-29 17:51:09.013   522   754 D OemPaidWifiNetworkFactory: got request NetworkRequest [ REQUEST id=94, [ Capabilities: INTERNET&NOT_RESTRICTED&TRUSTED&NOT_VCN_MANAGED Uid: 10192 RequestorUid: 10192 RequestorPkg: com.atx.estoa UnderlyingNetworks: Null] ]
+12-29 17:51:09.013   522   754 D MultiInternetWifiNetworkFactory: got request NetworkRequest [ REQUEST id=94, [ Capabilities: INTERNET&NOT_RESTRICTED&TRUSTED&NOT_VCN_MANAGED Uid: 10192 RequestorUid: 10192 RequestorPkg: com.atx.estoa UnderlyingNetworks: Null] ]
+12-29 17:51:09.050  3348  3348 D Capacitor: Starting BridgeActivity
+12-29 17:51:09.371  3581  3581 I cr_WebViewApkApp: Launched version=113.0.5672.136 minSdkVersion=29 isBundle=false processName=com.google.android.webview:sandboxed_process0:org.chromium.content.app.SandboxedProcessService0:0
+12-29 17:51:09.387   522   915 I ActivityManager: Start proc 3623:com.google.android.webview:webview_apk/u0a134 for service {com.google.android.webview/org.chromium.android_webview.nonembedded.AwComponentUpdateService}
+12-29 17:51:09.968   522   817 D CoreBackPreview: Window{49992a9 u0 com.atx.estoa/com.atx.estoa.MainActivity}: Setting back callback OnBackInvokedCallbackInfo{mCallback=android.window.IOnBackInvokedCallback$Stub$Proxy@3d8e26, mPriority=0, mIsAnimationCallback=false}
+12-29 17:51:10.301   522   541 W system_server: Failed to determine oat file name for dex location /data/app/~~6cPn930q8Tp0xMNTKzpJ5A==/com.atx.estoa-rGF6h9kpoapgU0IaF9FHTg==/base.apk: Dalvik cache directory does not exist
+12-29 17:51:10.302   522   541 W ziparchive: Unable to open '/data/app/~~6cPn930q8Tp0xMNTKzpJ5A==/com.atx.estoa-rGF6h9kpoapgU0IaF9FHTg==/base.dm': No such file or directory
+12-29 17:51:10.308   522   541 I ActivityTaskManager: Displayed com.atx.estoa/.MainActivity for user 0: +3s947ms
+12-29 17:51:10.361   522  2723 W InputManager-JNI: Input channel object '4df59c5 Splash Screen com.atx.estoa (client)' was disposed without first being removed with the input manager!
+12-29 17:51:10.415   522  2584 D CoreBackPreview: Window{4df59c5 u0 Splash Screen com.atx.estoa EXITING}: Setting back callback null
+12-29 17:51:10.487  3623  3730 W cr_AWNetworkFetcherTask: 	at org.chromium.android_webview.nonembedded.NetworkFetcherTask.download(chromium-TrichromeWebViewGoogle6432.apk-stable-567263637:48)
+12-29 17:51:10.587   522   894 I ImeTracker: com.atx.estoa:c3d282db: onRequestHide at ORIGIN_SERVER_HIDE_INPUT reason HIDE_UNSPECIFIED_WINDOW
+12-29 17:51:10.587   522   894 I ImeTracker: com.atx.estoa:c3d282db: onCancelled at PHASE_SERVER_SHOULD_HIDE
+12-29 17:51:10.823  1507  1507 I GoogleInputMethodService: GoogleInputMethodService.onStartInput():1877 onStartInput(EditorInfo{inputType=0x0(NULL) imeOptions=0x12000000 privateImeOptions=null actionName=UNSPECIFIED actionLabel=null actionId=0 initialSelStart=-1 initialSelEnd=-1 initialCapsMode=0x0 hintText=null label=null packageName=com.atx.estoa fieldId=0 fieldName=null extras=null}, false)
+12-29 17:51:11.378  1679  1679 I AiAiEcho: AppFetcherImplV2 updateApps package:[com.atx.estoa], userId:[0], reason:[package is added.].
+12-29 17:51:12.909  1679  1679 I AiAiEcho: AppFetcherImpl onPackageChanged com.atx.estoa.
+12-29 17:51:12.911  1679  2367 I AiAiEcho: AppIndexer Package:[com.atx.estoa] UserProfile:[0] Enabled:[true].
+12-29 17:51:12.911  1679  2367 I AiAiEcho: AppFetcherImplV2 updateApps package:[com.atx.estoa], userId:[0], reason:[package is updated.].
+12-29 17:51:13.641   522  1435 I AppsFilter: interaction: PackageSetting{4adb3b3 com.atx.estoa/10192} -> PackageSetting{fbcdb06 com.google.android.apps.nexuslauncher/10169} BLOCKED
+12-29 17:51:13.966   522  2753 I AppsFilter: interaction: PackageSetting{4adb3b3 com.atx.estoa/10192} -> PackageSetting{fbcdb06 com.google.android.apps.nexuslauncher/10169} BLOCKED
+12-29 17:51:13.979   522  1435 I AppsFilter: interaction: PackageSetting{4adb3b3 com.atx.estoa/10192} -> PackageSetting{fbcdb06 com.google.android.apps.nexuslauncher/10169} BLOCKED
+12-29 17:51:15.229   522   574 I AppsFilter: interaction: PackageSetting{4adb3b3 com.atx.estoa/10192} -> PackageSetting{db00e50 com.google.android.devicelockcontroller/10178} BLOCKED
+12-29 17:51:15.229   522   574 I AppsFilter: interaction: PackageSetting{4adb3b3 com.atx.estoa/10192} -> PackageSetting{a32a849 com.google.android.rkpdapp/10183} BLOCKED
+12-29 17:51:15.939  3348  4152 D ProfileInstaller: Installing profile for com.atx.estoa
+12-29 17:51:16.126  1444  3478 I BlockstoreStorage: Clearing Blockstore Data for package com.atx.estoa [CONTEXT service_id=258 ]
+12-29 17:51:16.156  1403  2591 I FontLog : Package com.atx.estoa has no metadata [CONTEXT service_id=132 ]
+12-29 17:51:19.484  1403  1482 I HeterodyneSyncScheduler: Scheduling Phenotype for a PhenotypeSyncImmediately(6, org.chromium.net.cronet) one off with window [1, 2] in seconds [CONTEXT service_id=51 ]
+12-29 17:51:21.019  3348  3391 W com.atx.estoa: Cleared Reference was only reachable from finalizer (only reported once)
+12-29 17:51:21.494   522  1957 I AppsFilter: interaction: PackageSetting{4adb3b3 com.atx.estoa/10192} -> PackageSetting{fbcdb06 com.google.android.apps.nexuslauncher/10169} BLOCKED
+12-29 17:51:21.536   522  2738 I AppsFilter: interaction: PackageSetting{4adb3b3 com.atx.estoa/10192} -> PackageSetting{fbcdb06 com.google.android.apps.nexuslauncher/10169} BLOCKED
+12-29 17:51:21.584   522  2193 I AppsFilter: interaction: PackageSetting{4adb3b3 com.atx.estoa/10192} -> PackageSetting{fbcdb06 com.google.android.apps.nexuslauncher/10169} BLOCKED
+12-29 17:51:21.621   522   894 I AppsFilter: interaction: PackageSetting{4adb3b3 com.atx.estoa/10192} -> PackageSetting{fbcdb06 com.google.android.apps.nexuslauncher/10169} BLOCKED
+12-29 17:51:21.667   522   894 I AppsFilter: interaction: PackageSetting{4adb3b3 com.atx.estoa/10192} -> PackageSetting{fbcdb06 com.google.android.apps.nexuslauncher/10169} BLOCKED
+12-29 17:51:21.741   522  2193 I AppsFilter: interaction: PackageSetting{4adb3b3 com.atx.estoa/10192} -> PackageSetting{fbcdb06 com.google.android.apps.nexuslauncher/10169} BLOCKED
+12-29 17:51:22.004   522   895 I AppsFilter: interaction: PackageSetting{4adb3b3 com.atx.estoa/10192} -> PackageSetting{fbcdb06 com.google.android.apps.nexuslauncher/10169} BLOCKED
+12-29 17:51:22.006   522  1931 I AppsFilter: interaction: PackageSetting{4adb3b3 com.atx.estoa/10192} -> PackageSetting{fbcdb06 com.google.android.apps.nexuslauncher/10169} BLOCKED
+12-29 17:51:22.008   522  2738 I AppsFilter: interaction: PackageSetting{4adb3b3 com.atx.estoa/10192} -> PackageSetting{fbcdb06 com.google.android.apps.nexuslauncher/10169} BLOCKED
+12-29 17:51:22.128   522  2190 I AppsFilter: interaction: PackageSetting{4adb3b3 com.atx.estoa/10192} -> PackageSetting{8b1651 com.google.android.settings.intelligence/10118} BLOCKED
+12-29 17:51:22.136   522  2190 I AppsFilter: interaction: PackageSetting{4adb3b3 com.atx.estoa/10192} -> PackageSetting{fab5eb6 com.google.android.settings.intelligence/10118} BLOCKED
+12-29 17:51:25.467   522   574 I AppsFilter: interaction: PackageSetting{4adb3b3 com.atx.estoa/10192} -> PackageSetting{e78b71c com.google.android.settings.intelligence/10118} BLOCKED
+12-29 17:51:26.229   522  1957 I AppsFilter: interaction: PackageSetting{4adb3b3 com.atx.estoa/10192} -> PackageSetting{fbcdb06 com.google.android.apps.nexuslauncher/10169} BLOCKED
+12-29 17:51:26.536   522  2732 I AppsFilter: interaction: PackageSetting{4adb3b3 com.atx.estoa/10192} -> PackageSetting{fbcdb06 com.google.android.apps.nexuslauncher/10169} BLOCKED
+12-29 17:51:26.778   522  2753 I AppsFilter: interaction: PackageSetting{4adb3b3 com.atx.estoa/10192} -> PackageSetting{fbcdb06 com.google.android.apps.nexuslauncher/10169} BLOCKED
+12-29 17:51:26.833   522  2028 I AppsFilter: interaction: PackageSetting{4adb3b3 com.atx.estoa/10192} -> PackageSetting{fbcdb06 com.google.android.apps.nexuslauncher/10169} BLOCKED
+12-29 17:51:26.900   522  2048 I AppsFilter: interaction: PackageSetting{4adb3b3 com.atx.estoa/10192} -> PackageSetting{fbcdb06 com.google.android.apps.nexuslauncher/10169} BLOCKED
+12-29 17:51:27.023   522  2737 I AppsFilter: interaction: PackageSetting{4adb3b3 com.atx.estoa/10192} -> PackageSetting{fbcdb06 com.google.android.apps.nexuslauncher/10169} BLOCKED
+12-29 17:51:27.095   522   596 I AppsFilter: interaction: PackageSetting{4adb3b3 com.atx.estoa/10192} -> PackageSetting{fbcdb06 com.google.android.apps.nexuslauncher/10169} BLOCKED
+12-29 17:51:28.642   522  1962 I AppsFilter: interaction: PackageSetting{4adb3b3 com.atx.estoa/10192} -> PackageSetting{adcb600 com.google.android.settings.intelligence/10118} BLOCKED
+12-29 17:51:38.266   522  2028 I AppsFilter: interaction: PackageSetting{4adb3b3 com.atx.estoa/10192} -> PackageSetting{fbcdb06 com.google.android.apps.nexuslauncher/10169} BLOCKED
+12-29 17:51:38.283   522  2048 I AppsFilter: interaction: PackageSetting{4adb3b3 com.atx.estoa/10192} -> PackageSetting{fbcdb06 com.google.android.apps.nexuslauncher/10169} BLOCKED
+12-29 17:51:38.294   522  2028 I AppsFilter: interaction: PackageSetting{4adb3b3 com.atx.estoa/10192} -> PackageSetting{fbcdb06 com.google.android.apps.nexuslauncher/10169} BLOCKED
+12-29 17:51:42.957  4606  5664 I cr_CronetUrlRequestContext: destroyNativeStreamLocked org.chromium.net.impl.CronetBidirectionalStream@4d30a47
+12-29 17:51:44.927   522   535 E NotificationService: Package enqueue rate is 19.084785. Shedding 0|com.android.providers.downloads|0|1:com.atx.estoa|10087. package=com.android.providers.downloads
+12-29 17:51:47.216   522   522 I NotificationService: Cannot find enqueued record for key: 0|com.android.providers.downloads|0|1:com.atx.estoa|10087
+12-29 17:51:47.270   522   522 I NotificationService: Cannot find enqueued record for key: 0|com.android.providers.downloads|0|1:com.atx.estoa|10087
+12-29 17:51:47.925  5759  5759 D AndroidRuntime: >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+12-29 17:51:47.938  5759  5759 I AndroidRuntime: Using default boot image
+12-29 17:51:47.938  5759  5759 I AndroidRuntime: Leaving lock profiling enabled
+12-29 17:51:48.047  5759  5759 D nativeloader: InitDefaultPublicLibraries for_preload=1: libandroid.so:libaaudio.so:libamidi.so:libbinder_ndk.so:libc.so:libcamera2ndk.so:libdl.so:libEGL.so:libGLESv1_CM.so:libGLESv2.so:libGLESv3.so:libicu.so:libicui18n.so:libicuuc.so:libjnigraphics.so:liblog.so:libmediandk.so:libm.so:libnativehelper.so:libnativewindow.so:libOpenMAXAL.so:libOpenSLES.so:libRS.so:libstdc++.so:libsync.so:libvulkan.so:libwebviewchromium_plat_support.so:libz.so
+12-29 17:51:48.111  5759  5759 D AndroidRuntime: Calling main entry com.android.commands.sm.Sm
+12-29 17:51:48.127  5759  5759 I AndroidRuntime: VM exiting with result code 0.
+12-29 17:51:48.444   522   574 I AppsFilter: interaction: PackageSetting{4adb3b3 com.atx.estoa/10192} -> PackageSetting{dc6d787 com.google.android.as/10125} BLOCKED
+12-29 17:51:48.535   522  2190 I AppsFilter: interaction: PackageSetting{4adb3b3 com.atx.estoa/10192} -> PackageSetting{fbcdb06 com.google.android.apps.nexuslauncher/10169} BLOCKED
+12-29 17:51:48.536   522   915 I AppsFilter: interaction: PackageSetting{4adb3b3 com.atx.estoa/10192} -> PackageSetting{fbcdb06 com.google.android.apps.nexuslauncher/10169} BLOCKED
+12-29 17:51:48.555   522   915 I AppsFilter: interaction: PackageSetting{4adb3b3 com.atx.estoa/10192} -> PackageSetting{fbcdb06 com.google.android.apps.nexuslauncher/10169} BLOCKED
+12-29 17:51:49.764   522  2717 E StorageManagerService: Asked to fixup an app dir without a userId: /storage/0000-0000/Android/data/com.atx.estoa/files/maps
+12-29 17:51:52.421   522   592 I AppsFilter: interaction: PackageSetting{4adb3b3 com.atx.estoa/10192} -> PackageSetting{fbcdb06 com.google.android.apps.nexuslauncher/10169} BLOCKED
+12-29 17:51:54.193   522  2738 I ActivityManager: Background started FGS: Allowed [callingPackage: com.atx.estoa; callingUid: 10192; uidState: TOP ; uidBFSL: [BFSL]; intent: Intent { cmp=com.atx.estoa/.messages.MessagesService }; code:PROC_STATE_TOP; tempAllowListReason:<null>; targetSdkVersion:37; callerTargetSdkVersion:37; startForegroundCount:0; bindFromPackage:null: isBindService:false]
+12-29 17:51:54.194  3348  3348 V ActivityThread: getPackageInfo() caused update to cached ApplicationInfo for package com.atx.estoa
+12-29 17:51:54.920  5861  5861 W libtor.so: type=1400 audit(0.0:47): avc:  denied  { read } for  name="u:object_r:userdebug_or_eng_prop:s0" dev="tmpfs" ino=320 scontext=u:r:untrusted_app:s0:c192,c256,c512,c768 tcontext=u:object_r:userdebug_or_eng_prop:s0 tclass=file permissive=0 app=com.atx.estoa
+12-29 17:51:56.355  1014  1014 I AndroidRuntime: VM exiting with result code 0, cleanup skipped.
+12-29 17:51:57.101   522  2119 I AppsFilter: interaction: PackageSetting{4adb3b3 com.atx.estoa/10192} -> PackageSetting{fbcdb06 com.google.android.apps.nexuslauncher/10169} BLOCKED
+12-29 17:51:57.130   522  1981 I AppsFilter: interaction: PackageSetting{4adb3b3 com.atx.estoa/10192} -> PackageSetting{fbcdb06 com.google.android.apps.nexuslauncher/10169} BLOCKED
+12-29 17:51:57.147   522  2028 I AppsFilter: interaction: PackageSetting{4adb3b3 com.atx.estoa/10192} -> PackageSetting{fbcdb06 com.google.android.apps.nexuslauncher/10169} BLOCKED
+12-29 17:52:03.764  3348  3390 I com.atx.estoa: Compiler allocated 4155KB to compile btools.router.OsmTrack btools.router.RoutingEngine._findTrack(java.lang.String, btools.mapaccess.MatchedWaypoint, btools.mapaccess.MatchedWaypoint, btools.router.OsmTrack, btools.router.OsmTrack, boolean)
+12-29 17:52:04.404   522   522 V ActivityThread: getPackageInfo() caused update to cached ApplicationInfo for package com.atx.estoa
+12-29 17:52:04.405   522   522 D nativeloader: Configuring clns-18 for other apk . target_sdk_version=37, uses_libraries=, library_path=/data/app/~~6cPn930q8Tp0xMNTKzpJ5A==/com.atx.estoa-rGF6h9kpoapgU0IaF9FHTg==/lib/arm64:/data/app/~~6cPn930q8Tp0xMNTKzpJ5A==/com.atx.estoa-rGF6h9kpoapgU0IaF9FHTg==/base.apk!/lib/arm64-v8a, permitted_path=/data:/mnt/expand
+12-29 17:52:09.648   522   895 I AppsFilter: interaction: PackageSetting{4adb3b3 com.atx.estoa/10192} -> PackageSetting{fbcdb06 com.google.android.apps.nexuslauncher/10169} BLOCKED
+12-29 17:52:14.041   522   895 I AppsFilter: interaction: PackageSetting{4adb3b3 com.atx.estoa/10192} -> PackageSetting{fbcdb06 com.google.android.apps.nexuslauncher/10169} BLOCKED
+12-29 17:52:29.790  3348  3348 W com.atx.estoa: Accessing hidden method Landroid/view/MotionEvent;->getEventTimeNano()J (unsupported, reflection, allowed)
+12-29 17:52:33.156  6053  6053 D AndroidRuntime: >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+12-29 17:52:33.161  6053  6053 I AndroidRuntime: Using default boot image
+12-29 17:52:33.161  6053  6053 I AndroidRuntime: Leaving lock profiling enabled
+12-29 17:52:33.237  6053  6053 D nativeloader: InitDefaultPublicLibraries for_preload=1: libandroid.so:libaaudio.so:libamidi.so:libbinder_ndk.so:libc.so:libcamera2ndk.so:libdl.so:libEGL.so:libGLESv1_CM.so:libGLESv2.so:libGLESv3.so:libicu.so:libicui18n.so:libicuuc.so:libjnigraphics.so:liblog.so:libmediandk.so:libm.so:libnativehelper.so:libnativewindow.so:libOpenMAXAL.so:libOpenSLES.so:libRS.so:libstdc++.so:libsync.so:libvulkan.so:libwebviewchromium_plat_support.so:libz.so
+12-29 17:52:33.265  6053  6053 D AndroidRuntime: Calling main entry com.android.commands.uiautomator.Launcher
+12-29 17:52:34.305  6053  6053 D AndroidRuntime: Shutting down VM
+12-29 17:52:37.219  6072  6072 D AndroidRuntime: >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+12-29 17:52:37.221  6072  6072 I AndroidRuntime: Using default boot image
+12-29 17:52:37.221  6072  6072 I AndroidRuntime: Leaving lock profiling enabled
+12-29 17:52:37.261  6072  6072 D nativeloader: InitDefaultPublicLibraries for_preload=1: libandroid.so:libaaudio.so:libamidi.so:libbinder_ndk.so:libc.so:libcamera2ndk.so:libdl.so:libEGL.so:libGLESv1_CM.so:libGLESv2.so:libGLESv3.so:libicu.so:libicui18n.so:libicuuc.so:libjnigraphics.so:liblog.so:libmediandk.so:libm.so:libnativehelper.so:libnativewindow.so:libOpenMAXAL.so:libOpenSLES.so:libRS.so:libstdc++.so:libsync.so:libvulkan.so:libwebviewchromium_plat_support.so:libz.so
+12-29 17:52:37.283  6072  6072 D AndroidRuntime: Calling main entry com.android.commands.uiautomator.Launcher
+12-29 17:52:38.325  6072  6072 D AndroidRuntime: Shutting down VM
+12-29 17:52:59.345  6106  6106 D AndroidRuntime: >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+12-29 17:52:59.348  6106  6106 I AndroidRuntime: Using default boot image
+12-29 17:52:59.348  6106  6106 I AndroidRuntime: Leaving lock profiling enabled
+12-29 17:52:59.394  6106  6106 D nativeloader: InitDefaultPublicLibraries for_preload=1: libandroid.so:libaaudio.so:libamidi.so:libbinder_ndk.so:libc.so:libcamera2ndk.so:libdl.so:libEGL.so:libGLESv1_CM.so:libGLESv2.so:libGLESv3.so:libicu.so:libicui18n.so:libicuuc.so:libjnigraphics.so:liblog.so:libmediandk.so:libm.so:libnativehelper.so:libnativewindow.so:libOpenMAXAL.so:libOpenSLES.so:libRS.so:libstdc++.so:libsync.so:libvulkan.so:libwebviewchromium_plat_support.so:libz.so
+12-29 17:52:59.414  6106  6106 D AndroidRuntime: Calling main entry com.android.commands.uiautomator.Launcher
+12-29 17:53:00.457  6106  6106 D AndroidRuntime: Shutting down VM
+12-29 17:53:01.339  6126  6126 D AndroidRuntime: >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+12-29 17:53:01.341  6126  6126 I AndroidRuntime: Using default boot image
+12-29 17:53:01.341  6126  6126 I AndroidRuntime: Leaving lock profiling enabled
+12-29 17:53:01.382  6126  6126 D nativeloader: InitDefaultPublicLibraries for_preload=1: libandroid.so:libaaudio.so:libamidi.so:libbinder_ndk.so:libc.so:libcamera2ndk.so:libdl.so:libEGL.so:libGLESv1_CM.so:libGLESv2.so:libGLESv3.so:libicu.so:libicui18n.so:libicuuc.so:libjnigraphics.so:liblog.so:libmediandk.so:libm.so:libnativehelper.so:libnativewindow.so:libOpenMAXAL.so:libOpenSLES.so:libRS.so:libstdc++.so:libsync.so:libvulkan.so:libwebviewchromium_plat_support.so:libz.so
+12-29 17:53:01.403  6126  6126 D AndroidRuntime: Calling main entry com.android.commands.uiautomator.Launcher
+12-29 17:53:02.433  6126  6126 D AndroidRuntime: Shutting down VM
+12-29 17:53:15.449  6156  6156 D AndroidRuntime: >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+12-29 17:53:15.452  6156  6156 I AndroidRuntime: Using default boot image
+12-29 17:53:15.452  6156  6156 I AndroidRuntime: Leaving lock profiling enabled
+12-29 17:53:15.498  6156  6156 D nativeloader: InitDefaultPublicLibraries for_preload=1: libandroid.so:libaaudio.so:libamidi.so:libbinder_ndk.so:libc.so:libcamera2ndk.so:libdl.so:libEGL.so:libGLESv1_CM.so:libGLESv2.so:libGLESv3.so:libicu.so:libicui18n.so:libicuuc.so:libjnigraphics.so:liblog.so:libmediandk.so:libm.so:libnativehelper.so:libnativewindow.so:libOpenMAXAL.so:libOpenSLES.so:libRS.so:libstdc++.so:libsync.so:libvulkan.so:libwebviewchromium_plat_support.so:libz.so
+12-29 17:53:15.517  6156  6156 D AndroidRuntime: Calling main entry com.android.commands.uiautomator.Launcher
+12-29 17:53:16.548  6156  6156 D AndroidRuntime: Shutting down VM
+12-29 17:53:17.435  6174  6174 D AndroidRuntime: >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+12-29 17:53:17.437  6174  6174 I AndroidRuntime: Using default boot image
+12-29 17:53:17.437  6174  6174 I AndroidRuntime: Leaving lock profiling enabled
+12-29 17:53:17.478  6174  6174 D nativeloader: InitDefaultPublicLibraries for_preload=1: libandroid.so:libaaudio.so:libamidi.so:libbinder_ndk.so:libc.so:libcamera2ndk.so:libdl.so:libEGL.so:libGLESv1_CM.so:libGLESv2.so:libGLESv3.so:libicu.so:libicui18n.so:libicuuc.so:libjnigraphics.so:liblog.so:libmediandk.so:libm.so:libnativehelper.so:libnativewindow.so:libOpenMAXAL.so:libOpenSLES.so:libRS.so:libstdc++.so:libsync.so:libvulkan.so:libwebviewchromium_plat_support.so:libz.so
+12-29 17:53:17.497  6174  6174 D AndroidRuntime: Calling main entry com.android.commands.uiautomator.Launcher
+12-29 17:53:18.533  6174  6174 D AndroidRuntime: Shutting down VM
+12-29 17:53:19.461  6197  6197 D AndroidRuntime: >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+12-29 17:53:19.463  6197  6197 I AndroidRuntime: Using default boot image
+12-29 17:53:19.463  6197  6197 I AndroidRuntime: Leaving lock profiling enabled
+12-29 17:53:19.503  6197  6197 D nativeloader: InitDefaultPublicLibraries for_preload=1: libandroid.so:libaaudio.so:libamidi.so:libbinder_ndk.so:libc.so:libcamera2ndk.so:libdl.so:libEGL.so:libGLESv1_CM.so:libGLESv2.so:libGLESv3.so:libicu.so:libicui18n.so:libicuuc.so:libjnigraphics.so:liblog.so:libmediandk.so:libm.so:libnativehelper.so:libnativewindow.so:libOpenMAXAL.so:libOpenSLES.so:libRS.so:libstdc++.so:libsync.so:libvulkan.so:libwebviewchromium_plat_support.so:libz.so
+12-29 17:53:19.524  6197  6197 D AndroidRuntime: Calling main entry com.android.commands.uiautomator.Launcher
+12-29 17:53:20.553  6197  6197 D AndroidRuntime: Shutting down VM
