@@ -3,6 +3,7 @@ import { listen } from '@tauri-apps/api/event';
 import type { SyncPlugin } from './sync';
 import type { MapsPlugin } from '../modules/maps/native';
 import type { LibraryBackend } from './library';
+import type { MessagesPlugin } from './messages';
 
 /**
  * Estoa para PC (Tauri): as mesmas interfaces dos plugins Android,
@@ -17,7 +18,7 @@ export const desktopSync: SyncPlugin = {
   setWifiOnly: noop, // no PC não se aplica
   api: (o) => invoke('sync_api', { o: { method: o.method, path: o.path, body: o.body ?? null, timeout: o.timeout ?? null } }),
   qr: async (o) => ({ dataUrl: await invoke<string>('sync_qr', { text: o.text }) }),
-  scan: async () => ({ text: null }), // PC sem câmera: cole o ID
+  scan: async () => ({ text: await invoke<string | null>('qr_scan_image') }), // PC: QR de uma imagem
   openStorageSettings: noop,
   openBatterySettings: noop,
   requestNotifications: noop,
@@ -66,3 +67,105 @@ export const desktopLibrary: LibraryBackend = {
   downloads: () => invoke('library_downloads'),
   cancelDownload: (o) => invoke('library_cancel_download', { id: o.id }),
 };
+
+/** Mensagens: núcleo do Briar para PC (src-tauri/src/messages.rs). Sem imagens e sem caixa postal. */
+function makeDesktopMessages(): MessagesPlugin {
+  type Ev = { what: string; contactId?: number; state?: string };
+  const listeners = new Set<(ev: Ev) => void>();
+  const fire = (ev: Ev) => listeners.forEach((l) => l(ev));
+  let ws: WebSocket | null = null;
+  let timer: number | undefined;
+  let lastState = '';
+
+  const connect = async () => {
+    if (ws && ws.readyState <= 1) return;
+    try {
+      const e = await invoke<{ url: string; token: string }>('msg_events');
+      if (!e.token) return;
+      ws = new WebSocket(e.url);
+      ws.onopen = () => ws?.send(e.token);
+      ws.onmessage = (m) => {
+        try {
+          const d = JSON.parse(String(m.data)) as { name?: string; data?: { contactId?: number } };
+          const n = d.name ?? '';
+          if (/Message|MessagesSent|MessagesAcked/.test(n)) fire({ what: 'message', contactId: d.data?.contactId });
+          else fire({ what: 'contacts', contactId: d.data?.contactId });
+        } catch {
+          /* ignora */
+        }
+      };
+      ws.onclose = () => {
+        ws = null;
+      };
+    } catch {
+      /* núcleo fora do ar */
+    }
+  };
+
+  // Estado do núcleo e do Tor: confere a cada 2 s enquanto alguém escuta.
+  const tick = async () => {
+    try {
+      const s = await invoke<{ state: string; tor?: string }>('msg_status');
+      const k = s.state + ':' + (s.tor ?? '');
+      if (k !== lastState) {
+        lastState = k;
+        fire({ what: 'state', state: s.state });
+      }
+      if (s.state === 'running') connect();
+    } catch {
+      /* ignora */
+    }
+  };
+
+  const unsupported = (what: string) => async () => {
+    throw new Error(what + ' ainda não existe no Estoa para PC.');
+  };
+
+  return {
+    status: () => invoke('msg_status'),
+    createAccount: (o) => invoke('msg_create_account', { name: o.name, password: o.password }),
+    signIn: (o) => invoke('msg_sign_in', { password: o.password }),
+    shutdown: () => invoke('msg_shutdown'),
+    profile: () => invoke('msg_profile'),
+    contacts: () => invoke('msg_contacts'),
+    addContact: (o) => invoke('msg_add_contact', { link: o.link, alias: o.alias }),
+    removePending: (o) => invoke('msg_remove_pending', { id: o.id }),
+    removeContact: (o) => invoke('msg_remove_contact', { id: o.id }),
+    renameContact: (o) => invoke('msg_rename_contact', { id: o.id, alias: o.alias }),
+    messages: (o) => invoke('msg_messages', { id: o.id }),
+    setOpen: (o) => invoke('msg_set_open', { id: o.id }),
+    send: (o) => invoke('msg_send', { id: o.id, text: o.text }),
+    mailbox: async () => ({ paired: false }),
+    pairMailbox: unsupported('A caixa postal'),
+    unpairMailbox: noop,
+    askNotifications: noop,
+    batteryInfo: async () => ({ ignoring: true }),
+    askBattery: noop,
+    openBriar: unsupported('Abrir o app Briar'),
+    qr: async (o) => ({ dataUrl: await invoke<string>('sync_qr', { text: o.text }) }),
+    scan: async () => ({ text: await invoke<string | null>('qr_scan_image') }), // PC: QR de uma imagem
+    sendImageFromGallery: unsupported('Enviar imagem'),
+    sendImageFromCamera: unsupported('Enviar imagem'),
+    image: async () => ({ ready: false }),
+    debugLog: () => invoke('msg_debug_log'),
+    clearCrash: noop,
+    addListener: (async (_event: string, fn: (ev: Ev) => void) => {
+      listeners.add(fn);
+      if (!timer) {
+        tick();
+        timer = window.setInterval(tick, 2000);
+      }
+      return {
+        remove: async () => {
+          listeners.delete(fn);
+          if (!listeners.size && timer) {
+            clearInterval(timer);
+            timer = undefined;
+          }
+        },
+      };
+    }) as MessagesPlugin['addListener'],
+  };
+}
+
+export const desktopMessages = makeDesktopMessages();

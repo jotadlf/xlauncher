@@ -298,3 +298,29 @@ pub fn sync_export(app: AppHandle, path: String) -> Result<String, String> {
     }
     Ok(dest.display().to_string())
 }
+
+/// PC sem câmera: lê o QR de uma imagem (ex.: print da tela do celular).
+#[tauri::command]
+pub async fn qr_scan_image(app: AppHandle) -> Result<Option<String>, String> {
+    use tauri_plugin_dialog::DialogExt;
+    let picked = app
+        .dialog()
+        .file()
+        .set_title("Imagem com o QR (print da tela do outro aparelho)")
+        .add_filter("Imagem", &["png", "jpg", "jpeg", "webp"])
+        .blocking_pick_file();
+    let Some(fp) = picked else { return Ok(None) };
+    let path = fp.into_path().map_err(|e| e.to_string())?;
+    tauri::async_runtime::spawn_blocking(move || {
+        let img = image::open(&path).map_err(|e| format!("Não consegui abrir a imagem: {e}"))?.to_luma8();
+        let mut prep = rqrr::PreparedImage::prepare(img);
+        for g in prep.detect_grids() {
+            if let Ok((_, text)) = g.decode() {
+                return Ok(Some(text));
+            }
+        }
+        Err("Não achei um QR nessa imagem.".to_string())
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
