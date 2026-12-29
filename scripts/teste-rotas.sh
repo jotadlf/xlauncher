@@ -70,6 +70,14 @@ log "  $(cdp "await P('Maps','downloadMany',{id:'brasil-completo',items:[{id:'br
 log "  mapas no aparelho: $(cdp "return (await P('Maps','info')).maps.map(x=>x.id+' '+Math.round(x.size/1048576)+' MB').join(', ')")"
 log "  guardar em: $(cdp "return JSON.stringify((await P('Maps','info')).storage)")"
 
+log "== 1c. Cartão microSD: guardar Sergipe nele"
+adb shell sm list-volumes all | tee -a "$R"
+log "  escolher cartão: $(cdp "return JSON.stringify(await P('Maps','setStorage',{card:true}))")"
+log "  $(cdp "try { await P('Maps','downloadMany',{id:'teste-cartao',items:[{id:'br-se',url:'https://github.com/jotadlf/xlauncher/releases/download/mapas/br-se.pmtiles'}]}); } catch(e) { return 'FALHOU: '+e.message; } for (let i=0;i<120;i++){const m=await P('Maps','info'); if(!m.bulk||m.bulk.status!=='baixando'&&m.bulk.status!=='pausado') return 'fim: '+JSON.stringify(m.bulk||null)+' | '+m.maps.map(x=>x.id+(x.card?' (cartão)':'')).join(', '); await new Promise(r=>setTimeout(r,3000));} return 'demorou'")"
+log "  na lista depois: $(cdp "return (await P('Maps','info')).maps.map(x=>x.id+(x.card?' (cartão)':'')).join(', ')")"
+log "  pasta no cartão: $(adb shell 'ls -l /storage/*-*/Android/data/com.atx.estoa/files/maps/ 2>&1' | tr '\n' ' ')"
+cdp "await P('Maps','setStorage',{card:false}); return 'voltou ao celular'" | tee -a "$R"
+
 log "== 1b. Senha do Estoa (o Bunker, onde fica o Mapa, só abre com ela)"
 log "  $(cdp "await P('Messages','createAccount',{name:'Teste rotas',password:'ab12!@'}); for (let i=0;i<120;i++){const s=await P('Messages','status'); if(s.state==='running') return 'perfil pronto em '+i+' s'; await new Promise(r=>setTimeout(r,1000));} return JSON.stringify(await P('Messages','status'))")"
 
