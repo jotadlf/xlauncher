@@ -213,13 +213,17 @@ export function CreateAccount({ onDone }: { onDone: () => void }) {
   return (
     <div className="msg-form">
       <p className="msg-dim">
-        Seu perfil fica só neste celular. Não tem conta em servidor, nem número de telefone. As mensagens vão
+        Seu perfil fica só neste {isDesktop ? 'PC' : 'celular'}. Não tem conta em servidor, nem número de telefone. As mensagens vão
         criptografadas pelo Tor, igual ao Briar.
       </p>
       <input className="search" data-nav placeholder="Seu nome (os contatos veem)" value={name} maxLength={50} onChange={(e) => setName(e.target.value)} />
       <input className="search" data-nav type="password" placeholder="Senha do Estoa (2 números, 2 letras, 2 símbolos)" value={pw} onChange={(e) => setPw(e.target.value)} />
       <input className="search" data-nav type="password" placeholder="Repita a senha" value={pw2} onChange={(e) => setPw2(e.target.value)} />
-      <p className="msg-warn">Essa senha abre o Bunker inteiro e é pedida de novo a cada 24 h e quando o celular reinicia. Se esquecer, não tem como recuperar. Nada sai deste celular: se ele quebrar ou o Estoa for desinstalado, tudo se perde.</p>
+      <p className="msg-warn">
+        {isDesktop
+          ? 'Essa senha abre o Bunker inteiro e é pedida de novo a cada 24 h e quando o Estoa reabre. Se esquecer, não tem como recuperar. Desinstalar o Estoa apaga as Mensagens deste PC.'
+          : 'Essa senha abre o Bunker inteiro e é pedida de novo a cada 24 h e quando o celular reinicia. Se esquecer, não tem como recuperar. Nada sai deste celular: se ele quebrar ou o Estoa for desinstalado, tudo se perde.'}
+      </p>
       {err && <p className="msg-err">{err}</p>}
       <button className="msg-btn" data-nav disabled={busy} onClick={go}>
         {busy ? 'Criando…' : 'Criar perfil'}
@@ -228,9 +232,13 @@ export function CreateAccount({ onDone }: { onDone: () => void }) {
   );
 }
 
+// O aviso de senha errada sobrevive à tela "Abrindo…" que aparece durante a tentativa
+let lastSignInErr = '';
+
 export function SignIn({ onDone }: { onDone: () => void }) {
   const [pw, setPw] = useState('');
-  const [err, setErr] = useState('');
+  const [err, setErrState] = useState(lastSignInErr);
+  const setErr = (m: string) => { lastSignInErr = m; setErrState(m); };
   const [busy, setBusy] = useState(false);
   const go = async () => {
     setBusy(true);
@@ -304,11 +312,9 @@ function ContactList(p: { status: MsgStatus; tick: number; onOpen: (c: Contact) 
           <button className="msg-icon" data-nav aria-label="Adicionar contato" title="Adicionar contato" onClick={p.onAdd}>
             💬<span className="msg-plus">+</span>
           </button>
-          {!isDesktop && (
-            <button className="msg-icon" data-nav aria-label="Novo grupo" title="Novo grupo" onClick={p.onNewGroup}>
-              👥<span className="msg-plus">+</span>
-            </button>
-          )}
+          <button className="msg-icon" data-nav aria-label="Novo grupo" title="Novo grupo" onClick={p.onNewGroup}>
+            👥<span className="msg-plus">+</span>
+          </button>
           {contacts.some((c) => c.loc) && (
             <button className="msg-icon" data-nav aria-label="Ver todos no mapa" title={`Ver todos no mapa (${contacts.filter((c) => c.loc).length})`} onClick={openAllOnMap}>
               🗺️
@@ -473,7 +479,7 @@ function AddContact({ onDone }: { onDone: () => void }) {
       <p className="msg-dim msg-small">Peça para a outra pessoa ler este QR nas Mensagens do Estoa dela.</p>
       <div className="msg-section">2. QR da outra pessoa</div>
       {!link ? (
-        <button className="msg-btn" data-nav onClick={scan}>Ler o QR da outra pessoa</button>
+        <button className="msg-btn" data-nav onClick={scan}>{isDesktop ? 'Abrir uma foto do QR da outra pessoa' : 'Ler o QR da outra pessoa'}</button>
       ) : (
         <>
           <p className="msg-ok">QR lido ✓</p>
@@ -637,7 +643,7 @@ function Chat({ contact, tick, onBack }: { contact: Contact; tick: number; onBac
             {
               label: 'Apagar só para mim',
               danger: true,
-              confirm: 'Apagar esta mensagem deste celular?',
+              confirm: `Apagar esta mensagem deste ${isDesktop ? 'PC' : 'celular'}?`,
               run: () => Messages.deleteMessage({ id: contact.id, msg: heldMsg.id, all: false }).then(load).catch((e) => setErr(errMsg(e))),
             },
             ...(heldMsg.local
@@ -673,7 +679,7 @@ function Chat({ contact, tick, onBack }: { contact: Contact; tick: number; onBac
         )}
         <div className="chat-compose">
           <div className="chat-input">
-            <textarea ref={input} data-nav rows={1} placeholder="Mensagem" value={text} onChange={(e) => setText(e.target.value)} />
+            <textarea ref={input} data-nav rows={1} placeholder="Mensagem" value={text} onKeyDown={(e) => { if (isDesktop && e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); if (text.trim()) send(); } }} onChange={(e) => setText(e.target.value)} />
             {!editing && (
               <button className={'chat-icon' + (clip ? ' on' : '')} data-nav aria-label="Anexar" title="Anexar" disabled={sendingImg} onClick={() => setClip((v) => !v)}>📎</button>
             )}
@@ -971,7 +977,7 @@ function GroupChat({ group, tick, onBack }: { group: Group; tick: number; onBack
           ) : (
             <>
               <p className="chat-confirm">
-                {info.mine ? `Encerrar “${info.name}”? O grupo acaba para todo mundo.` : `Sair de “${info.name}”? As mensagens do grupo somem deste celular.`}
+                {info.mine ? `Encerrar “${info.name}”? O grupo acaba para todo mundo.` : `Sair de “${info.name}”? As mensagens do grupo somem deste ${isDesktop ? 'PC' : 'celular'}.`}
               </p>
               <div className="loc-row">
                 <button className="msg-btn ghost" data-nav onClick={() => setMenu(null)}>Cancelar</button>
@@ -1027,7 +1033,7 @@ function GroupChat({ group, tick, onBack }: { group: Group; tick: number; onBack
         ) : (
           <div className="chat-compose">
             <div className="chat-input">
-              <textarea data-nav rows={1} placeholder="Mensagem para o grupo" value={text} onChange={(e) => setText(e.target.value)} />
+              <textarea data-nav rows={1} placeholder="Mensagem para o grupo" value={text} onKeyDown={(e) => { if (isDesktop && e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); if (text.trim()) send(); } }} onChange={(e) => setText(e.target.value)} />
             </div>
             <button className="chat-send" data-nav aria-label="Enviar" disabled={!text.trim()} onClick={send}>
               <svg viewBox="0 0 24 24" width="22" height="22" fill="currentColor"><path d="M3 20.5 21 12 3 3.5v6.6L15 12 3 13.9z" /></svg>
@@ -1101,7 +1107,7 @@ function JoinGroup({ onDone }: { onDone: () => void }) {
   return (
     <div className="msg-body msg-form">
       <p className="msg-dim">Peça para quem criou o grupo abrir o grupo › ⋮ › Convidar por QR ou link.</p>
-      <button className="msg-btn" data-nav disabled={busy} onClick={scan}>Ler o QR do grupo</button>
+      <button className="msg-btn" data-nav disabled={busy} onClick={scan}>{isDesktop ? 'Abrir uma foto do QR do grupo' : 'Ler o QR do grupo'}</button>
       <div className="msg-section">Ou cole o link</div>
       <div className="msg-inline">
         <input className="search" data-nav placeholder="estoa-grupo:…" value={code} onChange={(e) => setCode(e.target.value)} />
@@ -1366,16 +1372,14 @@ function More() {
           <span className="msg-dim msg-small">A foto vai para todos os seus contatos pelo Briar.</span>
         </span>
       </div>
-      {!isDesktop && (
-        <div className="msg-actions">
-          <button className="msg-btn ghost" data-nav disabled={busy} onClick={() => pickPhoto('gallery')}>{avatar ? 'Trocar foto' : 'Escolher foto'}</button>
-          <button className="msg-btn ghost" data-nav disabled={busy} onClick={() => pickPhoto('camera')}>Tirar foto</button>
-        </div>
-      )}
+      <div className="msg-actions">
+        <button className="msg-btn ghost" data-nav disabled={busy} onClick={() => pickPhoto('gallery')}>{avatar ? 'Trocar foto' : 'Escolher foto'}</button>
+        {!isDesktop && <button className="msg-btn ghost" data-nav disabled={busy} onClick={() => pickPhoto('camera')}>Tirar foto</button>}
+      </div>
       {busy && <p className="msg-dim msg-small">Preparando a foto…</p>}
       {err && <p className="msg-err">{err}</p>}
-      <div className="msg-section">Segundo plano</div>
-      {battery ? (
+      {!isDesktop && <div className="msg-section">Segundo plano</div>}
+      {isDesktop ? null : battery ? (
         <p className="msg-dim">O Android não vai pausar as mensagens. ✓</p>
       ) : (
         <>
@@ -1385,7 +1389,7 @@ function More() {
       )}
       <LogSection />
       <div className="msg-section">Trancar</div>
-      <p className="msg-dim">Desliga o Tor e tranca as mensagens. O Estoa reinicia e pede a senha na próxima vez.</p>
+      <p className="msg-dim">{isDesktop ? 'Desliga o Tor e tranca o Bunker. Para abrir de novo, digite a senha.' : 'Desliga o Tor e tranca as mensagens. O Estoa reinicia e pede a senha na próxima vez.'}</p>
       <button className="msg-btn ghost" data-nav onClick={() => Messages.shutdown()}>Desligar e trancar</button>
       <p className="msg-dim">O botão de pânico fica na tela inicial.</p>
     </div>

@@ -7,6 +7,7 @@
 mod library;
 mod maps;
 mod messages;
+mod routes;
 mod settings;
 mod stock;
 mod sync;
@@ -29,6 +30,7 @@ pub fn run() {
         .manage(maps::MapsState::default())
         .manage(library::LibState::default())
         .manage(messages::MsgState::default())
+        .manage(routes::RoutesState::default())
         .setup(|app| {
             if let Some(w) = app.get_webview_window("main") {
                 if let Ok(icon) = tauri::image::Image::from_bytes(include_bytes!("../icons/128x128@2x.png")) {
@@ -56,6 +58,9 @@ pub fn run() {
             maps::maps_download,
             maps::maps_cancel,
             maps::maps_pick_file,
+            maps::maps_download_many,
+            maps::maps_cancel_many,
+            maps::maps_pick_folder,
             maps::maps_read,
             library::library_list,
             library::library_sources,
@@ -70,23 +75,18 @@ pub fn run() {
             library::library_download,
             library::library_downloads,
             library::library_cancel_download,
+            routes::routes_info,
+            routes::routes_download,
+            routes::routes_cancel,
+            routes::routes_remove,
+            routes::routes_route,
             messages::msg_status,
             messages::msg_create_account,
             messages::msg_sign_in,
             messages::msg_shutdown,
-            messages::msg_profile,
-            messages::msg_contacts,
-            messages::msg_add_contact,
-            messages::msg_remove_pending,
-            messages::msg_remove_contact,
-            messages::msg_rename_contact,
-            messages::msg_messages,
-            messages::msg_set_open,
-            messages::msg_send,
+            messages::msg_call,
             messages::msg_send_image,
-            messages::msg_image,
-            messages::msg_clear_chat,
-            messages::msg_received,
+            messages::msg_panic,
             messages::msg_events,
             messages::msg_debug_log,
             stock::stock_dir,

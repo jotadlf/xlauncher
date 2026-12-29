@@ -14,6 +14,9 @@ pub struct Settings {
     pub lib_sources: Vec<String>,
     /// Mensagens: apelido escolhido ao criar a conta (o núcleo do PC não informa).
     pub msg_name: Option<String>,
+    /// Mapas e rotas: pasta escolhida para os novos downloads (o "cartão" do PC).
+    #[serde(default)]
+    pub maps_dir: Option<String>,
 }
 
 fn path(app: &AppHandle) -> PathBuf {

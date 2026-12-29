@@ -7,11 +7,11 @@ import { Messages } from '../../native/messages';
 import './maps.css';
 import { Sheet, SheetItem } from '../../components/Sheet';
 import { isNative, Maps, mapsOf, watchLocation, type BulkState, type DownloadState, type Fix, type MapFile, type MapInfo, type StorageInfo } from './native';
-import { isDesktop } from '../../platform';
 import { buildStyle, transformRequest, registerLocalMaps } from './mapSource';
 import catalogo, { urlDoMapa, type MapaCatalogo } from './catalogo';
 import { loadPoints, loadView, savePoints, saveView, type SavedPoint } from './storage';
 import { search, type Hit } from './search';
+import { isDesktop } from '../../platform';
 import { arquivosDoPacote, km, pacotesRotas, PERFIS, Routes, routesSupported, tempo, type PacoteRotas, type Perfil, type RouteDownload, type RouteFile, type RouteResult } from './routes';
 
 const mb = (n: number) => (n >= 1e9 ? (n / 1073741824).toFixed(1).replace('.', ',') + ' GB' : Math.max(1, Math.round(n / 1048576)) + ' MB');
@@ -88,6 +88,15 @@ export default function MapsScreen({ onClose }: { onClose: () => void }) {
   const chooseStorage = async (card: boolean) => {
     try {
       await Maps.setStorage!({ card });
+      await refresh();
+    } catch (e) {
+      setError(String((e as Error).message ?? e));
+    }
+  };
+
+  const chooseFolder = async (reset: boolean) => {
+    try {
+      await Maps.pickFolder!({ reset });
       await refresh();
     } catch (e) {
       setError(String((e as Error).message ?? e));
@@ -178,9 +187,10 @@ export default function MapsScreen({ onClose }: { onClose: () => void }) {
           onPick={pick}
           bulk={bulk}
           storage={info?.storage}
-          onBulk={isNative && !isDesktop ? startBulk : undefined}
+          onBulk={isNative ? startBulk : undefined}
           onCancelBulk={() => Maps.cancelMany!().then(refresh)}
           onStorage={chooseStorage}
+          onFolder={Maps.pickFolder ? chooseFolder : undefined}
           routes={routesSupported ? { files: rfiles, download: rdl, onDownload: startRoutes, onRemove: removeRoutes, onCancel: () => Routes.cancelDownload().then(refresh) } : undefined}
         />
       )}
@@ -206,6 +216,7 @@ function Catalog(p: {
   onBulk?: (items: MapaCatalogo[]) => void;
   onCancelBulk: () => void;
   onStorage: (card: boolean) => void;
+  onFolder?: (reset: boolean) => void;
 }) {
   const [confirm, setConfirm] = useState<string | null>(null);
   const have = new Map(p.files.map((f) => [f.id, f]));
@@ -255,7 +266,7 @@ function Catalog(p: {
         {total > 0 && ` No aparelho: ${mb(total)}.`}
       </div>
       {p.error && <div className="warn">{p.error}</div>}
-      {p.storage && <StoragePick s={p.storage} onPick={p.onStorage} />}
+      {p.storage && <StoragePick s={p.storage} onPick={p.onStorage} onFolder={p.onFolder} />}
       {p.routes && <RoutePacks {...p.routes} busy={!!dl} />}
       {GRUPOS.map((g) => (
         <div key={g} className="field">
@@ -270,7 +281,7 @@ function Catalog(p: {
         <div className="section">OUTROS ARQUIVOS</div>
         {extras.map((f) => row({ id: f.id, nome: f.id, grupo: '', maxzoom: 0 }))}
         <div className="card">
-          <div className="row-sub">Tem um arquivo .pmtiles no celular (de outro lugar ou feito no PC)? Copie para o Estoa.</div>
+          <div className="row-sub">Tem um arquivo .pmtiles {isDesktop ? 'no PC' : 'no celular (de outro lugar ou feito no PC)'}? Copie para o Estoa.</div>
           {p.busy ? (
             <div className="row-sub">{p.busy}</div>
           ) : (
@@ -286,7 +297,20 @@ function Catalog(p: {
 }
 
 /** Celular ou cartão microSD (só aparece a escolha com cartão no celular). */
-function StoragePick({ s, onPick }: { s: StorageInfo; onPick: (card: boolean) => void }) {
+function StoragePick({ s, onPick, onFolder }: { s: StorageInfo; onPick: (card: boolean) => void; onFolder?: (reset: boolean) => void }) {
+  // PC: a pasta escolhida faz o papel do cartão microSD
+  if (s.folder !== undefined && onFolder)
+    return (
+      <div className="field">
+        <div className="section">PASTA DOS MAPAS E ROTAS</div>
+        <div className="row-sub">{s.folder} · {mb(s.phoneFree)} livres</div>
+        <div className="maps-route-modes">
+          <button className="maps-chip" data-nav onClick={() => onFolder(false)}>Escolher outra pasta</button>
+          {!s.defaultFolder && <button className="maps-chip" data-nav onClick={() => onFolder(true)}>Voltar à pasta do Estoa</button>}
+        </div>
+        <div className="row-sub">O que já baixou continua onde está. Dá para usar um HD externo ou outro SSD.</div>
+      </div>
+    );
   if (!s.hasCard)
     return <div className="row-sub pad">Espaço livre no celular: {mb(s.phoneFree)}. Com um cartão microSD, dá para guardar os mapas e as rotas nele.</div>;
   return (
@@ -394,7 +418,7 @@ function RoutePacks(p: RoutesCatalog & { busy: boolean }) {
           </div>
         );
       })}
-      <div className="row-sub pad">Com o pacote, segure o dedo num ponto do mapa e toque em Rota até aqui.</div>
+      <div className="row-sub pad">{isDesktop ? 'Com o pacote, clique com o botão direito num ponto do mapa e escolha Rota até aqui.' : 'Com o pacote, segure o dedo num ponto do mapa e toque em Rota até aqui.'}</div>
     </div>
   );
 }
@@ -675,7 +699,9 @@ function MapView({ ids, file }: { ids: string[]; file?: File }) {
     setRouteErr(null);
     setRoute(null);
     setDest(p);
-    if (origin === 'gps' && !fixRef.current) startGps(false);
+    // No PC não tem GPS: a partida é um ponto no mapa
+    if (isDesktop && origin === 'gps') setPickOrigin(true);
+    else if (origin === 'gps' && !fixRef.current) startGps(false);
   };
   const closeRoute = () => {
     setDest(null);
@@ -838,7 +864,7 @@ function MapView({ ids, file }: { ids: string[]; file?: File }) {
             ))}
           </div>
           {pickOrigin ? (
-            <div className="row-sub">Segure o dedo no mapa onde a rota começa.</div>
+            <div className="row-sub">{isDesktop ? 'Clique com o botão direito no mapa onde a rota começa.' : 'Segure o dedo no mapa onde a rota começa.'}</div>
           ) : routing ? (
             <div className="row-sub">Calculando a rota…</div>
           ) : routeErr ? (
@@ -852,10 +878,12 @@ function MapView({ ids, file }: { ids: string[]; file?: File }) {
             <div className="row-sub">{gpsMsg ?? 'Procurando o GPS para saber de onde sair…'}</div>
           ) : null}
           <div className="row-sub">
-            De: {origin === 'gps' ? 'Minha posição' : origin.name} · Para: {dest.name}
+            De: {origin === 'gps' ? (isDesktop ? 'escolha no mapa' : 'Minha posição') : origin.name} · Para: {dest.name}
           </div>
           <div className="btns">
-            {origin === 'gps' ? (
+            {isDesktop ? (
+              <button className="text-btn" data-nav onClick={() => setPickOrigin(true)}>Mudar a partida</button>
+            ) : origin === 'gps' ? (
               <button className="text-btn" data-nav onClick={() => setPickOrigin(true)}>Sair de outro ponto</button>
             ) : (
               <button className="text-btn" data-nav onClick={() => { setOrigin('gps'); if (!fixRef.current) startGps(false); }}>Sair da minha posição</button>
@@ -905,7 +933,7 @@ function MapView({ ids, file }: { ids: string[]; file?: File }) {
         </Sheet>
       )}
       {showList && (
-        <Sheet title={points.length ? 'Pontos salvos' : 'Nenhum ponto salvo. Segure o dedo no mapa para salvar um.'} onClose={() => setShowList(false)}>
+        <Sheet title={points.length ? 'Pontos salvos' : (isDesktop ? 'Nenhum ponto salvo. Clique com o botão direito no mapa para salvar um.' : 'Nenhum ponto salvo. Segure o dedo no mapa para salvar um.')} onClose={() => setShowList(false)}>
           <div className="maps-list">
             {sorted.map((p) => (
               <SheetItem key={p.id} onClick={() => { setShowList(false); go({ kind: 'Ponto salvo', name: p.name, lat: p.lat, lon: p.lon, zoom: 16 }); }}>
