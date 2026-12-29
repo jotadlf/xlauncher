@@ -45,4 +45,7 @@ jobs:
           echo "### Laboratório de ataque" >> "$GITHUB_STEP_SUMMARY"
           cat android/briar/briar-core/build/estoa-ataque.txt 2>/dev/null | sed 's/^/- /' >> "$GITHUB_STEP_SUMMARY" || true
           cat android/briar/briar-core/build/estoa-ataque.txt 2>/dev/null || true
+          ls android/briar/briar-core/build/test-results/test/ || true
+          grep -h -o 'testcase name="[^"]*"[^>]*' android/briar/briar-core/build/test-results/test/*Ataque*.xml || true
+          grep -h -a "\[ATAQUE\]" android/briar/briar-core/build/test-results/test/*Ataque*.xml | sed 's/.*\[ATAQUE\] //' || true
           grep -h -A20 "<failure" android/briar/briar-core/build/test-results/test/*.xml 2>/dev/null | head -80 || true
