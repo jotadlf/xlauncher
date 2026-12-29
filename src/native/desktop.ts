@@ -144,6 +144,8 @@ function makeDesktopMessages(): MessagesPlugin {
     openBriar: unsupported('Abrir o app Briar'),
     qr: async (o) => ({ dataUrl: await invoke<string>('sync_qr', { text: o.text }) }),
     scan: async () => ({ text: await invoke<string | null>('qr_scan_image') }), // PC: QR de uma imagem
+    startSharing: unsupported('Compartilhar a localização (o PC não tem GPS)'),
+    stopSharing: noop,
     sendImageFromGallery: unsupported('Enviar imagem'),
     sendImageFromCamera: unsupported('Enviar imagem'),
     image: async () => ({ ready: false }),
