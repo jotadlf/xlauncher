@@ -11,4 +11,6 @@ export interface EstoaModule {
   /** Tela do módulo. Enquanto não existe, mostra o placeholder. */
   Screen?: ComponentType<{ onClose: () => void }>;
   planned: string[];
+  /** Só no celular por enquanto (o PC copia o que o Android já tem). */
+  androidOnly?: boolean;
 }
