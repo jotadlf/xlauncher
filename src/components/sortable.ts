@@ -23,6 +23,8 @@ export function sortBusy() {
 export interface SortHandlers {
   /** Arrastou `id` por cima de `overId` (mesmo grupo). */
   onMove?: (id: string, overId: string) => void;
+  /** Arrastou `id` para uma parte vazia de uma lista [data-sort-list] do mesmo grupo. */
+  onEnterList?: (id: string, list: string) => void;
   /** Soltou `id` numa área [data-drop-zone]. */
   onDrop?: (id: string, zone: string) => void;
   /** Segurou e soltou sem arrastar. */
@@ -51,6 +53,8 @@ export interface SortBind {
   'data-sort-group': string;
   onPointerDown: (e: React.PointerEvent<HTMLElement>) => void;
   onClickCapture: (e: React.MouseEvent) => void;
+  /** Presente no ícone que está sendo arrastado (fica apagado no lugar). */
+  'data-dragging'?: string;
 }
 
 export function useSortable(group: string, h: SortHandlers, enabled = true): (id: string) => SortBind {
@@ -65,6 +69,7 @@ export function useSortable(group: string, h: SortHandlers, enabled = true): (id
   return (id: string) => ({
     'data-sort-id': id,
     'data-sort-group': group,
+    'data-dragging': a.draggingId() === id ? '' : undefined,
     onPointerDown: (e: React.PointerEvent<HTMLElement>) => {
       if (enabled && e.button === 0) a.down(id, e);
     },
@@ -114,7 +119,6 @@ function makeSorter(hr: { current: SortHandlers }, gr: { current: string }) {
     if (!s.dragging) return;
     busyUntil = Date.now() + 400;
     s.ghost?.remove();
-    s.el.classList.remove('sorting');
     document.body.classList.remove('sorting-active');
     const hh = hr.current;
     if (!cancel) {
@@ -159,7 +163,6 @@ function makeSorter(hr: { current: SortHandlers }, gr: { current: string }) {
     s.gy = r.top - s.y0;
     document.body.appendChild(g);
     s.ghost = g;
-    s.el.classList.add('sorting');
     document.body.classList.add('sorting-active');
     s.scroller = scrollParent(s.el.parentElement);
     hr.current.onDragChange?.(s.id);
@@ -193,13 +196,21 @@ function makeSorter(hr: { current: SortHandlers }, gr: { current: string }) {
     const zone = zoneAt(s.x, s.y);
     document.querySelectorAll('.drop-zone').forEach((z) => z.classList.toggle('over', z === zone));
     if (zone) return;
-    const over = (document.elementFromPoint(s.x, s.y) as HTMLElement | null)?.closest<HTMLElement>(
-      `[data-sort-group="${gr.current}"]`,
-    );
+    const under = document.elementFromPoint(s.x, s.y) as HTMLElement | null;
+    const g = gr.current;
+    const over = under?.closest<HTMLElement>(`[data-sort-id][data-sort-group="${g}"]`);
     const overId = over?.dataset.sortId;
-    if (overId && overId !== s.id) {
+    if (overId) {
+      if (overId !== s.id) {
+        s.changed = true;
+        hr.current.onMove?.(s.id, overId);
+      }
+      return;
+    }
+    const list = under?.closest<HTMLElement>(`[data-sort-list][data-sort-group="${g}"]`)?.dataset.sortList;
+    if (list && hr.current.onEnterList) {
       s.changed = true;
-      hr.current.onMove?.(s.id, overId);
+      hr.current.onEnterList(s.id, list);
     }
   };
 
@@ -240,7 +251,9 @@ function makeSorter(hr: { current: SortHandlers }, gr: { current: string }) {
     window.addEventListener('touchmove', blockTouch, { passive: false });
   };
 
-  return { down, end };
+  const draggingId = () => (st.current?.dragging ? st.current.id : null);
+
+  return { down, end, draggingId };
 }
 
 /** Move `id` para a posição de `overId` numa lista de ids. */

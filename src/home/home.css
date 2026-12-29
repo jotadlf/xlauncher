@@ -57,7 +57,7 @@
 
 /* Segurar e arrastar ícones (sortable.ts) */
 .home-app, .tile { -webkit-touch-callout: none; user-select: none; -webkit-user-select: none; }
-.sorting { opacity: 0.25; }
+[data-dragging] { opacity: 0.25; }
 .sort-ghost { transition: none; filter: drop-shadow(0 8px 18px rgba(0, 0, 0, 0.5)); }
 body.sorting-active { touch-action: none; }
 .drop-zone {
@@ -69,5 +69,7 @@ body.sorting-active { touch-action: none; }
 }
 .drop-zone.over { color: var(--text); border-color: var(--accent); background: rgba(124, 196, 255, 0.16); }
 .drop-zone-top { top: calc(env(safe-area-inset-top) + 10px); }
-.dock-wrap { position: relative; }
-.drop-zone-dock { position: absolute; inset: 8px 0 0; display: grid; place-items: center; border-radius: 26px; }
+.home-dragging .home-list { min-height: 80px; }
+.home-dragging .dock { outline: 1px dashed var(--dimmer); }
+.dock .tile-label { color: var(--dim); }
+.tile-estoa .app-icon { width: 56px; height: 56px; }
