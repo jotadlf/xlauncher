@@ -115,6 +115,28 @@ public final class SyncEngine {
         }
     }
 
+    /**
+     * O painel local do Syncthing (127.0.0.1) não tinha senha: qualquer outro app
+     * do celular conseguia mandar nele. Põe usuário e senha aleatória (ninguém
+     * precisa dela); o Estoa continua entrando pela chave da API.
+     */
+    public static void ensureGuiAuth(Context c) {
+        Resp r = request(c, "GET", "/rest/config/gui", null, 5000);
+        if (r.status != 200) return;
+        try {
+            org.json.JSONObject g = new org.json.JSONObject(r.body);
+            if (!g.optString("user", "").isEmpty() && !g.optString("password", "").isEmpty()) return;
+            byte[] b = new byte[24];
+            new SecureRandom().nextBytes(b);
+            g.put("user", "estoa");
+            g.put("password", android.util.Base64.encodeToString(b, android.util.Base64.NO_WRAP));
+            Resp w = request(c, "PUT", "/rest/config/gui", g.toString(), 5000);
+            android.util.Log.i("EstoaSync", "senha do painel local: " + w.status);
+        } catch (Exception e) {
+            android.util.Log.w("EstoaSync", "senha do painel local falhou", e);
+        }
+    }
+
     public static boolean healthy(Context c) {
         return request(c, "GET", "/rest/noauth/health", null, 2000).status == 200;
     }

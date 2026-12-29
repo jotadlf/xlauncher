@@ -356,7 +356,9 @@ function MapView({ ids, file }: { ids: string[]; file?: File }) {
               loadImage(c.avatar).then((u) => {
                 if (!u) return;
                 el.firstChild?.nodeType === 3 && el.removeChild(el.firstChild);
-                el.style.backgroundImage = `url(${u})`;
+                // Só data: de imagem, e entre aspas: nada de CSS vindo de quem mandou a foto
+                if (!/^data:image\/(jpeg|png|gif|webp);base64,[A-Za-z0-9+/=]+$/.test(u)) return;
+                el.style.backgroundImage = `url("${u}")`;
                 el.classList.add('photo');
               });
             el.title = `${c.name} · ${agoText(c.time)}`;
