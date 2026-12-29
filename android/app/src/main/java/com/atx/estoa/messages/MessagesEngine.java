@@ -210,7 +210,10 @@ public final class MessagesEngine implements EventListener {
 	}
 
 	public JSObject status() {
+		checkRelock();
 		JSObject o = new JSObject();
+		long w = waitMs();
+		if (w > 0) o.put("waitMs", w);
 		o.put("state", state());
 		o.put("error", error);
 		o.put("lifecycle", c.lifecycleManager().getLifecycleState().name());
@@ -228,20 +231,126 @@ public final class MessagesEngine implements EventListener {
 
 	public void createAccount(String name, String password) throws Exception {
 		if (c.accountManager().accountExists()) throw new Exception("Perfil já existe");
-		if (!c.accountManager().createAccount(name, password))
+		String bad = EstoaRules.passwordProblem(password);
+		if (bad != null) throw new Exception(bad);
+		String n = EstoaRules.cleanName(name);
+		if (n.isEmpty()) throw new Exception("Escreva um nome");
+		if (!c.accountManager().createAccount(n, password))
 			throw new Exception("Não deu para criar o perfil");
 		startService();
 	}
 
-	public void signIn(String password) throws Exception {
+	private android.content.SharedPreferences lockPrefs() {
+		return app.getSharedPreferences("estoa_lock", Context.MODE_PRIVATE);
+	}
+
+	/** Quanto falta (ms) para poder tentar a senha de novo. */
+	public long waitMs() {
+		android.content.SharedPreferences p = lockPrefs();
+		long until = p.getLong("fail_at", 0) + EstoaRules.lockoutMs(p.getInt("fails", 0));
+		long now = System.currentTimeMillis();
+		// Relógio voltado para trás não encurta a espera
+		if (now < p.getLong("fail_at", 0)) return EstoaRules.lockoutMs(p.getInt("fails", 0));
+		return Math.max(0, until - now);
+	}
+
+	public synchronized void signIn(String password) throws Exception {
+		long wait = waitMs();
+		if (wait > 0) throw new Exception("Muitas tentativas. Espere " + waitText(wait) + " e tente de novo.");
 		try {
 			c.accountManager().signIn(password);
 		} catch (DecryptionException e) {
-			if (e.getDecryptionResult() == DecryptionResult.INVALID_PASSWORD)
-				throw new Exception("Senha errada");
+			if (e.getDecryptionResult() == DecryptionResult.INVALID_PASSWORD) {
+				android.content.SharedPreferences p = lockPrefs();
+				int fails = p.getInt("fails", 0) + 1;
+				p.edit().putInt("fails", fails).putLong("fail_at", System.currentTimeMillis()).commit();
+				long next = EstoaRules.lockoutMs(fails);
+				throw new Exception(next > 0 ? "Senha errada. Próxima tentativa em " + waitText(next) + "." : "Senha errada");
+			}
 			throw new Exception("Não deu para abrir: " + e.getDecryptionResult());
 		}
+		lockPrefs().edit().remove("fails").remove("fail_at").commit();
 		startService();
+	}
+
+	private static String waitText(long ms) {
+		long s = (ms + 999) / 1000;
+		if (s < 60) return s + " s";
+		long m = (s + 59) / 60;
+		return m < 60 ? m + " min" : "1 h";
+	}
+
+	/** Pedido dele: a senha é pedida de novo a cada 24 h (e sempre que o celular reinicia). */
+	static final long RELOCK_MS = 24L * 3600_000L;
+	private volatile long unlockedAt = 0;
+
+	private void scheduleRelock() {
+		unlockedAt = android.os.SystemClock.elapsedRealtime();
+		c.taskScheduler().schedule(this::checkRelock, worker, RELOCK_MS + 1000, java.util.concurrent.TimeUnit.MILLISECONDS);
+	}
+
+	/** Passou de 24 h desde a senha: tranca (o processo reinicia e pede a senha). */
+	void checkRelock() {
+		long t = unlockedAt;
+		if (t == 0 || android.os.SystemClock.elapsedRealtime() - t < RELOCK_MS) return;
+		CrashLog.log("Mensagens: 24 h desde a senha, trancando");
+		NotificationManager nm = app.getSystemService(NotificationManager.class);
+		try {
+			if (nm != null) nm.notify(4, new NotificationCompat.Builder(app, CHANNEL_SERVICE)
+					.setSmallIcon(android.R.drawable.ic_lock_lock)
+					.setContentTitle("Estoa trancado")
+					.setContentText("Digite a senha para abrir de novo")
+					.setContentIntent(openApp())
+					.setAutoCancel(true)
+					.build());
+		} catch (Throwable ignored) {
+		}
+		shutdown();
+	}
+
+	/**
+	 * Botão de pânico. Destrói primeiro a chave (o que estiver no banco fica
+	 * ilegível na hora, mesmo se alguém recuperar os blocos apagados), depois
+	 * apaga o perfil e o que as Mensagens guardam fora do banco.
+	 * everything = apaga todos os dados do Estoa (mapas, livros, arquivos, Estoque).
+	 */
+	public void panic(boolean everything) {
+		CrashLog.log("Pânico");
+		try {
+			location.stopAllQuietly();
+		} catch (Throwable ignored) {
+		}
+		// 1. a chave presa ao chip do celular: sem ela o arquivo da chave do banco não abre
+		EstoaKeyStrengthener.destroy();
+		// 2. o arquivo com a chave do banco e o banco
+		try {
+			c.accountManager().deleteAccount();
+		} catch (Throwable t) {
+			CrashLog.log("Pânico: perfil: " + t);
+		}
+		// 3. o que fica fora do banco
+		for (String name : new String[]{"estoa_edits", "estoa_location", "estoa_groups", "estoa_meta"}) {
+			app.getSharedPreferences(name, Context.MODE_PRIVATE).edit().clear().commit();
+			app.deleteSharedPreferences(name);
+		}
+		deleteTree(new java.io.File(app.getCacheDir(), "estoa-fotos"));
+		deleteTree(app.getDir("briar_mailbox", Context.MODE_PRIVATE));
+		NotificationManager nm = app.getSystemService(NotificationManager.class);
+		if (nm != null) nm.cancelAll();
+		CrashLog.clearAll();
+		if (everything) {
+			android.app.ActivityManager am = app.getSystemService(android.app.ActivityManager.class);
+			if (am != null && am.clearApplicationUserData()) return; // o Android fecha o app
+		}
+		android.os.Process.killProcess(android.os.Process.myPid());
+	}
+
+	static void deleteTree(java.io.File f) {
+		if (f == null || !f.exists()) return;
+		java.io.File[] kids = f.listFiles();
+		if (kids != null) for (java.io.File k : kids) deleteTree(k);
+		//noinspection ResultOfMethodCallIgnored
+		f.delete();
 	}
 
 	private void startService() {
@@ -267,6 +376,7 @@ public final class MessagesEngine implements EventListener {
 				Thread.currentThread().interrupt();
 			}
 			if (c.lifecycleManager().getLifecycleState() == LifecycleState.RUNNING) {
+				scheduleRelock();
 				sealOldPrefs();
 				location.resume();
 			}
@@ -355,7 +465,9 @@ public final class MessagesEngine implements EventListener {
 		String own = c.contactManager().getHandshakeLink();
 		if (link.trim().equals(own)) throw new Exception("Esse é o seu próprio link");
 		try {
-			c.contactManager().addPendingContact(link.trim(), alias.trim());
+			String a = EstoaRules.cleanName(alias);
+			if (a.isEmpty()) throw new Exception("Dê um nome");
+			c.contactManager().addPendingContact(link.trim(), a);
 		} catch (UnsupportedVersionException e) {
 			throw new Exception("Link de uma versão que o Estoa não conhece");
 		} catch (FormatException e) {
@@ -380,7 +492,8 @@ public final class MessagesEngine implements EventListener {
 		org.briarproject.briar.api.conversation.DeletionResult r = c.conversationManager().deleteAllMessages(cid);
 		android.content.SharedPreferences p = app.getSharedPreferences("estoa_location", Context.MODE_PRIVATE);
 		p.edit().remove("msg_in_" + id).remove("msg_out_" + id).apply();
-		CrashLog.log("Mensagens: conversa " + id + " apagada, tudo=" + r.allDeleted());
+		forgetEdits(id);
+		CrashLog.log("Mensagens: conversa apagada, tudo=" + r.allDeleted());
 		JSObject o = new JSObject();
 		o.put("all", r.allDeleted());
 		changed("contacts");
@@ -389,11 +502,13 @@ public final class MessagesEngine implements EventListener {
 
 	public void removeContact(int id) throws Exception {
 		location.forget(id);
+		forgetEdits(id);
 		c.contactManager().removeContact(new ContactId(id));
 	}
 
 	public void renameContact(int id, String alias) throws Exception {
-		String a = alias == null || alias.trim().isEmpty() ? null : alias.trim();
+		String a = alias == null ? null : EstoaRules.cleanName(alias);
+		if (a != null && a.isEmpty()) a = null;
 		c.contactManager().setContactAlias(new ContactId(id), a);
 	}
 
@@ -410,14 +525,20 @@ public final class MessagesEngine implements EventListener {
 			try {
 				JSObject o = header(h);
 				// Localização, pedidos de grupo e de apagar/editar não aparecem na conversa
-				if (isControlText(o.optString("text", null))) continue;
+				if (EstoaRules.isControlText(o.optString("text", null))) continue;
 				String mid = o.getString("id");
 				if (!h.isLocal() && ed.getBoolean("d_" + id + "_" + mid, false)) {
 					gone.add(h.getId());
 					ed.edit().remove("d_" + id + "_" + mid).apply();
 					continue;
 				}
-				String edited = open(ed.getString("e_" + id + "_" + mid, null));
+				// Edição minha só vale em mensagem minha; a do contato, só na dele
+				String edited;
+				if (h.isLocal()) edited = open("o_" + id + "_" + mid, ed.getString("o_" + id + "_" + mid, null));
+				else {
+					edited = open("e_" + id + "_" + mid, ed.getString("e_" + id + "_" + mid, null));
+					if (edited == null) edited = open("pe_" + id + "_" + mid, ed.getString("pe_" + id + "_" + mid, null));
+				}
 				if (edited != null && o.optString("kind").equals("text")) {
 					o.put("text", edited);
 					o.put("edited", true);
@@ -538,8 +659,8 @@ public final class MessagesEngine implements EventListener {
 		android.content.SharedPreferences p = app.getSharedPreferences("estoa_location", Context.MODE_PRIVATE);
 		String key = "msg_" + side + "_" + cid.getInt();
 		synchronized (locLock) {
-			String old = p.getString(key, null);
-			p.edit().putString(key, b64(latest.getBytes())).apply();
+			String old = open(key, p.getString(key, null));
+			p.edit().putString(key, seal(key, b64(latest.getBytes()))).apply();
 			if (old == null) return;
 			try {
 				c.conversationManager().deleteMessages(cid, Collections.singletonList(new MessageId(unb64(old))));
@@ -882,7 +1003,7 @@ public final class MessagesEngine implements EventListener {
 	// ---------- Entrar em grupo por QR ou link (como os contatos) ----------
 
 	/** Marca da mensagem escondida que pede a entrada no grupo. */
-	static final String JOIN_MARK = "👥 Estoa · pedido para entrar no grupo";
+	static final String JOIN_MARK = EstoaRules.JOIN_MARK;
 	static final String GROUP_CODE = "estoa-grupo:";
 
 	static boolean isJoinText(@Nullable String t) {
@@ -903,12 +1024,12 @@ public final class MessagesEngine implements EventListener {
 		LocalAuthor me = c.identityManager().getLocalAuthor();
 		if (!pg.getCreator().getId().equals(me.getId())) throw new Exception("Só quem criou o grupo pode convidar");
 		android.content.SharedPreferences p = groupPrefs();
-		String secret = open(p.getString("secret_" + groupId, null));
+		String secret = open("secret_" + groupId, p.getString("secret_" + groupId, null));
 		if (secret == null) {
 			byte[] b = new byte[16];
 			new java.security.SecureRandom().nextBytes(b);
 			secret = b64(b);
-			p.edit().putString("secret_" + groupId, seal(secret)).apply();
+			p.edit().putString("secret_" + groupId, seal("secret_" + groupId, secret)).apply();
 		}
 		org.json.JSONObject j = new org.json.JSONObject();
 		j.put("l", c.contactManager().getHandshakeLink());
@@ -940,26 +1061,31 @@ public final class MessagesEngine implements EventListener {
 		} catch (Exception e) {
 			throw new Exception("Link de grupo inválido");
 		}
-		String link = j.optString("l"), gid = j.optString("g"), secret = j.optString("s"), name = j.optString("n", "grupo");
+		String link = j.optString("l"), gid = j.optString("g"), secret = j.optString("s");
+		String name = EstoaRules.cleanName(j.optString("n", "grupo"));
+		if (name.length() > 40) name = name.substring(0, 40);
+		if (name.isEmpty()) name = "grupo";
 		if (link.isEmpty() || gid.isEmpty() || secret.isEmpty()) throw new Exception("Link de grupo inválido");
 		if (link.equals(c.contactManager().getHandshakeLink())) throw new Exception("Esse grupo é seu");
 		GroupId g = new GroupId(unb64(gid));
 		for (PrivateGroup pg : c.privateGroupManager().getPrivateGroups())
 			if (pg.getId().equals(g)) throw new Exception("Você já está nesse grupo");
-		groupPrefs().edit().putString("auto_" + gid, seal(name)).apply();
 		JSObject o = new JSObject();
 		o.put("name", name);
 		try {
 			org.briarproject.bramble.api.contact.PendingContact pc =
-					c.contactManager().addPendingContact(link, "Grupo " + name);
+					c.contactManager().addPendingContact(link, EstoaRules.cleanName("Grupo " + name));
+			saveAuto(gid, name, pc.getPublicKey().getEncoded());
 			savePendingJoin(pc, gid, secret);
 			o.put("state", "pending");
 			CrashLog.log("Grupo por QR: contato pendente, pedido sai quando conectar");
 		} catch (PendingContactExistsException e) {
+			saveAuto(gid, name, e.getPendingContact().getPublicKey().getEncoded());
 			savePendingJoin(e.getPendingContact(), gid, secret);
 			o.put("state", "pending");
 		} catch (ContactExistsException e) {
 			Contact ct = c.contactManager().getContact(e.getRemoteAuthor().getId(), e.getLocalAuthorId());
+			saveAuto(gid, name, ct.getHandshakePublicKey().getEncoded());
 			sendJoinRequest(ct.getId(), gid, secret);
 			o.put("state", "sent");
 			o.put("contactId", ct.getId().getInt());
@@ -971,7 +1097,15 @@ public final class MessagesEngine implements EventListener {
 	}
 
 	private void savePendingJoin(org.briarproject.bramble.api.contact.PendingContact pc, String gid, String secret) {
-		groupPrefs().edit().putString("join_" + b64(pc.getPublicKey().getEncoded()), seal(gid + "." + secret)).apply();
+		String k = "join_" + b64(pc.getPublicKey().getEncoded());
+		groupPrefs().edit().putString(k, seal(k, gid + "." + secret)).apply();
+	}
+
+	/** Entrada sozinha só para o convite desse grupo vindo de quem é dono do QR, por 7 dias. */
+	private void saveAuto(String gid, String name, byte[] ownerKey) {
+		String k = "auto_" + gid;
+		String v = name + "\n" + b64(ownerKey) + "\n" + System.currentTimeMillis();
+		groupPrefs().edit().putString(k, seal(k, v)).apply();
 	}
 
 	private void sendJoinRequest(ContactId cid, String gid, String secret) throws Exception {
@@ -989,7 +1123,7 @@ public final class MessagesEngine implements EventListener {
 			for (Contact ct : c.contactManager().getContacts()) {
 				String k = "join_" + b64(ct.getHandshakePublicKey().getEncoded());
 				if (!keys.contains(k)) continue;
-				String v = open(p.getString(k, null));
+				String v = open(k, p.getString(k, null));
 				if (v == null) continue;
 				int dot = v.indexOf('.');
 				if (dot < 0) continue;
@@ -1004,13 +1138,11 @@ public final class MessagesEngine implements EventListener {
 	/** Quem criou recebeu o pedido: confere o segredo e convida. */
 	private void onJoinRequest(ContactId from, String text) {
 		try {
-			String[] lines = text.split("\n");
-			String v = lines.length > 1 ? lines[1].trim() : "";
-			int dot = v.indexOf('.');
-			if (dot < 0) return;
-			String gid = v.substring(0, dot), secret = v.substring(dot + 1);
-			String mine = open(groupPrefs().getString("secret_" + gid, null));
-			if (mine == null || !mine.equals(secret)) {
+			String[] js = EstoaRules.parseJoin(text);
+			if (js == null) return;
+			String gid = js[0], secret = js[1];
+			String mine = open("secret_" + gid, groupPrefs().getString("secret_" + gid, null));
+			if (mine == null || !EstoaRules.same(mine, secret)) {
 				CrashLog.log("Grupo por QR: pedido com link velho ou errado, ignorado");
 				return;
 			}
@@ -1034,8 +1166,19 @@ public final class MessagesEngine implements EventListener {
 	private boolean autoAccept(ContactId from, GroupInvitationRequest r) {
 		String gid = b64(r.getNameable().getId().getBytes());
 		android.content.SharedPreferences p = groupPrefs();
-		if (!p.contains("auto_" + gid)) return false;
+		String k = "auto_" + gid;
+		String v = open(k, p.getString(k, null));
+		if (v == null) return false;
 		try {
+			String[] f = v.split("\n");
+			Contact ct = c.contactManager().getContact(from);
+			boolean owner = f.length >= 3 && f[1].equals(b64(ct.getHandshakePublicKey().getEncoded()));
+			boolean fresh = f.length >= 3 && System.currentTimeMillis() - Long.parseLong(f[2]) < 7L * 24 * 3600_000L;
+			if (!owner || !fresh) {
+				CrashLog.log("Grupo por QR: convite de outra pessoa ou vencido, fica para a pessoa aceitar");
+				if (!fresh) p.edit().remove(k).apply();
+				return false;
+			}
 			c.groupInvitationManager().respondToInvitation(from, r.getSessionId(), true);
 			p.edit().remove("auto_" + gid).apply();
 			CrashLog.log("Grupo por QR: entrou sozinho no grupo");
@@ -1050,56 +1193,87 @@ public final class MessagesEngine implements EventListener {
 
 	// ---------- Apagar e editar uma mensagem (controle do próprio Estoa) ----------
 
-	static final String DEL_MARK = "🗑️ Estoa · apagar mensagem";
-	static final String EDIT_MARK = "✏️ Estoa · editar mensagem";
+	static final String DEL_MARK = EstoaRules.DEL_MARK;
+	static final String EDIT_MARK = EstoaRules.EDIT_MARK;
 
 	static boolean isControlText(@Nullable String t) {
-		return t != null && (t.startsWith(DEL_MARK) || t.startsWith(EDIT_MARK) || t.startsWith(JOIN_MARK)
-				|| LocationShare.isLocationText(t));
+		return EstoaRules.isControlText(t);
+	}
+
+	/** Contato removido ou conversa apagada: some tudo de edição/pendência dele. */
+	private void forgetEdits(int id) {
+		android.content.SharedPreferences p = editPrefs();
+		android.content.SharedPreferences.Editor e = p.edit();
+		for (String k : p.getAll().keySet())
+			for (String pre : new String[]{"e_", "o_", "pe_", "d_"})
+				if (k.startsWith(pre + id + "_")) e.remove(k);
+		e.apply();
+	}
+
+	private int pendingFrom(int id) {
+		int n = 0;
+		for (String k : editPrefs().getAll().keySet())
+			if (k.startsWith("d_" + id + "_") || k.startsWith("pe_" + id + "_")) n++;
+		return n;
 	}
 
 	// ---------- Preferências cifradas (fora do banco do Briar) ----------
 
-	/** Cifra com a chave do banco. Com as Mensagens trancadas não grava nada. */
-	String seal(String plain) {
+	/** Cifra com a chave do banco (senha + chip do celular). Com o Estoa trancado não grava nada. */
+	String seal(String name, String plain) {
 		SecretKey k = c.accountManager().getDatabaseKey();
 		if (k == null) throw new IllegalStateException("Mensagens trancadas");
 		try {
-			return PrefsCrypt.seal(k.getBytes(), plain);
+			return PrefsCrypt.seal(k.getBytes(), name, plain);
 		} catch (Exception e) {
 			throw new IllegalStateException(e);
 		}
 	}
 
 	@Nullable
-	String open(@Nullable String v) {
+	String open(String name, @Nullable String v) {
 		if (v == null) return null;
 		SecretKey k = c.accountManager().getDatabaseKey();
-		if (k == null) return PrefsCrypt.isSealed(v) ? null : v;
-		return PrefsCrypt.open(k.getBytes(), v);
+		if (k == null) return null;
+		return PrefsCrypt.open(k.getBytes(), name, v, !migrated());
 	}
 
-	/** Versões antigas gravavam sem cifra: cifra o que sobrou, uma vez. */
+	private boolean migrated() {
+		return app.getSharedPreferences("estoa_meta", Context.MODE_PRIVATE).getBoolean("sealed_v2", false);
+	}
+
+	/**
+	 * Versões antigas gravavam sem cifra (ou na cifra v1): regrava tudo na v2, uma vez.
+	 * Depois disso, valor sem cifra é ignorado (ninguém consegue plantar um).
+	 */
 	private void sealOldPrefs() {
+		if (migrated()) return;
 		try {
-			sealAll(editPrefs(), "e_");
+			sealAll(editPrefs(), "e_", "o_", "pe_");
 			sealAll(groupPrefs(), "secret_", "auto_", "join_");
-			sealAll(app.getSharedPreferences("estoa_location", Context.MODE_PRIVATE), "loc_", "name_");
+			sealAll(app.getSharedPreferences("estoa_location", Context.MODE_PRIVATE), "loc_", "name_", "msg_in_", "msg_out_");
+			location.migrateSharing();
+			app.getSharedPreferences("estoa_meta", Context.MODE_PRIVATE).edit().putBoolean("sealed_v2", true).commit();
 		} catch (Throwable t) {
 			CrashLog.log("Mensagens: cifrar preferências antigas: " + t);
 		}
 	}
 
 	private void sealAll(android.content.SharedPreferences p, String... prefixes) {
+		SecretKey key = c.accountManager().getDatabaseKey();
+		if (key == null) return;
 		android.content.SharedPreferences.Editor e = null;
 		for (java.util.Map.Entry<String, ?> x : p.getAll().entrySet()) {
 			if (!(x.getValue() instanceof String)) continue;
 			String v = (String) x.getValue();
-			if (PrefsCrypt.isSealed(v)) continue;
+			if (PrefsCrypt.isCurrent(v)) continue;
 			for (String pre : prefixes) {
 				if (x.getKey().startsWith(pre)) {
 					if (e == null) e = p.edit();
-					e.putString(x.getKey(), seal(v));
+					String plain = PrefsCrypt.open(key.getBytes(), x.getKey(), v, true);
+					// Edição minha antiga (v0.1.92-0.1.98) ficava em e_: some, sem risco
+					if (plain == null) e.remove(x.getKey());
+					else e.putString(x.getKey(), seal(x.getKey(), plain));
 					break;
 				}
 			}
@@ -1114,7 +1288,8 @@ public final class MessagesEngine implements EventListener {
 	/** Apaga só neste celular. */
 	public void deleteForMe(int id, String msgId) throws Exception {
 		c.conversationManager().deleteMessages(new ContactId(id), Collections.singletonList(messageId(msgId)));
-		editPrefs().edit().remove("e_" + id + "_" + msgId).apply();
+		editPrefs().edit().remove("e_" + id + "_" + msgId).remove("o_" + id + "_" + msgId)
+				.remove("pe_" + id + "_" + msgId).apply();
 	}
 
 	/** Apaga aqui e pede para o Estoa da outra pessoa apagar também. */
@@ -1129,8 +1304,10 @@ public final class MessagesEngine implements EventListener {
 		String t = text == null ? "" : text.trim();
 		if (t.isEmpty()) throw new Exception("A mensagem não pode ficar vazia");
 		requireMine(id, msgId);
+		if (t.length() > EstoaRules.MAX_EDIT_CHARS) t = t.substring(0, EstoaRules.MAX_EDIT_CHARS);
 		sendWith(id, EDIT_MARK + "\n" + msgId + "\n" + t, emptyList());
-		editPrefs().edit().putString("e_" + id + "_" + msgId, seal(t)).apply();
+		String k = "o_" + id + "_" + msgId;
+		editPrefs().edit().putString(k, seal(k, t)).apply();
 	}
 
 	private void requireMine(int id, String msgId) throws Exception {
@@ -1145,9 +1322,13 @@ public final class MessagesEngine implements EventListener {
 
 	/** Chegou um pedido de apagar ou editar: vale só para mensagens que essa pessoa mandou. */
 	private void onControl(ContactId from, String text) {
-		String[] l = text.split("\n", 3);
-		if (l.length < 2) return;
-		String msgId = l[1].trim();
+		EstoaRules.Control ctl = EstoaRules.parseControl(text);
+		if (ctl == null) {
+			CrashLog.log("Mensagens: pedido de apagar/editar inválido, ignorado");
+			return;
+		}
+		String msgId = ctl.msgId;
+		int id = from.getInt();
 		try {
 			MessageId target = messageId(msgId);
 			boolean theirs = false, found = false;
@@ -1156,18 +1337,26 @@ public final class MessagesEngine implements EventListener {
 					found = true;
 					theirs = !h.isLocal();
 				}
-			if (text.startsWith(DEL_MARK)) {
-				if (found && theirs) {
+			android.content.SharedPreferences.Editor ed = editPrefs().edit();
+			switch (EstoaRules.decide(ctl, found, theirs, found ? 0 : pendingFrom(id))) {
+				case DELETE_NOW:
 					c.conversationManager().deleteMessages(from, Collections.singletonList(target));
-					CrashLog.log("Mensagens: o contato " + from.getInt() + " apagou uma mensagem para todos");
-				} else if (!found) {
+					ed.remove("e_" + id + "_" + msgId).remove("pe_" + id + "_" + msgId);
+					CrashLog.log("Mensagens: um contato apagou uma mensagem para todos");
+					break;
+				case REMEMBER_DELETE:
 					// Ainda não chegou: some assim que chegar
-					editPrefs().edit().putBoolean("d_" + from.getInt() + "_" + msgId, true).apply();
+					ed.putBoolean("d_" + id + "_" + msgId, true).remove("pe_" + id + "_" + msgId);
+					break;
+				case SAVE_EDIT: {
+					String k = (found ? "e_" : "pe_") + id + "_" + msgId;
+					ed.putString(k, seal(k, ctl.text));
+					break;
 				}
-				editPrefs().edit().remove("e_" + from.getInt() + "_" + msgId).apply();
-			} else if (text.startsWith(EDIT_MARK) && l.length == 3 && (!found || theirs)) {
-				editPrefs().edit().putString("e_" + from.getInt() + "_" + msgId, seal(l[2])).apply();
+				default:
+					CrashLog.log("Mensagens: pedido de apagar/editar recusado");
 			}
+			ed.apply();
 		} catch (Throwable t) {
 			CrashLog.log("Mensagens: controle de apagar/editar: " + t);
 		}
@@ -1189,12 +1378,11 @@ public final class MessagesEngine implements EventListener {
 			byte[] data = out.toByteArray();
 			// O tipo vem de quem mandou: não confia nele. Só JPEG, PNG, GIF e WebP
 			// de verdade (pelos primeiros bytes) e de tamanho razoável vão para a tela.
-			String safe = imageType(data);
+			String safe = EstoaRules.imageType(data);
 			BitmapFactory.Options b = new BitmapFactory.Options();
 			b.inJustDecodeBounds = true;
 			if (safe != null) BitmapFactory.decodeByteArray(data, 0, data.length, b);
-			if (safe == null || b.outWidth <= 0 || b.outHeight <= 0 || b.outWidth > 8192 || b.outHeight > 8192
-					|| (long) b.outWidth * b.outHeight > 16_000_000L) {
+			if (safe == null || !EstoaRules.sizeOk(b.outWidth, b.outHeight)) {
 				CrashLog.log("Imagem recusada (tipo ou tamanho estranho)");
 				o.put("ready", false);
 				o.put("blocked", true);
@@ -1207,17 +1395,6 @@ public final class MessagesEngine implements EventListener {
 			o.put("ready", false);
 		}
 		return o;
-	}
-
-	/** Tipo pela assinatura do arquivo; null se não for uma imagem aceita. */
-	@Nullable
-	static String imageType(byte[] d) {
-		if (d.length >= 3 && (d[0] & 0xff) == 0xff && (d[1] & 0xff) == 0xd8 && (d[2] & 0xff) == 0xff) return "image/jpeg";
-		if (d.length >= 8 && (d[0] & 0xff) == 0x89 && d[1] == 'P' && d[2] == 'N' && d[3] == 'G') return "image/png";
-		if (d.length >= 6 && d[0] == 'G' && d[1] == 'I' && d[2] == 'F' && d[3] == '8') return "image/gif";
-		if (d.length >= 12 && d[0] == 'R' && d[1] == 'I' && d[2] == 'F' && d[3] == 'F'
-				&& d[8] == 'W' && d[9] == 'E' && d[10] == 'B' && d[11] == 'P') return "image/webp";
-		return null;
 	}
 
 	private static String b64(byte[] b) {
@@ -1303,6 +1480,7 @@ public final class MessagesEngine implements EventListener {
 					if (mh instanceof PrivateMessageHeader && ((PrivateMessageHeader) mh).hasText()) {
 						String text = c.messagingManager().getMessageText(mh.getId());
 						if (text != null && (text.startsWith(DEL_MARK) || text.startsWith(EDIT_MARK))) {
+							// Pedido de apagar/editar: tratado e apagado, nunca vira notificação
 							c.conversationManager().setReadFlag(mh.getGroupId(), mh.getId(), true);
 							onControl(from, text);
 							try {
@@ -1324,7 +1502,7 @@ public final class MessagesEngine implements EventListener {
 							return;
 						}
 						if (LocationShare.isLocationText(text)) {
-							CrashLog.log("Localização: chegou do contato " + from.getInt());
+							CrashLog.log("Localização: chegou de um contato");
 							location.received(from.getInt(), text, mh.getTimestamp());
 							c.conversationManager().setReadFlag(mh.getGroupId(), mh.getId(), true);
 							keepOnlyLatestLocation(from, "in", mh.getId());
@@ -1335,7 +1513,7 @@ public final class MessagesEngine implements EventListener {
 				} catch (Throwable t) {
 					CrashLog.log("Mensagens: leitura da recebida: " + t);
 				}
-				CrashLog.log("Mensagens: chegou mensagem do contato " + from.getInt());
+				CrashLog.log("Mensagens: chegou mensagem");
 				changed("message", o);
 				if (from.getInt() != openContact) notifyMessage(from);
 			});
@@ -1428,7 +1606,7 @@ public final class MessagesEngine implements EventListener {
 			NotificationCompat.Builder b = new NotificationCompat.Builder(app, CHANNEL_MSG)
 					.setSmallIcon(android.R.drawable.stat_notify_chat)
 					.setContentTitle("Mensagem nova")
-					.setContentText("De " + name)
+					.setContentText("Toque para abrir")
 					.setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
 					.setPublicVersion(lockScreenVersion())
 					.setAutoCancel(true)
@@ -1454,7 +1632,7 @@ public final class MessagesEngine implements EventListener {
 			NotificationCompat.Builder b = new NotificationCompat.Builder(app, CHANNEL_MSG)
 					.setSmallIcon(android.R.drawable.stat_notify_chat)
 					.setContentTitle("Mensagem nova")
-					.setContentText("No grupo " + name)
+					.setContentText("Num grupo")
 					.setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
 					.setPublicVersion(lockScreenVersion())
 					.setAutoCancel(true)

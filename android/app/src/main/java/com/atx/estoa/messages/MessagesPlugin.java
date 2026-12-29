@@ -46,6 +46,8 @@ public class MessagesPlugin extends Plugin {
     public void load() {
         if (((com.atx.estoa.EstoaApp) getContext().getApplicationContext()).getMessagesComponent() == null) return;
         engine = MessagesEngine.get(getContext());
+        // Foto de câmera que ficou de uma vez em que o app fechou no meio
+        MessagesEngine.deleteTree(new File(getContext().getCacheDir(), "estoa-fotos"));
         engine.setListener((what, data) -> {
             data.put("what", what);
             notifyListeners("changed", data);
@@ -74,8 +76,9 @@ public class MessagesPlugin extends Plugin {
     public void createAccount(PluginCall call) {
         String name = call.getString("name", "").trim();
         String pw = call.getString("password", "");
-        if (name.isEmpty() || pw.length() < 8) {
-            call.reject("Nome e senha de 8 letras ou mais");
+        String bad = EstoaRules.passwordProblem(pw);
+        if (name.isEmpty() || bad != null) {
+            call.reject(name.isEmpty() ? "Escreva um nome" : bad);
             return;
         }
         run(call, () -> { engine.createAccount(name, pw); return null; });
@@ -92,6 +95,62 @@ public class MessagesPlugin extends Plugin {
         call.resolve();
         if (engine == null) return;
         engine.shutdown();
+    }
+
+    /** Botão de pânico: destrói a chave e apaga o perfil (all = todos os dados do Estoa). */
+    @PluginMethod
+    public void panic(PluginCall call) {
+        if (!"APAGAR".equals(call.getString("confirm", ""))) {
+            call.reject("Confirmação errada");
+            return;
+        }
+        boolean all = call.getBoolean("all", false);
+        call.resolve();
+        new Thread(() -> {
+            if (engine != null) engine.panic(all);
+            else {
+                EstoaKeyStrengthener.destroy();
+                android.os.Process.killProcess(android.os.Process.myPid());
+            }
+        }, "estoa-panico").start();
+    }
+
+    /** Tela protegida: sem print e sem miniatura nos apps recentes (o Android grava essa miniatura). */
+    @PluginMethod
+    public void setSecure(PluginCall call) {
+        boolean on = call.getBoolean("on", true);
+        getActivity().runOnUiThread(() -> {
+            if (on) getActivity().getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE);
+            else getActivity().getWindow().clearFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE);
+        });
+        call.resolve();
+    }
+
+    /** Copia marcando como sensível (o teclado não guarda no histórico) e limpa depois de 60 s. */
+    @PluginMethod
+    public void copy(PluginCall call) {
+        String text = call.getString("text", "");
+        getActivity().runOnUiThread(() -> {
+            android.content.ClipboardManager cm = (android.content.ClipboardManager)
+                    getContext().getSystemService(android.content.Context.CLIPBOARD_SERVICE);
+            if (cm == null) { call.reject("Sem área de transferência"); return; }
+            android.content.ClipData clip = android.content.ClipData.newPlainText("Estoa", text);
+            android.os.PersistableBundle extras = new android.os.PersistableBundle();
+            extras.putBoolean("android.content.extra.IS_SENSITIVE", true);
+            clip.getDescription().setExtras(extras);
+            cm.setPrimaryClip(clip);
+            new android.os.Handler(android.os.Looper.getMainLooper()).postDelayed(() -> {
+                try {
+                    android.content.ClipData now = cm.getPrimaryClip();
+                    if (now != null && now.getItemCount() > 0 && text.contentEquals(now.getItemAt(0).coerceToText(getContext()))) {
+                        if (Build.VERSION.SDK_INT >= 28) cm.clearPrimaryClip();
+                        else cm.setPrimaryClip(android.content.ClipData.newPlainText("", ""));
+                    }
+                } catch (Throwable ignored) {
+                }
+            }, 60_000);
+            call.resolve();
+        });
     }
 
     @PluginMethod
@@ -341,6 +400,8 @@ public class MessagesPlugin extends Plugin {
         if (call == null) return;
         File f = photoFile;
         if (result.getResultCode() != android.app.Activity.RESULT_OK || f == null || f.length() == 0) {
+            // Alguns apps de câmera gravam mesmo quando a pessoa cancela
+            MessagesEngine.deleteTree(new File(getContext().getCacheDir(), "estoa-fotos"));
             call.resolve(cancelled());
             return;
         }

@@ -52,7 +52,9 @@ public class MessagesService extends Service {
             n = new NotificationCompat.Builder(this, MessagesEngine.CHANNEL_LOC)
                     .setSmallIcon(android.R.drawable.ic_menu_mylocation)
                     .setContentTitle("Compartilhando sua localização")
-                    .setContentText("Com " + TextUtils.join(", ", sharing) + " · a cada 30 min")
+                    // Sem nomes: o histórico de notificações do Android guarda o texto
+                    .setContentText(sharing.size() == 1 ? "Com 1 contato · a cada 30 min"
+                            : "Com " + sharing.size() + " contatos · a cada 30 min")
                     .setOngoing(true)
                     .setPriority(NotificationCompat.PRIORITY_LOW)
                     .setContentIntent(e.openApp())

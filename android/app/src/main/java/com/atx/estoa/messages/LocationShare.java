@@ -42,9 +42,8 @@ import java.util.regex.Pattern;
  */
 final class LocationShare {
 
-	static final String MARK = "📍 Estoa · localização";
-	static final String MARK_STOP = "📍 Estoa · parou de compartilhar a localização";
-	private static final Pattern POS = Pattern.compile("(-?\\d+\\.\\d+),\\s*(-?\\d+\\.\\d+)(?:\\s*±(\\d+)\\s*m)?");
+	static final String MARK = EstoaRules.LOC_MARK;
+	static final String MARK_STOP = EstoaRules.LOC_STOP;
 
 	private final Context app;
 	private final MessagesEngine engine;
@@ -62,8 +61,25 @@ final class LocationShare {
 
 	// ---------- quem eu compartilho ----------
 
+	/** Com quem compartilho: cifrado (só os números dos contatos, separados por vírgula). */
 	synchronized Set<String> sharing() {
+		Set<String> out = new HashSet<>();
+		String v = engine.open("sharing2", prefs.getString("sharing2", null));
+		if (v != null) {
+			for (String x : v.split(",")) if (!x.isEmpty()) out.add(x);
+			return out;
+		}
+		// Versões até a 0.1.98: conjunto sem cifra
 		return new HashSet<>(prefs.getStringSet("sharing", new HashSet<>()));
+	}
+
+	private synchronized void saveSharing(Set<String> s) {
+		prefs.edit().putString("sharing2", engine.seal("sharing2", String.join(",", s))).remove("sharing").commit();
+	}
+
+	/** Uma vez, depois da senha: passa o conjunto antigo para o formato cifrado. */
+	synchronized void migrateSharing() {
+		if (prefs.contains("sharing")) saveSharing(sharing());
 	}
 
 	boolean isSharing(int contactId) {
@@ -76,13 +92,13 @@ final class LocationShare {
 	}
 
 	void rememberName(int contactId, String name) {
-		prefs.edit().putString("name_" + contactId, engine.seal(name)).apply();
+		prefs.edit().putString("name_" + contactId, engine.seal("name_" + contactId, name)).apply();
 	}
 
 	java.util.List<String> names() {
 		java.util.List<String> out = new java.util.ArrayList<>();
 		for (String id : sharing()) {
-			String n = engine.open(prefs.getString("name_" + id, null));
+			String n = engine.open("name_" + id, prefs.getString("name_" + id, null));
 			out.add(n == null ? "contato" : n);
 		}
 		return out;
@@ -96,10 +112,11 @@ final class LocationShare {
 	/** Só pela tela, com o Estoa aberto: o Android exige isso para a localização em segundo plano. */
 	void start(int contactId) throws Exception {
 		if (!hasPermission()) throw new Exception("Permita a localização e toque de novo");
-		Set<String> s = sharing();
-		s.add(String.valueOf(contactId));
 		synchronized (this) {
-			prefs.edit().putStringSet("sharing", s).apply();
+			// ler, mudar e gravar juntos: um Parar ao mesmo tempo não se perde
+			Set<String> s = sharing();
+			s.add(String.valueOf(contactId));
+			saveSharing(s);
 		}
 		CrashLog.log("Localização: ligada para o contato " + contactId);
 		updateService();
@@ -107,10 +124,11 @@ final class LocationShare {
 	}
 
 	void stop(int contactId, boolean tell) {
-		Set<String> s = sharing();
-		if (!s.remove(String.valueOf(contactId))) return;
+		Set<String> s;
 		synchronized (this) {
-			prefs.edit().putStringSet("sharing", s).apply();
+			s = sharing();
+			if (!s.remove(String.valueOf(contactId))) return;
+			saveSharing(s);
 		}
 		CrashLog.log("Localização: desligada para o contato " + contactId);
 		if (tell) io.execute(() -> {
@@ -122,6 +140,12 @@ final class LocationShare {
 		});
 		updateService();
 		if (s.isEmpty()) cancel();
+	}
+
+	/** Pânico: para tudo sem mandar aviso a ninguém. */
+	void stopAllQuietly() {
+		cancel();
+		prefs.edit().clear().commit();
 	}
 
 	void stopAll() {
@@ -182,6 +206,8 @@ final class LocationShare {
 				String text = format(l);
 				boolean any = false;
 				for (String id : s) {
+					// Parou de compartilhar enquanto o GPS procurava: não manda
+					if (!isSharing(Integer.parseInt(id))) continue;
 					try {
 						engine.sendLocationText(Integer.parseInt(id), text);
 						CrashLog.log("Localização: guardada para sair ao contato " + id);
@@ -310,28 +336,26 @@ final class LocationShare {
 			prefs.edit().remove("loc_" + contactId).apply();
 			return;
 		}
-		Matcher m = POS.matcher(text);
-		if (!m.find()) return;
+		double[] pos = EstoaRules.parseLocation(text);
+		if (pos == null) return;
 		try {
-			double lat = Double.parseDouble(m.group(1)), lon = Double.parseDouble(m.group(2));
-			// Coordenada impossível quebrava o mapa: ignora
-			if (!(lat >= -90 && lat <= 90 && lon >= -180 && lon <= 180)) return;
 			JSONObject o = new JSONObject();
-			o.put("lat", lat);
-			o.put("lon", lon);
-			if (m.group(3) != null) o.put("acc", Integer.parseInt(m.group(3)));
+			o.put("lat", pos[0]);
+			o.put("lon", pos[1]);
+			if (pos[2] >= 0) o.put("acc", (int) pos[2]);
 			o.put("time", time);
-			String old = engine.open(prefs.getString("loc_" + contactId, null));
+			String k = "loc_" + contactId;
+			String old = engine.open(k, prefs.getString(k, null));
 			if (old != null && new JSONObject(old).optLong("time") > time) return;
 			// Posição cifrada com a chave do banco, como o resto das Mensagens
-			prefs.edit().putString("loc_" + contactId, engine.seal(o.toString())).apply();
+			prefs.edit().putString(k, engine.seal(k, o.toString())).apply();
 		} catch (Exception e) {
 			CrashLog.log("Localização recebida inválida: " + e);
 		}
 	}
 
 	JSONObject lastFrom(int contactId) {
-		String s = engine.open(prefs.getString("loc_" + contactId, null));
+		String s = engine.open("loc_" + contactId, prefs.getString("loc_" + contactId, null));
 		if (s == null) return null;
 		try {
 			JSONObject o = new JSONObject(s);

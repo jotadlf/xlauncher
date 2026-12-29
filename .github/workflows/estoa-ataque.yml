@@ -1,0 +1,48 @@
+name: Laboratório de ataque (Mensagens)
+
+# Ataques contra as regras do Estoa com três perfis reais do núcleo do Briar (JVM).
+on:
+  push:
+    branches: [ main ]
+    paths:
+      - 'android/tests/ataque/**'
+      - 'android/app/src/main/java/com/atx/estoa/messages/EstoaRules.java'
+      - 'android/app/src/main/java/com/atx/estoa/messages/PrefsCrypt.java'
+      - '.github/workflows/estoa-ataque.yml'
+  pull_request:
+    paths:
+      - 'android/tests/ataque/**'
+      - 'android/app/src/main/java/com/atx/estoa/messages/EstoaRules.java'
+      - 'android/app/src/main/java/com/atx/estoa/messages/PrefsCrypt.java'
+      - '.github/workflows/estoa-ataque.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  ataque:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          submodules: true
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Copia as regras do Estoa e os ataques para o núcleo
+        run: |
+          mkdir -p android/briar/briar-core/src/test/java/com/atx/estoa/messages
+          cp android/app/src/main/java/com/atx/estoa/messages/EstoaRules.java android/app/src/main/java/com/atx/estoa/messages/PrefsCrypt.java android/briar/briar-core/src/test/java/com/atx/estoa/messages/
+          cp android/tests/ataque/EstoaAtaqueTest.java android/briar/briar-core/src/test/java/org/briarproject/briar/messaging/
+      - name: Ataques
+        working-directory: android/briar
+        run: ./gradlew --no-daemon :briar-core:test --tests '*EstoaAtaqueTest*'
+      - name: Evidência
+        if: always()
+        run: |
+          echo "### Laboratório de ataque" >> "$GITHUB_STEP_SUMMARY"
+          cat android/briar/briar-core/build/estoa-ataque.txt 2>/dev/null | sed 's/^/- /' >> "$GITHUB_STEP_SUMMARY" || true
+          cat android/briar/briar-core/build/estoa-ataque.txt 2>/dev/null || true
+          grep -h -A20 "<failure" android/briar/briar-core/build/test-results/test/*.xml 2>/dev/null | head -80 || true

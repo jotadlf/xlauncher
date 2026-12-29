@@ -13,6 +13,8 @@ export interface MsgStatus {
   /** Estado do Tor e do Wi-Fi local: ACTIVE, ENABLING, INACTIVE, DISABLED... */
   tor?: string;
   wifi?: string;
+  /** Errou a senha várias vezes: ms até poder tentar de novo */
+  waitMs?: number;
 }
 
 export interface Contact {
@@ -163,6 +165,12 @@ export interface MessagesPlugin {
   image(o: { g: string; id: string; type: string }): Promise<{ ready: boolean; dataUrl?: string }>;
   debugLog(o: { logcat?: boolean }): Promise<{ crash?: string | null; recent: string; logcat: string }>;
   clearCrash(): Promise<void>;
+  /** Pânico: confirm tem que ser "APAGAR". all = apaga todos os dados do Estoa. */
+  panic(o: { confirm: string; all: boolean }): Promise<void>;
+  /** Sem print e sem miniatura nos apps recentes. */
+  setSecure(o: { on: boolean }): Promise<void>;
+  /** Copia marcando como sensível e limpa depois de 60 s. */
+  copy(o: { text: string }): Promise<void>;
   addListener(
     event: 'changed',
     fn: (ev: { what: string; contactId?: number; state?: string }) => void,
@@ -261,6 +269,9 @@ function makeMock(): MessagesPlugin {
     },
     async debugLog() { return { crash: null, recent: '(navegador)', logcat: '' }; },
     async clearCrash() {},
+    async panic() { state = 'no_account'; fire('state'); },
+    async setSecure() {},
+    async copy(o) { await navigator.clipboard.writeText(o.text); },
     async scan(o) { return { text: o.prompt?.includes('grupo') ? 'estoa-grupo:eyJnIjoiZzEifQ' : 'briar://bbbbdemooutrapessoa4wq3k2l7vjbqd5f6q2h7fxw4nqmyqw' }; },
     async addListener(_e, fn) {
       listeners.push(fn);
