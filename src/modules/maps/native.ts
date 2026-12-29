@@ -1,0 +1,73 @@
+import { Capacitor, registerPlugin, type PluginListenerHandle } from '@capacitor/core';
+
+export interface DownloadState {
+  status: 'baixando' | 'pausado' | 'ok' | 'erro';
+  done: number;
+  total: number;
+  reason?: number;
+}
+
+export interface MapInfo {
+  exists: boolean;
+  size: number;
+  path?: string;
+  source?: string | null;
+  updated?: number;
+  download?: DownloadState;
+}
+
+export interface Fix {
+  lat: number;
+  lon: number;
+  accuracy?: number | null;
+  heading?: number | null;
+  speed?: number | null;
+  provider?: string;
+  time?: number;
+}
+
+export interface MapsPlugin {
+  info(): Promise<MapInfo>;
+  remove(): Promise<{ removed: boolean }>;
+  download(opts: { url: string; mobileData?: boolean }): Promise<{ id: number }>;
+  cancelDownload(): Promise<void>;
+  pickFile(): Promise<{ size: number }>;
+  read(opts: { offset: number; length: number }): Promise<{ data: string }>;
+  startLocation(): Promise<{ gps: boolean; network: boolean }>;
+  stopLocation(): Promise<void>;
+  openLocationSettings(): Promise<void>;
+  addListener(event: 'location', fn: (f: Fix) => void): Promise<PluginListenerHandle>;
+  addListener(event: 'copyProgress', fn: (e: { done: number }) => void): Promise<PluginListenerHandle>;
+}
+
+/** No celular é o plugin Java (maps/MapsPlugin.java). No navegador/PC não existe. */
+export const isNative = Capacitor.isNativePlatform();
+export const Maps = registerPlugin<MapsPlugin>('Maps');
+
+/** Mapa de Goiás gerado pelo workflow "Mapa de Goiás" (.github/workflows/mapa-goias.yml). */
+export const DEFAULT_MAP_URL = 'https://github.com/jotadlf/xlauncher/releases/download/mapa-goias/goias.pmtiles';
+
+/** GPS: nativo no celular; no navegador usa navigator.geolocation. */
+export async function watchLocation(onFix: (f: Fix) => void, onError: (msg: string) => void): Promise<() => void> {
+  if (isNative) {
+    const h = await Maps.addListener('location', onFix);
+    try {
+      const r = await Maps.startLocation();
+      if (!r.gps && !r.network) onError('Localização desligada no aparelho');
+    } catch (e) {
+      h.remove();
+      throw e;
+    }
+    return () => {
+      h.remove();
+      Maps.stopLocation().catch(() => {});
+    };
+  }
+  if (!('geolocation' in navigator)) throw new Error('Sem GPS neste aparelho');
+  const id = navigator.geolocation.watchPosition(
+    (p) => onFix({ lat: p.coords.latitude, lon: p.coords.longitude, accuracy: p.coords.accuracy, heading: p.coords.heading, speed: p.coords.speed }),
+    (e) => onError(e.message),
+    { enableHighAccuracy: true },
+  );
+  return () => navigator.geolocation.clearWatch(id);
+}

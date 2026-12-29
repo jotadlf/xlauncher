@@ -8,6 +8,8 @@ import { LibraryScreen } from './library/LibraryScreen';
  * (campo `Screen`) e, quando precisar, um plugin nativo em
  * android/app/src/main/java/com/atx/estoa/<modulo>/.
  */
+import { MapsModule } from './maps/MapsModule';
+
 export const modules: EstoaModule[] = [
   {
     id: 'sync',
@@ -33,6 +35,7 @@ export const modules: EstoaModule[] = [
     subtitle: 'Goiás sem internet',
     stage: 4,
     icon: MapIcon,
+    Screen: MapsModule,
     planned: ['MapLibre com mapa offline', 'Busca de lugares', 'Pontos salvos'],
   },
   {
