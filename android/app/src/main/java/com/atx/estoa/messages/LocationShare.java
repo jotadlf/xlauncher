@@ -1,0 +1,277 @@
+package com.atx.estoa.messages;
+
+import android.Manifest;
+import android.annotation.SuppressLint;
+import android.content.Context;
+import android.content.Intent;
+import android.content.SharedPreferences;
+import android.content.pm.PackageManager;
+import android.location.Location;
+import android.location.LocationManager;
+import android.os.Build;
+import android.os.CancellationSignal;
+import android.os.Handler;
+import android.os.Looper;
+
+import androidx.core.content.ContextCompat;
+
+import com.atx.estoa.CrashLog;
+
+import org.briarproject.bramble.api.Cancellable;
+import org.briarproject.bramble.api.system.TaskScheduler;
+import org.json.JSONObject;
+
+import java.util.HashSet;
+import java.util.Locale;
+import java.util.Set;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.Executor;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicReference;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+
+/**
+ * Compartilhar localização com contatos das Mensagens.
+ *
+ * Cada pessoa liga no próprio celular, contato por contato. A posição vai
+ * como mensagem comum do Briar (mesma criptografia, pelo Tor ou Wi-Fi
+ * local), sem servidor. Enquanto estiver ligado, a notificação fixa diz com
+ * quem e tem o botão Parar. Nada liga sozinho nem pelo outro lado.
+ */
+final class LocationShare {
+
+	static final String MARK = "📍 Estoa · localização";
+	static final String MARK_STOP = "📍 Estoa · parou de compartilhar a localização";
+	private static final Pattern POS = Pattern.compile("(-?\\d+\\.\\d+),\\s*(-?\\d+\\.\\d+)(?:\\s*±(\\d+)\\s*m)?");
+
+	private final Context app;
+	private final MessagesEngine engine;
+	private final TaskScheduler scheduler;
+	private final SharedPreferences prefs;
+	private final Executor io = Executors.newSingleThreadExecutor();
+	private Cancellable next;
+
+	LocationShare(Context app, MessagesEngine engine, TaskScheduler scheduler) {
+		this.app = app;
+		this.engine = engine;
+		this.scheduler = scheduler;
+		this.prefs = app.getSharedPreferences("estoa_location", Context.MODE_PRIVATE);
+	}
+
+	// ---------- quem eu compartilho ----------
+
+	synchronized Set<String> sharing() {
+		return new HashSet<>(prefs.getStringSet("sharing", new HashSet<>()));
+	}
+
+	boolean isSharing(int contactId) {
+		return sharing().contains(String.valueOf(contactId));
+	}
+
+	/** A cada 30 minutos (decisão dele). */
+	int intervalMinutes() {
+		return 30;
+	}
+
+	void rememberName(int contactId, String name) {
+		prefs.edit().putString("name_" + contactId, name).apply();
+	}
+
+	java.util.List<String> names() {
+		java.util.List<String> out = new java.util.ArrayList<>();
+		for (String id : sharing()) out.add(prefs.getString("name_" + id, "contato"));
+		return out;
+	}
+
+	boolean hasPermission() {
+		return ContextCompat.checkSelfPermission(app, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
+				|| ContextCompat.checkSelfPermission(app, Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED;
+	}
+
+	/** Só pela tela, com o Estoa aberto: o Android exige isso para a localização em segundo plano. */
+	void start(int contactId) throws Exception {
+		if (!hasPermission()) throw new Exception("Permita a localização e toque de novo");
+		Set<String> s = sharing();
+		s.add(String.valueOf(contactId));
+		synchronized (this) {
+			prefs.edit().putStringSet("sharing", s).apply();
+		}
+		CrashLog.log("Localização: ligada para o contato " + contactId);
+		updateService();
+		reschedule(0);
+	}
+
+	void stop(int contactId, boolean tell) {
+		Set<String> s = sharing();
+		if (!s.remove(String.valueOf(contactId))) return;
+		synchronized (this) {
+			prefs.edit().putStringSet("sharing", s).apply();
+		}
+		CrashLog.log("Localização: desligada para o contato " + contactId);
+		if (tell) io.execute(() -> {
+			try {
+				engine.sendLocationText(contactId, MARK_STOP);
+			} catch (Throwable t) {
+				CrashLog.log("Localização: aviso de parada não saiu: " + t);
+			}
+		});
+		updateService();
+		if (s.isEmpty()) cancel();
+	}
+
+	void stopAll() {
+		for (String id : sharing()) stop(Integer.parseInt(id), true);
+	}
+
+	/** Contato removido: para sem avisar. */
+	void forget(int contactId) {
+		stop(contactId, false);
+		prefs.edit().remove("loc_" + contactId).apply();
+	}
+
+	private void updateService() {
+		Intent i = new Intent(app, MessagesService.class).setAction(MessagesService.ACTION_UPDATE);
+		try {
+			ContextCompat.startForegroundService(app, i);
+		} catch (Throwable t) {
+			CrashLog.log("Localização: serviço não atualizou: " + t);
+		}
+	}
+
+	/** Chamado quando as Mensagens ligam (depois da senha): retoma o que estava ligado. */
+	void resume() {
+		if (!sharing().isEmpty()) {
+			updateService();
+			reschedule(0);
+		}
+	}
+
+	private synchronized void cancel() {
+		if (next != null) next.cancel();
+		next = null;
+	}
+
+	private synchronized void reschedule(long delayMs) {
+		cancel();
+		if (sharing().isEmpty()) return;
+		next = scheduler.schedule(this::tick, io, delayMs, TimeUnit.MILLISECONDS);
+	}
+
+	private void tick() {
+		try {
+			Set<String> s = sharing();
+			if (s.isEmpty()) return;
+			Location l = currentLocation();
+			if (l == null) {
+				CrashLog.log("Localização: sem posição do GPS agora");
+			} else {
+				String text = format(l);
+				for (String id : s) {
+					try {
+						engine.sendLocationText(Integer.parseInt(id), text);
+					} catch (Throwable t) {
+						CrashLog.log("Localização: não foi para " + id + ": " + t);
+					}
+				}
+			}
+		} catch (Throwable t) {
+			CrashLog.log("Localização: " + CrashLog.stack(t));
+		} finally {
+			reschedule(intervalMinutes() * 60_000L);
+		}
+	}
+
+	static String format(Location l) {
+		String lat = String.format(Locale.ROOT, "%.6f", l.getLatitude());
+		String lon = String.format(Locale.ROOT, "%.6f", l.getLongitude());
+		int acc = l.hasAccuracy() ? Math.round(l.getAccuracy()) : 0;
+		return MARK + "\n" + lat + ", " + lon + (acc > 0 ? " ±" + acc + " m" : "")
+				+ "\nhttps://www.openstreetmap.org/?mlat=" + lat + "&mlon=" + lon + "#map=16/" + lat + "/" + lon;
+	}
+
+	@SuppressLint("MissingPermission")
+	private Location currentLocation() throws InterruptedException {
+		if (!hasPermission()) return null;
+		LocationManager lm = (LocationManager) app.getSystemService(Context.LOCATION_SERVICE);
+		if (lm == null) return null;
+		String provider = lm.isProviderEnabled(LocationManager.GPS_PROVIDER) ? LocationManager.GPS_PROVIDER
+				: lm.isProviderEnabled(LocationManager.NETWORK_PROVIDER) ? LocationManager.NETWORK_PROVIDER : null;
+		Location last = null;
+		for (String p : new String[]{LocationManager.GPS_PROVIDER, LocationManager.NETWORK_PROVIDER}) {
+			try {
+				Location x = lm.getLastKnownLocation(p);
+				if (x != null && (last == null || x.getTime() > last.getTime())) last = x;
+			} catch (Exception ignored) {
+			}
+		}
+		if (provider == null) return fresh(last);
+		AtomicReference<Location> got = new AtomicReference<>();
+		CountDownLatch done = new CountDownLatch(1);
+		CancellationSignal cancel = new CancellationSignal();
+		if (Build.VERSION.SDK_INT >= 30) {
+			lm.getCurrentLocation(provider, cancel, io, loc -> {
+				got.set(loc);
+				done.countDown();
+			});
+		} else {
+			Handler h = new Handler(Looper.getMainLooper());
+			h.post(() -> lm.requestSingleUpdate(provider, loc -> {
+				got.set(loc);
+				done.countDown();
+			}, Looper.getMainLooper()));
+		}
+		// No máximo 1 minuto de GPS por vez, para poupar bateria
+		if (!done.await(60, TimeUnit.SECONDS)) cancel.cancel();
+		Location l = got.get();
+		return l != null ? l : fresh(last);
+	}
+
+	private Location fresh(Location l) {
+		if (l == null) return null;
+		long age = System.currentTimeMillis() - l.getTime();
+		return age < intervalMinutes() * 60_000L * 2 ? l : null;
+	}
+
+	// ---------- o que os contatos mandam ----------
+
+	static boolean isLocationText(String t) {
+		return t != null && (t.startsWith(MARK) || t.startsWith(MARK_STOP));
+	}
+
+	/** Guarda a última posição recebida do contato. */
+	void received(int contactId, String text, long time) {
+		if (text.startsWith(MARK_STOP)) {
+			prefs.edit().remove("loc_" + contactId).apply();
+			return;
+		}
+		Matcher m = POS.matcher(text);
+		if (!m.find()) return;
+		try {
+			JSONObject o = new JSONObject();
+			o.put("lat", Double.parseDouble(m.group(1)));
+			o.put("lon", Double.parseDouble(m.group(2)));
+			if (m.group(3) != null) o.put("acc", Integer.parseInt(m.group(3)));
+			o.put("time", time);
+			String old = prefs.getString("loc_" + contactId, null);
+			if (old != null && new JSONObject(old).optLong("time") > time) return;
+			prefs.edit().putString("loc_" + contactId, o.toString()).apply();
+		} catch (Exception e) {
+			CrashLog.log("Localização recebida inválida: " + e);
+		}
+	}
+
+	JSONObject lastFrom(int contactId) {
+		String s = prefs.getString("loc_" + contactId, null);
+		if (s == null) return null;
+		try {
+			JSONObject o = new JSONObject(s);
+			// Mais de 1 dia sem notícia: considera parado
+			if (System.currentTimeMillis() - o.optLong("time") > 24 * 3600_000L) return null;
+			return o;
+		} catch (Exception e) {
+			return null;
+		}
+	}
+}

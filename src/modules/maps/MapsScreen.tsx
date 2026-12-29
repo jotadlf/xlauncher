@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import * as maplibregl from 'maplibre-gl';
 import type { Map as MLMap, Marker } from 'maplibre-gl';
 import 'maplibre-gl/dist/maplibre-gl.css';
+import { Messages } from '../../native/messages';
 import './maps.css';
 import { Sheet, SheetItem } from '../../components/Sheet';
 import { DEFAULT_MAP_URL, isNative, Maps, watchLocation, type Fix, type MapInfo } from './native';
@@ -263,6 +264,44 @@ function MapView({ file }: { file?: File }) {
       return new maplibregl.Marker({ element: el, anchor: 'bottom' }).setLngLat([p.lon, p.lat]).addTo(map);
     });
   }, [points]);
+
+  // Pessoas que compartilham a localização pelas Mensagens (+ "Ver no mapa")
+  const people = useRef<Marker[]>([]);
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map) return;
+    let live = true;
+    const focusRaw = sessionStorage.getItem('estoa.maps.focus');
+    sessionStorage.removeItem('estoa.maps.focus');
+    const focus = focusRaw ? (JSON.parse(focusRaw) as { lat: number; lon: number }) : null;
+    if (focus) {
+      follow.current = false;
+      map.jumpTo({ center: [focus.lon, focus.lat], zoom: 15 });
+    }
+    Messages.contacts()
+      .then((r) => {
+        if (!live) return;
+        people.current.forEach((m) => m.remove());
+        people.current = r.contacts
+          .filter((c) => c.loc)
+          .map((c) => {
+            const el = document.createElement('div');
+            el.className = 'maps-person';
+            const min = Math.round((Date.now() - c.loc!.time) / 60000);
+            el.textContent = c.name.trim().charAt(0).toUpperCase();
+            el.title = `${c.name} · há ${min} min`;
+            const label = document.createElement('span');
+            label.className = 'maps-person-label';
+            label.textContent = `${c.name} · ${min < 60 ? `há ${min} min` : `há ${Math.round(min / 60)} h`}`;
+            el.appendChild(label);
+            return new maplibregl.Marker({ element: el }).setLngLat([c.loc!.lon, c.loc!.lat]).addTo(map);
+          });
+      })
+      .catch(() => {});
+    return () => {
+      live = false;
+    };
+  }, [file]);
 
   // Posição do GPS
   useEffect(() => {

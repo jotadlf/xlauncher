@@ -17,6 +17,7 @@ import org.briarproject.bramble.api.lifecycle.LifecycleManager;
 import org.briarproject.bramble.api.mailbox.MailboxManager;
 import org.briarproject.bramble.api.plugin.PluginManager;
 import org.briarproject.bramble.api.system.Clock;
+import org.briarproject.bramble.api.system.TaskScheduler;
 import org.briarproject.bramble.mailbox.ModularMailboxModule;
 import org.briarproject.bramble.system.ClockModule;
 import org.briarproject.briar.BriarCoreEagerSingletons;
@@ -77,6 +78,8 @@ public interface MessagesComponent extends BrambleCoreEagerSingletons,
 	EventBus eventBus();
 
 	Clock clock();
+
+	TaskScheduler taskScheduler();
 
 	@DatabaseExecutor
 	Executor databaseExecutor();

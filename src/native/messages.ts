@@ -21,6 +21,10 @@ export interface Contact {
   unread: number;
   count: number;
   last: number;
+  /** Eu compartilho minha localização com essa pessoa */
+  sharing?: boolean;
+  /** Última localização que essa pessoa mandou */
+  loc?: { lat: number; lon: number; acc?: number; time: number };
 }
 
 export interface Pending {
@@ -73,6 +77,8 @@ export interface MessagesPlugin {
   openBriar(): Promise<void>;
   qr(o: { text: string }): Promise<{ dataUrl: string }>;
   scan(o: { prompt?: string }): Promise<{ text: string | null }>;
+  startSharing(o: { id: number }): Promise<void>;
+  stopSharing(o: { id: number }): Promise<void>;
   sendImageFromGallery(o: { id: number; text?: string }): Promise<{ cancelled?: boolean }>;
   sendImageFromCamera(o: { id: number; text?: string }): Promise<{ cancelled?: boolean }>;
   image(o: { g: string; id: string; type: string }): Promise<{ ready: boolean; dataUrl?: string }>;
@@ -135,6 +141,8 @@ function makeMock(): MessagesPlugin {
     async qr() {
       return { dataUrl: 'data:image/svg+xml;utf8,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><rect width="10" height="10" fill="white"/><rect x="1" y="1" width="3" height="3"/><rect x="6" y="1" width="3" height="3"/><rect x="1" y="6" width="3" height="3"/><rect x="5" y="5" width="2" height="2"/></svg>') };
     },
+    async startSharing(o) { const c = contacts.find((c) => c.id === o.id); if (c) c.sharing = true; fire('contacts'); },
+    async stopSharing(o) { const c = contacts.find((c) => c.id === o.id); if (c) c.sharing = false; fire('contacts'); },
     async sendImageFromGallery() { return { cancelled: true }; },
     async sendImageFromCamera() { return { cancelled: true }; },
     async image() { return { ready: false }; },

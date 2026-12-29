@@ -249,6 +249,28 @@ public class MessagesPlugin extends Plugin {
         call.resolve(o);
     }
 
+    // ---------- Localização (validação, a cada 30 min) ----------
+
+    @PluginMethod
+    public void startSharing(PluginCall call) {
+        if (engine == null) { call.reject("Mensagens indisponíveis"); return; }
+        if (!engine.locationPermission()) {
+            getActivity().requestPermissions(new String[]{Manifest.permission.ACCESS_FINE_LOCATION,
+                    Manifest.permission.ACCESS_COARSE_LOCATION}, 7707);
+            call.reject("Permita a localização e toque de novo");
+            return;
+        }
+        int id = call.getInt("id", -1);
+        run(call, () -> { engine.startSharing(id); return null; });
+    }
+
+    @PluginMethod
+    public void stopSharing(PluginCall call) {
+        if (engine == null) { call.reject("Mensagens indisponíveis"); return; }
+        int id = call.getInt("id", -1);
+        run(call, () -> { engine.stopSharing(id); return null; });
+    }
+
     // ---------- Imagens ----------
 
     /** Escolhe uma imagem da galeria e manda para o contato. */

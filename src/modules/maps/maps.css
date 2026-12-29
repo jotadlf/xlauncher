@@ -25,3 +25,5 @@
 .maplibregl-ctrl-attrib { background: rgba(11, 11, 14, 0.7) !important; color: var(--dim); }
 .maplibregl-ctrl-attrib a { color: var(--dim); }
 .maplibregl-ctrl-scale { background: rgba(11, 11, 14, 0.6); color: var(--dim); border-color: var(--dim); }
+.maps-person { width: 30px; height: 30px; border-radius: 50%; background: #6fdc8c; color: #0b0b0e; font-weight: 700; display: grid; place-items: center; border: 3px solid #fff; box-shadow: 0 2px 8px rgba(0,0,0,0.5); position: relative; }
+.maps-person-label { position: absolute; top: 34px; left: 50%; transform: translateX(-50%); white-space: nowrap; background: rgba(11,11,14,0.85); color: #fff; font-size: 12px; font-weight: 500; padding: 2px 8px; border-radius: 8px; }
