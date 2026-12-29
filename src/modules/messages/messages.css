@@ -167,3 +167,6 @@
 /* Placeholder no meio, à esquerda */
 .chat-input { align-items: center; }
 .chat-input textarea { padding: 10px 6px; line-height: 22px; min-height: 42px; box-sizing: border-box; display: block; }
+
+/* Campos de texto numa linha só (o .search cresce no flex em coluna) */
+.msg-form > .search { flex: none; height: 46px; }

@@ -754,7 +754,7 @@ function NewGroup({ onDone, onJoin }: { onDone: (g: Group | null) => void; onJoi
       <button className="msg-btn ghost" data-nav onClick={onJoin}>Recebeu um QR ou link de grupo? Entrar em grupo</button>
       <div className="msg-section">Criar um grupo</div>
       <label className="msg-dim msg-small">Nome do grupo</label>
-      <input className="search" data-nav maxLength={100} value={name} placeholder="Ex.: Família" onChange={(e) => setName(e.target.value)} />
+      <input className="search" data-nav maxLength={40} value={name} placeholder="Ex.: Família" onChange={(e) => setName(e.target.value)} />
       <div className="msg-section">Convidar</div>
       {contacts.map((c) => (
         <button key={c.id} className={'msg-row pick' + (pick.includes(c.id) ? ' on' : '')} data-nav onClick={() => toggle(c.id)}>
