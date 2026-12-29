@@ -1,0 +1,114 @@
+name: Rotas offline
+
+# Pacotes de rotas do Mapa (BRouter). Cada pacote são alguns pedaços .rd5
+# de 5° x 5° (lista em src/modules/maps/routes.ts). Os pedaços vêm prontos do
+# brouter.de (gerados toda semana do OpenStreetMap inteiro, com relevo) e são
+# guardados no release "rotas" deste repositório: o celular baixa daqui.
+# Depois testa num emulador, sem internet, se a rota sai.
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - '.github/workflows/rotas.yml'
+      - 'scripts/teste-rotas.sh'
+      - 'android/app/src/main/java/com/atx/estoa/routing/**'
+
+permissions:
+  contents: write
+
+jobs:
+  pacote:
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v5
+      - name: Release "rotas"
+        run: |
+          gh release view rotas -R "$GITHUB_REPOSITORY" > /dev/null 2>&1 || \
+            gh release create rotas -R "$GITHUB_REPOSITORY" --title "Rotas offline do Estoa" --target main --latest=false \
+              --notes "Pacotes de rotas (BRouter, segments4) para o Mapa do Estoa. Dados: © colaboradores do OpenStreetMap (ODbL); pedaços gerados por brouter.de."
+      - name: Baixar e publicar os pedaços
+        shell: bash
+        run: |
+          set -e
+          PEDACOS=$(grep -oE "'[EW][0-9]+_[NS][0-9]+'" src/modules/maps/routes.ts | tr -d "'" | sort -u)
+          echo "Pedaços: $PEDACOS"
+          for P in $PEDACOS; do
+            curl -fL --retry 5 --retry-delay 10 -o "$P.rd5" "https://brouter.de/brouter/segments4/$P.rd5"
+            # o arquivo .rd5 começa com o índice de 25 quadrados (8 bytes cada)
+            test "$(stat -c %s "$P.rd5")" -gt 1000
+            gh release upload rotas "$P.rd5" -R "$GITHUB_REPOSITORY" --clobber
+          done
+          ls -l *.rd5
+          echo "TOTAL: $(cat *.rd5 | wc -c) bytes"
+          sha256sum *.rd5 | tee pedacos.sha256
+          gh release upload rotas pedacos.sha256 -R "$GITHUB_REPOSITORY" --clobber
+
+  teste:
+    needs: pacote
+    runs-on: ubuntu-latest
+    timeout-minutes: 75
+    env:
+      SYNCTHING_VERSION: v2.2.0
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          submodules: true
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '24'
+          cache: npm
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.26'
+          cache: false
+      - name: Cache do Syncthing
+        id: stcache
+        uses: actions/cache@v4
+        with:
+          path: android/app/src/main/jniLibs
+          key: syncthing-${{ env.SYNCTHING_VERSION }}-android-arm64-${{ hashFiles('scripts/build-syncthing.sh') }}
+      - name: Syncthing (Android arm64)
+        if: steps.stcache.outputs.cache-hit != 'true'
+        run: bash scripts/build-syncthing.sh
+      # Build de depuração só para o teste (nunca publicado): a tela pode ser comandada pelo DevTools.
+      - name: Interface e APK de depuração
+        run: |
+          npm ci
+          npm run build
+          npx cap sync android
+          cd android && chmod +x gradlew && ./gradlew assembleDebug --no-daemon
+          cp app/build/outputs/apk/debug/app-debug.apk ../app-debug.apk
+      - name: KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          target: google_apis
+          arch: x86_64
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
+          script: bash scripts/teste-rotas.sh app-debug.apk
+      - name: Resultado
+        if: always()
+        shell: bash
+        env:
+          B: teste-rotas
+        run: |
+          cat teste/rotas.txt 2>/dev/null || echo "sem resultado"
+          mkdir -p /tmp/res && cp teste/rotas.txt teste/*.png teste/logcat-filtrado.txt /tmp/res/ 2>/dev/null || true
+          git config user.name ci
+          git config user.email ci@users.noreply.github.com
+          git checkout --orphan "$B"
+          git rm -rf --cached . > /dev/null
+          rm -rf res && cp -r /tmp/res res
+          git add -f res
+          git commit -m "teste das rotas ${{ github.sha }}"
+          git push -f origin "$B"

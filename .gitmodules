@@ -2,3 +2,7 @@
 	path = android/briar
 	url = https://github.com/briar/briar.git
 	shallow = true
+[submodule "android/brouter"]
+	path = android/brouter
+	url = https://github.com/abrensch/brouter.git
+	shallow = true

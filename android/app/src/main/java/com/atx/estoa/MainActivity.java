@@ -24,6 +24,7 @@ public class MainActivity extends BridgeActivity {
         registerPlugin(MapsPlugin.class);
         registerPlugin(MessagesPlugin.class);
         registerPlugin(StockPlugin.class);
+        registerPlugin(com.atx.estoa.routing.RoutesPlugin.class);
         super.onCreate(savedInstanceState);
         EdgeToEdge.enable(this);
         // Se o motor da tela (WebView) cair, registra e recarrega em vez de ficar preto.

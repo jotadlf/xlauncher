@@ -1,0 +1,20 @@
+// Rotas offline: núcleo do BRouter (MIT), submódulo git em android/brouter,
+// fixado num commit. Só os módulos de roteamento (sem servidor, sem app,
+// sem gerador de mapas). Java puro.
+apply plugin: 'java-library'
+
+def br = new File(rootDir, 'brouter')
+sourceSets {
+    main {
+        java {
+            srcDirs = ['brouter-util', 'brouter-codec', 'brouter-expressions', 'brouter-mapaccess', 'brouter-core'].collect {
+                new File(br, "$it/src/main/java")
+            }
+        }
+    }
+}
+
+tasks.withType(JavaCompile).configureEach {
+    options.release = 11
+    options.encoding = 'UTF-8'
+}

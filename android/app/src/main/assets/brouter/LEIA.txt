@@ -1,0 +1,3 @@
+Perfis de rota do BRouter (MIT), copiados de android/brouter/misc/profiles2
+no mesmo commit do submódulo. Se trocar o commit, copie de novo e aumente
+PROFILES_VERSION em RoutesPlugin.java.

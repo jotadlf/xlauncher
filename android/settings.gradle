@@ -9,3 +9,7 @@ apply from: 'capacitor.settings.gradle'
     include ":$m"
     project(":$m").projectDir = new File(settingsDir, "briar/$m")
 }
+
+// Rotas offline (Mapas): núcleo do BRouter (MIT), submódulo em android/brouter.
+include ':brouter'
+project(':brouter').projectDir = new File(settingsDir, 'brouter-lib')

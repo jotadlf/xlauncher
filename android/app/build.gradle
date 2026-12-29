@@ -78,6 +78,9 @@ dependencies {
     // Biblioteca: leitor de arquivos ZIM (Kiwix), GPLv3
     implementation "org.kiwix:libkiwix:2.7.0"
 
+    // Mapas: rotas sem internet (BRouter, MIT)
+    implementation project(':brouter')
+
     // Etapa 5: núcleo do Briar (mensagens criptografadas pelo Tor)
     implementation project(':bramble-api')
     implementation project(':bramble-core')
