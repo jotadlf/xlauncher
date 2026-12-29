@@ -931,7 +931,7 @@ public final class MessagesEngine implements EventListener {
 			sendJoinRequest(ct.getId(), gid, secret);
 			o.put("state", "sent");
 			o.put("contactId", ct.getId().getInt());
-		} catch (UnsupportedVersionException | FormatException | GeneralSecurityException e) {
+		} catch (FormatException | GeneralSecurityException e) {
 			throw new Exception("Link de grupo inválido");
 		}
 		changed("contacts");
