@@ -71,6 +71,9 @@ dependencies {
     implementation project(':bramble-android')
     implementation project(':briar-api')
     implementation project(':briar-core')
+    // Tipos usados pelo grafo do Dagger (igual ao briar-android)
+    implementation "com.squareup.okhttp3:okhttp:$okhttp_version"
+    implementation "org.jsoup:jsoup:$jsoup_version"
     annotationProcessor "com.google.dagger:dagger-compiler:$dagger_version"
     compileOnly 'javax.annotation:jsr250-api:1.0'
     testImplementation "junit:junit:$junitVersion"
