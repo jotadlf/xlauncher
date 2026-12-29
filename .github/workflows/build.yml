@@ -3,6 +3,7 @@ name: Build APK
 on:
   push:
     branches: [ main ]
+  pull_request:
   workflow_dispatch:
 
 permissions:
@@ -77,6 +78,7 @@ jobs:
           path: Estoa.apk
 
       - uses: softprops/action-gh-release@v2
+        if: github.ref == 'refs/heads/main'
         with:
           tag_name: v0.1.${{ github.run_number }}
           name: Estoa 0.1.${{ github.run_number }}
@@ -97,3 +99,22 @@ jobs:
           git add -f build.log
           git commit -m "build log"
           git push -f origin ci-log
+
+      # PR da etapa 4 (Mapas): APK de teste no ramo apk-teste-<ramo do PR>,
+      # que dá para baixar pelo git sem passar pelos artefatos do Actions.
+      - name: APK de teste num ramo próprio
+        if: success() && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'estoa-etapa4-mapas'
+        shell: bash
+        run: |
+          set -e
+          B="apk-teste-${{ github.head_ref }}"
+          cp Estoa.apk /tmp/Estoa.apk
+          git config user.name ci
+          git config user.email ci@users.noreply.github.com
+          git checkout --orphan "$B"
+          git rm -rf --cached . > /dev/null
+          cp /tmp/Estoa.apk Estoa.apk
+          echo "${{ github.event.pull_request.head.sha }}" > COMMIT
+          git add -f Estoa.apk COMMIT
+          git commit -m "APK de teste ${{ github.event.pull_request.head.sha }}"
+          git push -f origin "$B"

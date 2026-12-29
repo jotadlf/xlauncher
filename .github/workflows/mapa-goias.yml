@@ -1,0 +1,69 @@
+name: Mapa de Goiás
+
+# Gera o mapa offline do Estoa (módulo Mapas): um recorte de Goiás, DF e
+# arredores do mapa-múndi diário da Protomaps (dados do OpenStreetMap),
+# e publica no release "mapa-goias" (arquivo goias.pmtiles).
+# Rodar de novo (Actions > Mapa de Goiás > Run workflow) atualiza o mapa.
+
+on:
+  workflow_dispatch:
+    inputs:
+      maxzoom:
+        description: 'Zoom máximo (15 = todos os detalhes, 14 = arquivo menor)'
+        default: '15'
+  pull_request:
+    paths: [ '.github/workflows/mapa-goias.yml' ]
+
+permissions:
+  contents: write
+
+concurrency:
+  group: mapa-goias
+  cancel-in-progress: false
+
+jobs:
+  mapa:
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    env:
+      GH_TOKEN: ${{ github.token }}
+      # oeste, sul, leste, norte: Goiás inteiro, DF e um pouco dos vizinhos
+      BBOX: '-53.40,-19.60,-45.80,-12.30'
+      MAXZOOM: ${{ inputs.maxzoom || '15' }}
+    steps:
+      - name: Ferramenta pmtiles
+        run: |
+          gh release download -R protomaps/go-pmtiles -p '*_Linux_x86_64.tar.gz' -O pmtiles.tgz
+          tar xzf pmtiles.tgz pmtiles
+          ./pmtiles version
+
+      - name: Achar o mapa-múndi mais novo
+        run: |
+          for i in $(seq 0 14); do
+            D=$(date -u -d "-$i day" +%Y%m%d)
+            if curl -sfI "https://build.protomaps.com/$D.pmtiles" > /dev/null; then
+              echo "BUILD=$D" >> "$GITHUB_ENV"; echo "Usando $D"; exit 0
+            fi
+          done
+          echo "Nenhum build da Protomaps nos últimos 15 dias"; exit 1
+
+      - name: Recortar Goiás
+        run: |
+          ./pmtiles extract "https://build.protomaps.com/$BUILD.pmtiles" goias.pmtiles \
+            --bbox="$BBOX" --maxzoom="$MAXZOOM" --download-threads=8
+          ./pmtiles show goias.pmtiles
+          ls -lh goias.pmtiles
+
+      - name: Publicar no release mapa-goias
+        run: |
+          NOTES="Mapa offline de Goiás para o Estoa (módulo Mapas).
+          Recorte $BBOX, zoom até $MAXZOOM, do build $BUILD da Protomaps.
+          Dados © colaboradores do OpenStreetMap, licença ODbL (https://www.openstreetmap.org/copyright)."
+          if gh release view mapa-goias -R "$GITHUB_REPOSITORY" > /dev/null 2>&1; then
+            gh release edit mapa-goias -R "$GITHUB_REPOSITORY" --notes "$NOTES"
+            gh release upload mapa-goias goias.pmtiles -R "$GITHUB_REPOSITORY" --clobber
+          else
+            gh release create mapa-goias goias.pmtiles -R "$GITHUB_REPOSITORY" \
+              --title "Mapa de Goiás (offline)" --notes "$NOTES" --target main --latest=false
+          fi
