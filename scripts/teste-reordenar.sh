@@ -30,7 +30,7 @@ calibra() {
 # centro, em px da tela, do n-ésimo (0..) elemento do grupo $1, ou do seletor $1
 pos() {
   local sel="$1"; case "$1" in bunker|favorites|drawer) sel="[data-sort-group=$1]";; esac
-  J "(() => { const e = document.querySelectorAll('$sel')[${2:-0}]; if (!e) return ''; const r = e.getBoundingClientRect();
+  J "(() => { const e = document.querySelectorAll('$sel')[${2:-0}]; if (!e) return ''; e.scrollIntoView({ block: 'nearest' }); const r = e.getBoundingClientRect();
       return Math.round((r.left + r.width / 2) * $DPR + $OX) + ' ' + Math.round((r.top + r.height / 2) * $DPR + $OY); })()"
 }
 order() { J "[...document.querySelectorAll('[data-sort-group=$1]')].map((e) => e.textContent.trim()).join(' | ')"; }
