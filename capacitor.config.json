@@ -2,6 +2,7 @@
   "appId": "com.atx.estoa",
   "appName": "Estoa",
   "webDir": "dist",
+  "loggingBehavior": "none",
   "android": {
     "backgroundColor": "#0B0B0E"
   }

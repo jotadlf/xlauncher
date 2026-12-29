@@ -329,7 +329,7 @@ public final class MessagesEngine implements EventListener {
 			CrashLog.log("Pânico: perfil: " + t);
 		}
 		// 3. o que fica fora do banco
-		for (String name : new String[]{"estoa_edits", "estoa_location", "estoa_groups", "estoa_meta"}) {
+		for (String name : new String[]{"estoa_edits", "estoa_location", "estoa_groups", "estoa_meta", "estoa_lock"}) {
 			app.getSharedPreferences(name, Context.MODE_PRIVATE).edit().clear().commit();
 			app.deleteSharedPreferences(name);
 		}

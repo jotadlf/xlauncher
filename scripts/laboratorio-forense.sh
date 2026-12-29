@@ -16,6 +16,28 @@ cdp() {
   node scripts/cdp.mjs "$1"
 }
 open_app() { adb shell monkey -p $PKG -c android.intent.category.LAUNCHER 1 >/dev/null; sleep 12; }
+dump() { adb shell uiautomator dump /sdcard/ui.xml > /dev/null 2>&1; adb shell cat /sdcard/ui.xml > "$OUT/ui.xml" 2>/dev/null; }
+tap() {
+  for i in $(seq 1 ${2:-15}); do
+    dump
+    XY=$(python3 - "$1" "$OUT/ui.xml" <<'PY'
+import re, sys, xml.etree.ElementTree as ET
+want = sys.argv[1].lower()
+try: root = ET.parse(sys.argv[2]).getroot()
+except Exception: sys.exit(0)
+for n in root.iter('node'):
+    t = (n.get('text') or '') + ' ' + (n.get('content-desc') or '')
+    if want in t.lower():
+        a, b, c, d = map(int, re.findall(r'\d+', n.get('bounds')))
+        if c > a and d > b:
+            print((a + c) // 2, (b + d) // 2); break
+PY
+)
+    if [ -n "$XY" ]; then adb shell input tap $XY; echo "tocou '$1' em $XY"; return 0; fi
+    sleep 2
+  done
+  echo "NÃO achou '$1'"; return 1
+}
 MARCAS="GRUPO-MARCA-K2Q MSG-MARCA-K2Q Vitima-MARCA-K2Q COPIA-MARCA-K2Q"
 scan() { # $1 = nome
   rm -rf "$OUT/app-$1" && mkdir -p "$OUT/app-$1"
@@ -30,8 +52,9 @@ scan() { # $1 = nome
     grep -rlaF "$m" "$OUT/app-$1" 2>/dev/null | sed 's/^/    -> /' | tee -a "$R"
   done
   for d in app_briar_db app_briar_key; do
-    [ -d "$OUT/app-$1/$PKG/$d" ] && log "  $d: existe" || log "  $d: não existe"
+    log "  $d: $(find "$OUT/app-$1/$PKG/$d" -type f 2>/dev/null | wc -l) arquivo(s)"
   done
+  log "  chave no chip (keystore) com o nome do Estoa: $(adb shell 'grep -a -c estoa-briar-db /data/misc/keystore/persistent.sqlite 2>/dev/null' | tr -d '\r')"
   ls "$OUT/app-$1/$PKG/shared_prefs" 2>/dev/null | sed 's/^/  pref: /' | tee -a "$R"
 }
 
@@ -51,8 +74,19 @@ adb exec-out screencap -p > "$OUT/conversa.png"
 log "== 4. Perícia com o Estoa aberto e destrancado (root, pasta do app inteira)"
 scan aberto
 log "  logcat com marca: $(adb logcat -d | grep -cF MARCA-K2Q)"
+adb logcat -d | grep -F MARCA-K2Q | cut -c1-140 | head -5 | sed 's/^/    log: /' | tee -a "$R"
 log "  notificações com marca: $(adb shell dumpsys notification --noredact | grep -cF MARCA-K2Q)"
-log "  miniatura nos apps recentes: $(adb shell 'su 0 ls /data/system_ce/0/snapshots 2>/dev/null' | grep -c . ) arquivo(s)"
+log "== 4b. Tela das Mensagens: print e miniatura dos apps recentes"
+tap Mensagens 10 || true
+sleep 6
+log "  janela com FLAG_SECURE: $(adb shell dumpsys window windows | grep -c 'SECURE')"
+adb exec-out screencap -p > "$OUT/mensagens-print.png"
+log "  print da tela das Mensagens: $(stat -c %s "$OUT/mensagens-print.png") bytes"
+adb shell input keyevent KEYCODE_HOME; sleep 3
+adb shell input keyevent KEYCODE_APP_SWITCH; sleep 3
+adb exec-out screencap -p > "$OUT/recentes.png"
+adb shell input keyevent KEYCODE_HOME; sleep 2
+log "  miniaturas salvas pelo sistema: $(adb shell 'ls -R /data/system_ce/0/snapshots 2>/dev/null' | grep -c '\.\(jpg\|png\|proto\)')"
 log "== 5. Trancar e errar a senha"
 cdp 'M("shutdown"); return "ok"' >/dev/null; sleep 8
 open_app
@@ -65,8 +99,9 @@ scan trancado
 log "== 7. Pânico"
 log "  confirmação errada: $(cdp 'return await M("panic",{confirm:"apagar",all:false}).then(()=>"APAGOU").catch(e=>e.message)')"
 cdp 'M("panic",{confirm:"APAGAR",all:false}); return "apertado"' | tee -a "$R"
+log "  processo logo após apertar: '$(adb shell pidof $PKG | tr -d '\r')'"
 sleep 8
-log "  processo depois do pânico: '$(adb shell pidof $PKG | tr -d '\r')'"
+log "  processo depois do pânico: '$(adb shell pidof $PKG | tr -d '\r')' (o Android reabre a tela inicial, que é o Estoa)"
 scan depois-do-panico
 open_app
 log "  estado ao abrir de novo: $(cdp 'return JSON.stringify(await M("status"))')"
