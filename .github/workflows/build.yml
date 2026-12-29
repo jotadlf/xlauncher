@@ -17,6 +17,9 @@ jobs:
       SYNCTHING_VERSION: v2.2.0
     steps:
       - uses: actions/checkout@v5
+        with:
+          # android/briar: núcleo do Briar (etapa 5, Mensagens)
+          submodules: true
 
       - uses: actions/setup-node@v5
         with:
@@ -130,7 +133,7 @@ jobs:
           git push -f origin "$APK_BRANCH"
 
       - name: Publicar log de erro
-        if: failure()
+        if: failure() && github.event_name != 'pull_request'
         shell: bash
         run: |
           git config user.name ci

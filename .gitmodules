@@ -1,0 +1,4 @@
+[submodule "android/briar"]
+	path = android/briar
+	url = https://github.com/briar/briar.git
+	shallow = true

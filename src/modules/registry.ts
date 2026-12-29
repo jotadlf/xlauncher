@@ -2,14 +2,14 @@ import type { EstoaModule } from './types';
 import { BookIcon, ChatIcon, MapIcon, SyncIcon } from './icons';
 import { SyncScreen } from './sync/SyncScreen';
 import { LibraryScreen } from './library/LibraryScreen';
+import { MapsModule } from './maps/MapsModule';
+import { MessagesScreen } from './messages/MessagesScreen';
 
 /**
  * Módulos offline. Cada etapa troca o placeholder pela tela real
  * (campo `Screen`) e, quando precisar, um plugin nativo em
  * android/app/src/main/java/com/atx/estoa/<modulo>/.
  */
-import { MapsModule } from './maps/MapsModule';
-
 export const modules: EstoaModule[] = [
   {
     id: 'sync',
@@ -44,6 +44,7 @@ export const modules: EstoaModule[] = [
     subtitle: 'Conversas criptografadas',
     stage: 5,
     icon: ChatIcon,
+    Screen: MessagesScreen,
     planned: ['Núcleo Briar (Bramble) com Tor', 'Tudo salvo no celular', 'Caixa de correio no Note 11'],
   },
 ];

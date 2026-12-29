@@ -1,3 +1,11 @@
 include ':app'
 
 apply from: 'capacitor.settings.gradle'
+
+// Etapa 5 (Mensagens): núcleo do Briar (Bramble + briar-core, GPLv3),
+// submódulo git em android/briar, fixado num commit. Só os módulos sem
+// interface; a interface do Briar (briar-android) não entra.
+['bramble-api', 'bramble-core', 'bramble-android', 'briar-api', 'briar-core'].each { m ->
+    include ":$m"
+    project(":$m").projectDir = new File(settingsDir, "briar/$m")
+}
