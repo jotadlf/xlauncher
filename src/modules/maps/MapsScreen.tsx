@@ -766,12 +766,12 @@ function MapView({ ids, file }: { ids: string[]; file?: File }) {
       )}
 
       {pending && (
-        <Sheet title={`Salvar ponto · ${pending.lat.toFixed(5)}, ${pending.lon.toFixed(5)}`} onClose={() => setPending(null)}>
+        <Sheet title={`Ponto · ${pending.lat.toFixed(5)}, ${pending.lon.toFixed(5)}`} onClose={() => setPending(null)}>
           <div className="pad-sheet field">
-            <input className="input" data-nav autoFocus placeholder="Nome (ex.: casa, água, ponto de encontro)" value={name} onChange={(e) => setName(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && savePending()} />
+            <button className="btn" data-nav autoFocus onClick={() => { routeTo({ lat: pending.lat, lon: pending.lon, name: name.trim() || 'Ponto no mapa' }); setPending(null); setName(''); }}>Rota até aqui</button>
+            <input className="input" data-nav placeholder="Nome para salvar (ex.: casa, água, ponto de encontro)" value={name} onChange={(e) => setName(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && savePending()} />
             <div className="btns">
-              <button className="btn" data-nav onClick={savePending}>Salvar</button>
-              <button className="btn ghost" data-nav onClick={() => { routeTo({ lat: pending.lat, lon: pending.lon, name: name.trim() || 'Ponto no mapa' }); setPending(null); setName(''); }}>Rota até aqui</button>
+              <button className="btn ghost" data-nav onClick={savePending}>Salvar ponto</button>
               <button className="btn ghost" data-nav onClick={() => setPending(null)}>Cancelar</button>
             </div>
           </div>

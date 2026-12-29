@@ -3,7 +3,7 @@
 # baixa o pacote de rotas de Goiás e o mapa leve do Brasil pela própria tela
 # (plugins do app), DESLIGA a internet do emulador e calcula rotas de carro,
 # a pé e de bicicleta. Depois abre o Mapa, segura o dedo num ponto, toca em
-# "Rota até aqui" e tira print. Resultado em teste/rotas.txt.
+# "Rota até aqui" e tira print (carro e a pé). Resultado em teste/rotas.txt.
 set -u
 APK=${1:-app-debug.apk}
 OUT=teste
