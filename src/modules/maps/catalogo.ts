@@ -58,6 +58,7 @@ const catalogo: MapaCatalogo[] = [
   { id: 'bo', nome: 'Bolívia', grupo: 'Outros países', bbox: [-69.7, -22.9, -57.4, -9.6], maxzoom: 15, size: 613631825 },
   { id: 'pe', nome: 'Peru', grupo: 'Outros países', bbox: [-81.4, -18.4, -68.6, 0.0], maxzoom: 14, size: 410647514 },
   { id: 'pt', nome: 'Portugal', grupo: 'Outros países', bbox: [-9.6, 36.9, -6.1, 42.2], maxzoom: 15, size: 655825714 },
+  { id: 'es', nome: 'Espanha', grupo: 'Outros países', bbox: [-9.4, 35.9, 4.4, 43.9], maxzoom: 15, nota: 'Continente e Baleares (sem Canárias).' },
 ];
 
 export default catalogo;
