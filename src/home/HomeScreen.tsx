@@ -15,6 +15,8 @@ interface Props {
   onGames: () => void;
   onAllApps: () => void;
   onSettings: () => void;
+  /** PC: sem apps do Android (sem Favoritos, Jogos e Apps). */
+  desktop?: boolean;
 }
 
 /** Botão de ícone com nome embaixo, como na tela de um celular. */
@@ -67,6 +69,7 @@ export function HomeScreen(p: Props) {
           </div>
         </section>
 
+        {!p.desktop && (
         <section className="home-section">
           <div className="home-section-title">Favoritos</div>
           {p.loading ? (
@@ -81,11 +84,12 @@ export function HomeScreen(p: Props) {
             <div className="home-hint">Abra Apps, segure um app e toque em Favoritar para ele aparecer aqui.</div>
           )}
         </section>
+        )}
       </div>
 
       <nav className="dock">
-        <IconButton icon={<AppIcon spec={systemIcons.games} />} label="Jogos" onClick={p.onGames} />
-        <IconButton icon={<AppIcon spec={systemIcons.apps} />} label="Apps" onClick={p.onAllApps} />
+        {!p.desktop && <IconButton icon={<AppIcon spec={systemIcons.games} />} label="Jogos" onClick={p.onGames} />}
+        {!p.desktop && <IconButton icon={<AppIcon spec={systemIcons.apps} />} label="Apps" onClick={p.onAllApps} />}
         <IconButton icon={<AppIcon spec={systemIcons.settings} />} label="Opções" onClick={p.onSettings} />
       </nav>
     </div>
