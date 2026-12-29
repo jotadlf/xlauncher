@@ -304,6 +304,10 @@ public class MessagesPlugin extends Plugin {
         }
         int id = call.getInt("id", -1);
         String text = call.getString("text", null);
+        if (call.getBoolean("avatar", false)) {
+            run(call, () -> engine.setAvatar(uri));
+            return;
+        }
         run(call, () -> { engine.sendImage(id, uri, text); return null; });
     }
 
@@ -342,9 +346,11 @@ public class MessagesPlugin extends Plugin {
         }
         int id = call.getInt("id", -1);
         String text = call.getString("text", null);
+        boolean avatar = call.getBoolean("avatar", false);
         Uri uri = Uri.fromFile(f);
         run(call, () -> {
             try {
+                if (avatar) return engine.setAvatar(uri);
                 engine.sendImage(id, uri, text);
             } finally {
                 // A foto original não fica no celular: só a versão no banco criptografado
@@ -352,6 +358,77 @@ public class MessagesPlugin extends Plugin {
             }
             return null;
         });
+    }
+
+    // ---------- Grupos ----------
+
+    private static java.util.List<Integer> ids(PluginCall call) {
+        java.util.List<Integer> out = new java.util.ArrayList<>();
+        com.getcapacitor.JSArray a = call.getArray("contacts");
+        if (a == null) return out;
+        for (int i = 0; i < a.length(); i++) {
+            int v = a.optInt(i, -1);
+            if (v >= 0) out.add(v);
+        }
+        return out;
+    }
+
+    @PluginMethod
+    public void groups(PluginCall call) {
+        run(call, () -> engine.groups());
+    }
+
+    @PluginMethod
+    public void createGroup(PluginCall call) {
+        String name = call.getString("name", "");
+        java.util.List<Integer> list = ids(call);
+        run(call, () -> engine.createGroup(name, list));
+    }
+
+    @PluginMethod
+    public void inviteToGroup(PluginCall call) {
+        String g = call.getString("group", "");
+        java.util.List<Integer> list = ids(call);
+        run(call, () -> { engine.invite(g, list); return null; });
+    }
+
+    @PluginMethod
+    public void invitable(PluginCall call) {
+        String g = call.getString("group", "");
+        run(call, () -> engine.invitable(g));
+    }
+
+    @PluginMethod
+    public void answerInvite(PluginCall call) {
+        int id = call.getInt("contactId", -1);
+        String g = call.getString("group", "");
+        boolean accept = call.getBoolean("accept", false);
+        run(call, () -> { engine.answerInvite(id, g, accept); return null; });
+    }
+
+    @PluginMethod
+    public void groupMessages(PluginCall call) {
+        String g = call.getString("group", "");
+        run(call, () -> engine.groupMessages(g));
+    }
+
+    @PluginMethod
+    public void sendGroup(PluginCall call) {
+        String g = call.getString("group", "");
+        String text = call.getString("text", "");
+        run(call, () -> { engine.sendGroup(g, text); return null; });
+    }
+
+    @PluginMethod
+    public void leaveGroup(PluginCall call) {
+        String g = call.getString("group", "");
+        run(call, () -> { engine.leaveGroup(g); return null; });
+    }
+
+    @PluginMethod
+    public void setOpenGroup(PluginCall call) {
+        if (engine != null) engine.setOpenGroup(call.getString("group", null));
+        call.resolve();
     }
 
     private static JSObject cancelled() {

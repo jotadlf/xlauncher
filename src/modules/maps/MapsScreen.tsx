@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import * as maplibregl from 'maplibre-gl';
 import type { Map as MLMap, Marker } from 'maplibre-gl';
 import 'maplibre-gl/dist/maplibre-gl.css';
+import { loadImage } from '../messages/images';
 import { Messages } from '../../native/messages';
 import './maps.css';
 import { Sheet, SheetItem } from '../../components/Sheet';
@@ -343,13 +344,21 @@ function MapView({ ids, file }: { ids: string[]; file?: File }) {
       Messages.contacts()
         .then((r) => {
           if (!live) return;
-          const list = r.contacts.filter((c) => c.loc).map((c) => ({ id: c.id, name: c.name, lat: c.loc!.lat, lon: c.loc!.lon, acc: c.loc!.acc, time: c.loc!.time }));
+          const list = r.contacts.filter((c) => c.loc).map((c) => ({ id: c.id, name: c.name, lat: c.loc!.lat, lon: c.loc!.lon, acc: c.loc!.acc, time: c.loc!.time, avatar: c.avatar }));
           setPeopleList(list);
           people.current.forEach((m) => m.remove());
           people.current = list.map((c) => {
             const el = document.createElement('button');
             el.className = 'maps-person';
             el.textContent = c.name.trim().charAt(0).toUpperCase();
+            // Foto de perfil, quando a pessoa tem
+            if (c.avatar)
+              loadImage(c.avatar).then((u) => {
+                if (!u) return;
+                el.firstChild?.nodeType === 3 && el.removeChild(el.firstChild);
+                el.style.backgroundImage = `url(${u})`;
+                el.classList.add('photo');
+              });
             el.title = `${c.name} · ${agoText(c.time)}`;
             el.onclick = (ev) => {
               ev.stopPropagation();
@@ -560,6 +569,7 @@ function MapView({ ids, file }: { ids: string[]; file?: File }) {
 }
 
 interface PersonLoc {
+  avatar?: { g: string; id: string; type: string };
   id: number;
   name: string;
   lat: number;

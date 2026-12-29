@@ -1,5 +1,13 @@
 package com.atx.estoa.messages;
 
+import org.briarproject.briar.api.avatar.AvatarManager;
+import org.briarproject.briar.api.identity.AuthorManager;
+import org.briarproject.briar.api.privategroup.GroupMessageFactory;
+import org.briarproject.briar.api.privategroup.PrivateGroupFactory;
+import org.briarproject.briar.api.privategroup.PrivateGroupManager;
+import org.briarproject.briar.api.privategroup.invitation.GroupInvitationFactory;
+import org.briarproject.briar.api.privategroup.invitation.GroupInvitationManager;
+
 import org.briarproject.bramble.BrambleAndroidEagerSingletons;
 import org.briarproject.bramble.BrambleAndroidModule;
 import org.briarproject.bramble.BrambleAppComponent;
@@ -80,6 +88,20 @@ public interface MessagesComponent extends BrambleCoreEagerSingletons,
 	Clock clock();
 
 	TaskScheduler taskScheduler();
+
+	AvatarManager avatarManager();
+
+	AuthorManager authorManager();
+
+	PrivateGroupManager privateGroupManager();
+
+	PrivateGroupFactory privateGroupFactory();
+
+	GroupMessageFactory groupMessageFactory();
+
+	GroupInvitationManager groupInvitationManager();
+
+	GroupInvitationFactory groupInvitationFactory();
 
 	@DatabaseExecutor
 	Executor databaseExecutor();

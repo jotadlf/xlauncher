@@ -1,7 +1,8 @@
-import { Fragment, useCallback, useEffect, useRef, useState } from 'react';
+import { Fragment, useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { isDesktop } from '../../platform';
 import { readErrors, clearErrors } from '../../components/errorlog';
-import { Messages, errMsg, type Contact, type Mailbox, type Message, type MsgStatus, type Pending } from '../../native/messages';
+import { Messages, errMsg, type Contact, type Group, type GroupInvite, type GroupMember, type GroupMsg, type ImageRef, type Mailbox, type Message, type MsgStatus, type Pending } from '../../native/messages';
+import { imgCache, loadImage } from './images';
 import './messages.css';
 
 /**
@@ -12,19 +13,14 @@ import './messages.css';
 type View =
   | { kind: 'list' }
   | { kind: 'chat'; contact: Contact }
+  | { kind: 'group'; group: Group }
+  | { kind: 'newGroup' }
   | { kind: 'add' }
   | { kind: 'mailbox' }
   | { kind: 'more' };
 
 /** Caixa postal (Briar Mailbox) escondida por enquanto, a pedido dele. O código continua aqui. */
 const SHOW_MAILBOX = false;
-
-const EMOJIS = [
-  '😀', '😂', '🤣', '😊', '😍', '😘', '😎', '🤔', '😅', '😉', '🙂', '😢', '😭', '😡', '😱', '🥰',
-  '😴', '🤗', '🙄', '😬', '🤩', '😇', '🥳', '😋', '👍', '👎', '👏', '🙏', '💪', '👋', '🤝', '✌️',
-  '👌', '🤞', '❤️', '💔', '🔥', '✨', '🎉', '💯', '✅', '❌', '⚠️', '❓', '⭐', '☀️', '🌧️', '⚡',
-  '🏠', '🚗', '⛽', '🍞', '☕', '🍺', '💊', '🩹', '📍', '🗺️', '📞', '🔋', '📶', '🕐', '💰', '🐶',
-];
 
 const PENDING_TEXT: Record<Pending['state'], string> = {
   WAITING_FOR_CONNECTION: 'Esperando a pessoa adicionar o seu link',
@@ -100,16 +96,23 @@ export function MessagesScreen({ onClose }: { onClose: () => void }) {
 
   useEffect(() => {
     if (view.kind !== 'chat') Messages.setOpen({ id: -1 }).catch(() => {});
+    if (view.kind !== 'group') Messages.setOpenGroup({ group: null }).catch(() => {});
   }, [view]);
 
   const back = () => (view.kind === 'list' ? onClose() : setView({ kind: 'list' }));
   const title =
-    view.kind === 'chat' ? view.contact.name : view.kind === 'add' ? 'Adicionar contato' : view.kind === 'mailbox' ? 'Caixa postal' : view.kind === 'more' ? 'Mensagens' : 'Mensagens';
+    view.kind === 'chat' ? view.contact.name : view.kind === 'add' ? 'Adicionar contato' : view.kind === 'newGroup' ? 'Novo grupo' : view.kind === 'mailbox' ? 'Caixa postal' : view.kind === 'more' ? 'Mensagens' : 'Mensagens';
 
   if (status?.state === 'running' && view.kind === 'chat')
     return (
       <div className="panel msg chat-panel">
         <Chat contact={view.contact} tick={tick} onBack={back} />
+      </div>
+    );
+  if (status?.state === 'running' && view.kind === 'group')
+    return (
+      <div className="panel msg chat-panel">
+        <GroupChat group={view.group} tick={tick} onBack={back} />
       </div>
     );
 
@@ -152,12 +155,14 @@ export function MessagesScreen({ onClose }: { onClose: () => void }) {
         <Chat contact={view.contact} tick={tick} onBack={back} />
       ) : view.kind === 'add' ? (
         <AddContact onDone={() => setView({ kind: 'list' })} />
+      ) : view.kind === 'newGroup' ? (
+        <NewGroup onDone={(g) => setView(g ? { kind: 'group', group: g } : { kind: 'list' })} />
       ) : view.kind === 'mailbox' ? (
         <MailboxView tick={tick} />
       ) : view.kind === 'more' ? (
         <More />
       ) : (
-        <ContactList status={status} tick={tick} onOpen={(c) => setView({ kind: 'chat', contact: c })} onAdd={() => setView({ kind: 'add' })} onMailbox={() => setView({ kind: 'mailbox' })} onMore={() => setView({ kind: 'more' })} />
+        <ContactList status={status} tick={tick} onOpen={(c) => setView({ kind: 'chat', contact: c })} onGroup={(g) => setView({ kind: 'group', group: g })} onNewGroup={() => setView({ kind: 'newGroup' })} onAdd={() => setView({ kind: 'add' })} onMailbox={() => setView({ kind: 'mailbox' })} onMore={() => setView({ kind: 'more' })} />
       )}
     </div>
   );
@@ -231,9 +236,26 @@ function SignIn({ onDone }: { onDone: () => void }) {
   );
 }
 
-function ContactList(p: { status: MsgStatus; tick: number; onOpen: (c: Contact) => void; onAdd: () => void; onMailbox: () => void; onMore: () => void }) {
+function ContactList(p: { status: MsgStatus; tick: number; onOpen: (c: Contact) => void; onGroup: (g: Group) => void; onNewGroup: () => void; onAdd: () => void; onMailbox: () => void; onMore: () => void }) {
   const [contacts, setContacts] = useState<Contact[]>([]);
   const [pending, setPending] = useState<Pending[]>([]);
+  const [groups, setGroups] = useState<Group[]>([]);
+  const [invites, setInvites] = useState<GroupInvite[]>([]);
+  const [gErr, setGErr] = useState('');
+  useEffect(() => {
+    let live = true;
+    Messages.groups().then((r) => { if (live) { setGroups(r.groups); setInvites(r.invitations); } }).catch(() => {});
+    return () => { live = false; };
+  }, [p.tick]);
+  const answer = async (i: GroupInvite, accept: boolean) => {
+    setGErr('');
+    try {
+      await Messages.answerInvite({ contactId: i.contactId, group: i.group, accept });
+      setInvites((l) => l.filter((x) => x.group !== i.group));
+    } catch (e) {
+      setGErr(errMsg(e));
+    }
+  };
   useEffect(() => {
     let live = true;
     Messages.contacts().then((r) => {
@@ -258,6 +280,7 @@ function ContactList(p: { status: MsgStatus; tick: number; onOpen: (c: Contact) 
       </div>
       <div className="msg-actions">
         <button className="msg-btn" data-nav onClick={p.onAdd}>Adicionar contato</button>
+        {!isDesktop && contacts.length > 0 && <button className="msg-btn ghost" data-nav onClick={p.onNewGroup}>Novo grupo</button>}
         {SHOW_MAILBOX && <button className="msg-btn ghost" data-nav onClick={p.onMailbox}>Caixa postal</button>}
         <button className="msg-btn ghost" data-nav onClick={p.onMore}>Mais</button>
       </div>
@@ -269,13 +292,38 @@ function ContactList(p: { status: MsgStatus; tick: number; onOpen: (c: Contact) 
           📍 Ver todos no mapa ({contacts.filter((c) => c.loc).length})
         </button>
       )}
+      {invites.length > 0 && <div className="msg-section">Convites de grupo</div>}
+      {gErr && <p className="msg-err">{gErr}</p>}
+      {invites.map((i) => (
+        <div key={i.group} className="msg-row static">
+          <Avatar name={i.name} cls="list" />
+          <span className="msg-row-name">
+            {i.name}
+            <span className="msg-dim msg-small">{i.from} convidou você</span>
+          </span>
+          <button className="text-btn" data-nav onClick={() => answer(i, false)}>Recusar</button>
+          <button className="msg-btn small" data-nav onClick={() => answer(i, true)}>Entrar</button>
+        </div>
+      ))}
+      {groups.length > 0 && <div className="msg-section">Grupos</div>}
+      {groups.map((g) => (
+        <button key={g.id} className="msg-row" data-nav onClick={() => p.onGroup(g)}>
+          <Avatar name={g.name} cls="list group" />
+          <span className="msg-row-name">
+            {g.name}
+            <span className="msg-dim msg-small">{g.dissolved ? 'Encerrado por quem criou' : g.mine ? 'Você criou' : 'Criado por ' + g.creator}</span>
+          </span>
+          {g.unread > 0 && <span className="msg-badge">{g.unread}</span>}
+          <span className="msg-dim">{when(g.last)}</span>
+          <span className="msg-chev">›</span>
+        </button>
+      ))}
       {contacts.length > 0 && <div className="msg-section">Conversas</div>}
       {contacts.map((c) => (
         <button key={c.id} className="msg-row" data-nav onClick={() => p.onOpen(c)}>
-          <span className="chat-avatar list" style={{ background: avatarColor(c.name) }}>
-            {initials(c.name)}
+          <Avatar name={c.name} img={c.avatar} cls="list">
             <span className={'msg-dot avatar-dot' + (c.connected ? ' on' : '')} />
-          </span>
+          </Avatar>
           <span className="msg-row-name">
             {c.name}
             <span className="msg-dim msg-small">
@@ -404,7 +452,6 @@ function Chat({ contact, tick, onBack }: { contact: Contact; tick: number; onBac
   const [err, setErr] = useState('');
   const box = useRef<HTMLDivElement>(null);
   const input = useRef<HTMLTextAreaElement>(null);
-  const [emoji, setEmoji] = useState(false);
   const [full, setFull] = useState<string | null>(null);
   const [sendingImg, setSendingImg] = useState(false);
   const sendImage = (from: 'gallery' | 'camera') => {
@@ -418,18 +465,6 @@ function Chat({ contact, tick, onBack }: { contact: Contact; tick: number; onBac
     })
       .catch((e) => setErr(errMsg(e)))
       .finally(() => setSendingImg(false));
-  };
-  // Põe o emoji onde está o cursor
-  const addEmoji = (e: string) => {
-    const el = input.current;
-    const a = el?.selectionStart ?? text.length;
-    const b = el?.selectionEnd ?? text.length;
-    setText(text.slice(0, a) + e + text.slice(b));
-    requestAnimationFrame(() => {
-      if (!el) return;
-      const pos = a + e.length;
-      el.setSelectionRange(pos, pos);
-    });
   };
   const req = useRef(0);
   const load = useCallback(() => {
@@ -479,7 +514,7 @@ function Chat({ contact, tick, onBack }: { contact: Contact; tick: number; onBac
     <div className="chat">
       <div className="chat-head">
         <button className="chat-back" data-nav aria-label="Voltar" onClick={onBack}>‹</button>
-        <span className="chat-avatar" style={{ background: avatarColor(live.name) }}>{initials(live.name)}</span>
+        <Avatar name={live.name} img={live.avatar} />
         <span className="chat-who">
           <span className="chat-name">{live.name}</span>
           <span className={'chat-status' + (live.connected ? ' on' : '')}>{live.connected ? 'conectado' : 'desligado · a mensagem espera'}</span>
@@ -542,6 +577,13 @@ function Chat({ contact, tick, onBack }: { contact: Contact; tick: number; onBac
           const newDay = !prev || dayKey(prev.time) !== dayKey(m.time);
           const lastOfGroup = !next || next.local !== m.local || dayKey(next.time) !== dayKey(m.time) || next.time - m.time > 5 * 60000;
           const onlyImage = !m.text && !!m.images?.length;
+          if (m.kind === 'groupInvite' || m.kind === 'groupAnswer')
+            return (
+              <Fragment key={m.id}>
+                {newDay && <div className="chat-day"><span>{dayLabel(m.time)}</span></div>}
+                <InviteNote m={m} contact={live} onError={setErr} onDone={load} />
+              </Fragment>
+            );
           return (
             <Fragment key={m.id}>
               {newDay && <div className="chat-day"><span>{dayLabel(m.time)}</span></div>}
@@ -567,16 +609,8 @@ function Chat({ contact, tick, onBack }: { contact: Contact; tick: number; onBac
       <div className="chat-foot">
         {err && <p className="msg-err">{err}</p>}
         {sendingImg && <p className="msg-dim msg-small">Preparando a imagem…</p>}
-        {emoji && (
-          <div className="msg-emojis">
-            {EMOJIS.map((e) => (
-              <button key={e} className="msg-emoji" onClick={() => addEmoji(e)}>{e}</button>
-            ))}
-          </div>
-        )}
         <div className="chat-compose">
           <div className="chat-input">
-            <button className={'chat-icon' + (emoji ? ' on' : '')} data-nav aria-label="Emojis" onClick={() => setEmoji((v) => !v)}>😊</button>
             <textarea ref={input} data-nav rows={1} placeholder="Mensagem" value={text} onChange={(e) => setText(e.target.value)} />
             <button className="chat-icon" data-nav aria-label="Imagem da galeria" disabled={sendingImg} onClick={() => sendImage('gallery')}>🖼️</button>
             {!isDesktop && <button className="chat-icon" data-nav aria-label="Tirar foto" disabled={sendingImg} onClick={() => sendImage('camera')}>📷</button>}
@@ -589,6 +623,304 @@ function Chat({ contact, tick, onBack }: { contact: Contact; tick: number; onBac
     </div>
   );
 }
+
+/** Foto de perfil do Briar; sem foto, as iniciais na cor da pessoa. */
+function Avatar({ name, img, cls = '', children }: { name: string; img?: ImageRef; cls?: string; children?: ReactNode }) {
+  const [url, setUrl] = useState<string | null>(img ? imgCache.get(img.id) ?? null : null);
+  useEffect(() => {
+    if (!img) { setUrl(null); return; }
+    let live = true;
+    const hit = imgCache.get(img.id);
+    if (hit) { setUrl(hit); return; }
+    loadImage(img).then((u) => { if (live && u) setUrl(u); });
+    return () => { live = false; };
+  }, [img?.id]);
+  return (
+    <span className={'chat-avatar ' + cls} style={url ? undefined : { background: avatarColor(name) }}>
+      {url ? <img className="chat-avatar-img" src={url} alt="" /> : initials(name)}
+      {children}
+    </span>
+  );
+}
+
+/** Convite de grupo que aparece dentro da conversa. */
+function InviteNote({ m, contact, onError, onDone }: { m: Message; contact: Contact; onError: (s: string) => void; onDone: () => void }) {
+  const [busy, setBusy] = useState(false);
+  if (m.kind === 'groupAnswer')
+    return (
+      <div className="chat-note">
+        {m.local ? (m.accepted ? 'Você entrou no grupo' : 'Você recusou o convite') : m.accepted ? `${contact.name} entrou no grupo` : `${contact.name} recusou o convite`}
+      </div>
+    );
+  if (m.local) return <div className="chat-note">Você convidou {contact.name} para o grupo “{m.groupName}”</div>;
+  const answer = async (accept: boolean) => {
+    if (!m.group) return;
+    setBusy(true);
+    try {
+      await Messages.answerInvite({ contactId: contact.id, group: m.group, accept });
+      onDone();
+    } catch (e) {
+      onError(errMsg(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <div className="chat-note card">
+      <span>{contact.name} convidou você para o grupo “{m.groupName}”</span>
+      {m.answered ? (
+        <span className="msg-dim msg-small">Respondido</span>
+      ) : (
+        <span className="loc-btns">
+          <button className="msg-btn ghost small" data-nav disabled={busy} onClick={() => answer(false)}>Recusar</button>
+          <button className="msg-btn small" data-nav disabled={busy} onClick={() => answer(true)}>Entrar</button>
+        </span>
+      )}
+    </div>
+  );
+}
+
+/** Escolhe nome e contatos; quem cria é quem convida (regra do Briar). */
+function NewGroup({ onDone }: { onDone: (g: Group | null) => void }) {
+  const [name, setName] = useState('');
+  const [contacts, setContacts] = useState<Contact[]>([]);
+  const [pick, setPick] = useState<number[]>([]);
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState('');
+  useEffect(() => {
+    Messages.contacts().then((r) => setContacts(r.contacts)).catch(() => {});
+  }, []);
+  const toggle = (id: number) => setPick((l) => (l.includes(id) ? l.filter((x) => x !== id) : [...l, id]));
+  const create = async () => {
+    setErr('');
+    setBusy(true);
+    try {
+      const r = await Messages.createGroup({ name: name.trim(), contacts: pick });
+      const g = (await Messages.groups()).groups.find((x) => x.id === r.id);
+      onDone(g ?? null);
+    } catch (e) {
+      setErr(errMsg(e));
+      setBusy(false);
+    }
+  };
+  return (
+    <div className="msg-body msg-form">
+      <label className="msg-dim msg-small">Nome do grupo</label>
+      <input className="search" data-nav maxLength={100} value={name} placeholder="Ex.: Família" onChange={(e) => setName(e.target.value)} />
+      <div className="msg-section">Convidar</div>
+      {contacts.map((c) => (
+        <button key={c.id} className={'msg-row pick' + (pick.includes(c.id) ? ' on' : '')} data-nav onClick={() => toggle(c.id)}>
+          <Avatar name={c.name} img={c.avatar} cls="small" />
+          <span className="msg-row-name">{c.name}</span>
+          <span className="pick-box">{pick.includes(c.id) ? '✓' : ''}</span>
+        </button>
+      ))}
+      <p className="msg-dim msg-small">
+        Cada pessoa recebe o convite na conversa e escolhe se entra. Só você, que criou, pode convidar mais gente depois. Grupos levam só texto por enquanto.
+      </p>
+      {err && <p className="msg-err">{err}</p>}
+      <button className="msg-btn" data-nav disabled={busy || !name.trim()} onClick={create}>
+        {busy ? 'Criando…' : pick.length ? `Criar e convidar (${pick.length})` : 'Criar grupo'}
+      </button>
+    </div>
+  );
+}
+
+function GroupChat({ group, tick, onBack }: { group: Group; tick: number; onBack: () => void }) {
+  const [list, setList] = useState<GroupMsg[]>([]);
+  const [members, setMembers] = useState<GroupMember[]>([]);
+  const [info, setInfo] = useState({ name: group.name, mine: group.mine, dissolved: group.dissolved });
+  const [outbox, setOutbox] = useState<GroupMsg[]>([]);
+  const [text, setText] = useState('');
+  const [err, setErr] = useState('');
+  const [menu, setMenu] = useState<null | 'menu' | 'members' | 'invite' | 'leave'>(null);
+  const [invitable, setInvitable] = useState<{ id: number; name: string; status: string }[]>([]);
+  const [pick, setPick] = useState<number[]>([]);
+  const box = useRef<HTMLDivElement>(null);
+  const req = useRef(0);
+  const load = useCallback(() => {
+    const n = ++req.current;
+    Messages.groupMessages({ group: group.id })
+      .then((r) => {
+        if (n !== req.current) return;
+        setList(r.messages);
+        setMembers(r.members);
+        setInfo({ name: r.name, mine: r.mine, dissolved: r.dissolved });
+      })
+      .catch((e) => setErr(errMsg(e)));
+  }, [group.id]);
+  useEffect(() => {
+    Messages.setOpenGroup({ group: group.id }).catch(() => {});
+  }, [group.id]);
+  useEffect(load, [load, tick]);
+  const shown = [...list, ...outbox];
+  useEffect(() => {
+    const b = box.current;
+    if (b) b.scrollTop = b.scrollHeight;
+  }, [shown.length]);
+  const send = () => {
+    const t = text.trim();
+    if (!t) return;
+    setErr('');
+    setText('');
+    const tmp: GroupMsg = { id: 'tmp-' + Date.now() + Math.random(), time: Date.now(), local: true, author: '', authorId: 'me', kind: 'text', text: t };
+    setOutbox((o) => [...o, tmp]);
+    Messages.sendGroup({ group: group.id, text: t })
+      .then(() => {
+        setOutbox((o) => o.filter((m) => m.id !== tmp.id));
+        load();
+      })
+      .catch((e) => {
+        setOutbox((o) => o.filter((m) => m.id !== tmp.id));
+        setText((cur) => cur || t);
+        setErr(errMsg(e));
+      });
+  };
+  const openInvite = () => {
+    setPick([]);
+    setMenu('invite');
+    Messages.invitable({ group: group.id }).then((r) => setInvitable(r.contacts)).catch((e) => setErr(errMsg(e)));
+  };
+  const statusText: Record<string, string> = { SHARING: 'já está no grupo', INVITE_SENT: 'convite enviado', INVITE_RECEIVED: 'convidou você', NOT_SUPPORTED: 'versão sem grupos', ERROR: 'indisponível' };
+  return (
+    <div className="chat">
+      <div className="chat-head">
+        <button className="chat-back" data-nav aria-label="Voltar" onClick={onBack}>‹</button>
+        <Avatar name={info.name} cls="group" />
+        <span className="chat-who">
+          <span className="chat-name">{info.name}</span>
+          <span className="chat-status">{info.dissolved ? 'encerrado' : `${members.length} ${members.length === 1 ? 'pessoa' : 'pessoas'}`}</span>
+        </span>
+        <button className="chat-menu-btn push" data-nav aria-label="Opções do grupo" onClick={() => setMenu((m) => (m ? null : 'menu'))}>⋮</button>
+      </div>
+      {menu && (
+        <div className="loc-card">
+          {menu === 'menu' ? (
+            <>
+              <button className="chat-opt" data-nav onClick={() => setMenu('members')}>Pessoas no grupo</button>
+              {info.mine && !info.dissolved && <button className="chat-opt" data-nav onClick={openInvite}>Convidar</button>}
+              <button className="chat-opt danger" data-nav onClick={() => setMenu('leave')}>{info.mine ? 'Encerrar o grupo' : 'Sair do grupo'}</button>
+            </>
+          ) : menu === 'members' ? (
+            <>
+              {members.map((m, i) => (
+                <div key={i} className="loc-row">
+                  <span className="group-member">
+                    <Avatar name={m.name} img={m.avatar} cls="small" /> {m.me ? 'Você' : m.name}
+                  </span>
+                  <span className="msg-dim msg-small">{m.creator ? 'criou' : m.contact || m.me ? '' : 'não é seu contato'}</span>
+                </div>
+              ))}
+              <button className="msg-btn ghost" data-nav onClick={() => setMenu(null)}>Fechar</button>
+            </>
+          ) : menu === 'invite' ? (
+            <>
+              {invitable.length === 0 && <p className="msg-dim msg-small">Carregando contatos…</p>}
+              {invitable.map((c) => {
+                const can = c.status === 'SHAREABLE';
+                return (
+                  <button key={c.id} className={'msg-row pick' + (pick.includes(c.id) ? ' on' : '')} data-nav disabled={!can}
+                    onClick={() => setPick((l) => (l.includes(c.id) ? l.filter((x) => x !== c.id) : [...l, c.id]))}>
+                    <span className="msg-row-name">
+                      {c.name}
+                      {!can && <span className="msg-dim msg-small">{statusText[c.status] ?? c.status}</span>}
+                    </span>
+                    <span className="pick-box">{pick.includes(c.id) ? '✓' : ''}</span>
+                  </button>
+                );
+              })}
+              <div className="loc-row">
+                <button className="msg-btn ghost" data-nav onClick={() => setMenu(null)}>Cancelar</button>
+                <button className="msg-btn" data-nav disabled={!pick.length}
+                  onClick={async () => {
+                    setMenu(null);
+                    try {
+                      await Messages.inviteToGroup({ group: group.id, contacts: pick });
+                    } catch (e) {
+                      setErr(errMsg(e));
+                    }
+                  }}>
+                  Convidar ({pick.length})
+                </button>
+              </div>
+            </>
+          ) : (
+            <>
+              <p className="chat-confirm">
+                {info.mine ? `Encerrar “${info.name}”? O grupo acaba para todo mundo.` : `Sair de “${info.name}”? As mensagens do grupo somem deste celular.`}
+              </p>
+              <div className="loc-row">
+                <button className="msg-btn ghost" data-nav onClick={() => setMenu(null)}>Cancelar</button>
+                <button className="msg-btn danger" data-nav
+                  onClick={async () => {
+                    setMenu(null);
+                    try {
+                      await Messages.leaveGroup({ group: group.id });
+                      onBack();
+                    } catch (e) {
+                      setErr(errMsg(e));
+                    }
+                  }}>
+                  {info.mine ? 'Encerrar' : 'Sair'}
+                </button>
+              </div>
+            </>
+          )}
+        </div>
+      )}
+      <div className="chat-body" ref={box}>
+        {shown.map((m, i) => {
+          const prev = shown[i - 1];
+          const next = shown[i + 1];
+          const newDay = !prev || dayKey(prev.time) !== dayKey(m.time);
+          if (m.kind === 'join')
+            return (
+              <Fragment key={m.id}>
+                {newDay && <div className="chat-day"><span>{dayLabel(m.time)}</span></div>}
+                <div className="chat-note">{m.local ? (m.initial ? 'Você criou o grupo' : 'Você entrou no grupo') : m.initial ? `${m.author} criou o grupo` : `${m.author} entrou no grupo`}</div>
+              </Fragment>
+            );
+          const firstOfGroup = !prev || prev.kind !== 'text' || prev.authorId !== m.authorId || newDay;
+          const lastOfGroup = !next || next.authorId !== m.authorId || dayKey(next.time) !== dayKey(m.time) || next.time - m.time > 5 * 60000;
+          return (
+            <Fragment key={m.id}>
+              {newDay && <div className="chat-day"><span>{dayLabel(m.time)}</span></div>}
+              <div className={'chat-row' + (m.local ? ' me' : '')}>
+                <div className={'chat-bubble' + (m.local ? ' me' : '') + (lastOfGroup ? ' tail' : '')}>
+                  {!m.local && firstOfGroup && <span className="chat-author" style={{ color: authorColor(m.author) }}>{m.author}</span>}
+                  <span className="chat-text">{m.text}</span>
+                  <span className="chat-meta">{clock(m.time)}{m.id.startsWith('tmp-') && <span className="chat-check">🕓</span>}</span>
+                </div>
+              </div>
+            </Fragment>
+          );
+        })}
+      </div>
+      <div className="chat-foot">
+        {err && <p className="msg-err">{err}</p>}
+        {info.dissolved ? (
+          <p className="msg-dim msg-small">Quem criou encerrou o grupo. Dá para ler, mas não mandar.</p>
+        ) : (
+          <div className="chat-compose">
+            <div className="chat-input">
+              <textarea data-nav rows={1} placeholder="Mensagem para o grupo" value={text} onChange={(e) => setText(e.target.value)} />
+            </div>
+            <button className="chat-send" data-nav aria-label="Enviar" disabled={!text.trim()} onClick={send}>
+              <svg viewBox="0 0 24 24" width="22" height="22" fill="currentColor"><path d="M3 20.5 21 12 3 3.5v6.6L15 12 3 13.9z" /></svg>
+            </button>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
+function authorColor(name: string) {
+  let h = 0;
+  for (const ch of name) h = (h * 31 + ch.charCodeAt(0)) % 360;
+  return `hsl(${h} 70% 70%)`;
+}
+
 
 const DAY = 86400000;
 function dayKey(t: number) {
@@ -688,13 +1020,39 @@ function MailboxView({ tick }: { tick: number }) {
 function More() {
   const [battery, setBattery] = useState<boolean | null>(null);
   const [me, setMe] = useState('');
+  const [avatar, setAvatar] = useState<ImageRef | undefined>();
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState('');
   useEffect(() => {
     Messages.batteryInfo().then((b) => setBattery(b.ignoring)).catch(() => {});
-    Messages.profile().then((p) => setMe(p.name)).catch(() => {});
+    Messages.profile().then((p) => { setMe(p.name); setAvatar(p.avatar); }).catch(() => {});
   }, []);
+  const pickPhoto = (from: 'gallery' | 'camera') => {
+    setErr('');
+    setBusy(true);
+    const p = from === 'gallery' ? Messages.sendImageFromGallery({ id: -1, avatar: true }) : Messages.sendImageFromCamera({ id: -1, avatar: true });
+    p.then((r) => { if (r?.avatar) setAvatar(r.avatar); })
+      .catch((e) => setErr(errMsg(e)))
+      .finally(() => setBusy(false));
+  };
   return (
     <div className="msg-body msg-form">
-      {me && <p>Seu nome: <b>{me}</b></p>}
+      <div className="msg-section">Perfil</div>
+      <div className="profile-row">
+        <Avatar name={me || '?'} img={avatar} cls="big" />
+        <span className="msg-row-name">
+          {me}
+          <span className="msg-dim msg-small">A foto vai para todos os seus contatos pelo Briar.</span>
+        </span>
+      </div>
+      {!isDesktop && (
+        <div className="msg-actions">
+          <button className="msg-btn ghost" data-nav disabled={busy} onClick={() => pickPhoto('gallery')}>{avatar ? 'Trocar foto' : 'Escolher foto'}</button>
+          <button className="msg-btn ghost" data-nav disabled={busy} onClick={() => pickPhoto('camera')}>Tirar foto</button>
+        </div>
+      )}
+      {busy && <p className="msg-dim msg-small">Preparando a foto…</p>}
+      {err && <p className="msg-err">{err}</p>}
       <div className="msg-section">Segundo plano</div>
       {battery ? (
         <p className="msg-dim">O Android não vai pausar as mensagens. ✓</p>
@@ -761,7 +1119,6 @@ function LogSection() {
   );
 }
 
-const imgCache = new Map<string, string>();
 
 /** Imagem da conversa: vem do banco criptografado do Briar só quando aparece na tela. */
 function Img({ im, tick, onOpen }: { im: { g: string; id: string; type: string }; tick: number; onOpen: (u: string) => void }) {

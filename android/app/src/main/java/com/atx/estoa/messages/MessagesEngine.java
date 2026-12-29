@@ -77,6 +77,27 @@ import org.briarproject.briar.api.messaging.PrivateMessage;
 import org.briarproject.briar.api.messaging.PrivateMessageFormat;
 import org.briarproject.briar.api.messaging.PrivateMessageHeader;
 
+import org.briarproject.bramble.api.identity.Author;
+import org.briarproject.bramble.api.identity.LocalAuthor;
+import org.briarproject.bramble.api.sync.Group;
+import org.briarproject.briar.api.avatar.event.AvatarUpdatedEvent;
+import org.briarproject.briar.api.conversation.ConversationRequest;
+import org.briarproject.briar.api.conversation.ConversationResponse;
+import org.briarproject.briar.api.identity.AuthorInfo;
+import org.briarproject.briar.api.privategroup.GroupMember;
+import org.briarproject.briar.api.privategroup.GroupMessage;
+import org.briarproject.briar.api.privategroup.GroupMessageHeader;
+import org.briarproject.briar.api.privategroup.JoinMessageHeader;
+import org.briarproject.briar.api.privategroup.PrivateGroup;
+import org.briarproject.briar.api.privategroup.event.GroupDissolvedEvent;
+import org.briarproject.briar.api.privategroup.event.GroupInvitationRequestReceivedEvent;
+import org.briarproject.briar.api.privategroup.event.GroupInvitationResponseReceivedEvent;
+import org.briarproject.briar.api.privategroup.event.GroupMessageAddedEvent;
+import org.briarproject.briar.api.privategroup.event.ContactRelationshipRevealedEvent;
+import org.briarproject.briar.api.privategroup.invitation.GroupInvitationItem;
+import org.briarproject.briar.api.privategroup.invitation.GroupInvitationRequest;
+import org.briarproject.briar.api.privategroup.invitation.GroupInvitationResponse;
+import org.briarproject.bramble.api.sync.ClientId;
 import java.security.GeneralSecurityException;
 import java.util.ArrayList;
 import java.util.Collection;
@@ -128,6 +149,7 @@ public final class MessagesEngine implements EventListener {
 	private volatile String error = null;
 	/** Conversa aberta na tela: não notifica mensagens dela. */
 	private volatile int openContact = -1;
+	private volatile String openGroup = null;
 	private MailboxPairingTask pairing;
 	private final Consumer<MailboxPairingState> pairingObserver = this::onPairing;
 
@@ -143,6 +165,10 @@ public final class MessagesEngine implements EventListener {
 
 	public void setListener(Listener l) {
 		listener = l;
+	}
+
+	public void setOpenGroup(@Nullable String g) {
+		openGroup = g;
 	}
 
 	public void setOpenContact(int id) {
@@ -267,6 +293,9 @@ public final class MessagesEngine implements EventListener {
 		JSObject o = new JSObject();
 		o.put("name", c.identityManager().getLocalAuthor().getName());
 		o.put("link", c.contactManager().getHandshakeLink());
+		AttachmentHeader a = c.transactionManager().transactionWithResult(true,
+				txn -> c.avatarManager().getMyAvatarHeader(txn));
+		if (a != null) o.put("avatar", att(a));
 		return o;
 	}
 
@@ -288,6 +317,13 @@ public final class MessagesEngine implements EventListener {
 			if (location.isSharing(ct.getId().getInt())) {
 				if (location.sentAt() > 0) o.put("sentAt", location.sentAt());
 				if (location.problem() != null) o.put("shareProblem", location.problem());
+			}
+			try {
+				AttachmentHeader av = c.transactionManager().transactionWithResult(true,
+						txn -> c.avatarManager().getAvatarHeader(txn, ct));
+				if (av != null) o.put("avatar", att(av));
+			} catch (Throwable t) {
+				CrashLog.log("Foto do contato: " + t);
 			}
 			org.json.JSONObject loc = location.lastFrom(ct.getId().getInt());
 			if (loc != null) o.put("loc", JSObject.fromJSONObject(loc));
@@ -410,6 +446,17 @@ public final class MessagesEngine implements EventListener {
 					imgs.put(x);
 				}
 				o.put("images", imgs);
+			} else if (h instanceof GroupInvitationRequest) {
+				GroupInvitationRequest r = (GroupInvitationRequest) h;
+				o.put("kind", "groupInvite");
+				o.put("groupName", r.getName());
+				o.put("group", b64(r.getNameable().getId().getBytes()));
+				o.put("session", b64(r.getSessionId().getBytes()));
+				o.put("answered", r.wasAnswered());
+				o.put("text", r.getText());
+			} else if (h instanceof GroupInvitationResponse) {
+				o.put("kind", "groupAnswer");
+				o.put("accepted", ((ConversationResponse) h).wasAccepted());
 			} else {
 				o.put("kind", "other");
 			}
@@ -538,6 +585,11 @@ public final class MessagesEngine implements EventListener {
 	}
 
 	private byte[] compress(Uri uri) throws Exception {
+		return compress(uri, false, new int[]{1000, 800, 640, 480, 360, 240});
+	}
+
+	/** square = recorta o centro em quadrado (foto de perfil). */
+	private byte[] compress(Uri uri, boolean square, int[] dims) throws Exception {
 		BitmapFactory.Options bounds = new BitmapFactory.Options();
 		bounds.inJustDecodeBounds = true;
 		try (InputStream in = app.getContentResolver().openInputStream(uri)) {
@@ -564,12 +616,20 @@ public final class MessagesEngine implements EventListener {
 		}
 		int limit = MediaConstants.MAX_IMAGE_SIZE;
 		ByteArrayOutputStream bytes = new ByteArrayOutputStream();
-		for (int dim : new int[]{1000, 800, 640, 480, 360, 240}) {
-			float scale = Math.min(1f, (float) dim / Math.max(b.getWidth(), b.getHeight()));
+		int sx = 0, sy = 0, sw = b.getWidth(), sh = b.getHeight();
+		if (square) {
+			int side = Math.min(sw, sh);
+			sx = (sw - side) / 2;
+			sy = (sh - side) / 2;
+			sw = side;
+			sh = side;
+		}
+		for (int dim : dims) {
+			float scale = Math.min(1f, (float) dim / Math.max(sw, sh));
 			Matrix m = new Matrix();
 			m.postScale(scale, scale);
 			if (rot != 0) m.postRotate(rot);
-			Bitmap out = Bitmap.createBitmap(b, 0, 0, b.getWidth(), b.getHeight(), m, true);
+			Bitmap out = Bitmap.createBitmap(b, sx, sy, sw, sh, m, true);
 			for (int q = 80; q >= 10; q -= 10) {
 				bytes.reset();
 				out.compress(Bitmap.CompressFormat.JPEG, q, bytes);
@@ -584,6 +644,205 @@ public final class MessagesEngine implements EventListener {
 		}
 		b.recycle();
 		throw new Exception("Não deu para reduzir a imagem");
+	}
+
+	private static JSObject att(AttachmentHeader a) {
+		JSObject x = new JSObject();
+		x.put("g", b64(a.getGroupId().getBytes()));
+		x.put("id", b64(a.getMessageId().getBytes()));
+		x.put("type", a.getContentType());
+		return x;
+	}
+
+	// ---------- Foto de perfil (avatar do próprio Briar) ----------
+
+	/** Recorta em quadrado, reduz e manda para todos os contatos pelo Briar. */
+	public JSObject setAvatar(Uri uri) throws Exception {
+		byte[] jpeg = compress(uri, true, new int[]{512, 400, 320, 256, 192, 128});
+		CrashLog.log("Foto de perfil: " + (jpeg.length / 1024) + " KB");
+		AttachmentHeader a = c.avatarManager().addAvatar("image/jpeg", new ByteArrayInputStream(jpeg));
+		changed("profile");
+		JSObject o = new JSObject();
+		o.put("avatar", att(a));
+		return o;
+	}
+
+	// ---------- Grupos (grupos privados do Briar) ----------
+
+	private String authorName(Author a, @Nullable AuthorInfo info) {
+		if (info != null && info.getAlias() != null) return info.getAlias();
+		return a.getName();
+	}
+
+	public JSObject groups() throws Exception {
+		JSArray list = new JSArray();
+		List<JSObject> rows = new ArrayList<>();
+		LocalAuthor me = c.identityManager().getLocalAuthor();
+		for (PrivateGroup g : c.privateGroupManager().getPrivateGroups()) {
+			GroupCount gc = c.privateGroupManager().getGroupCount(g.getId());
+			JSObject o = new JSObject();
+			o.put("id", b64(g.getId().getBytes()));
+			o.put("name", g.getName());
+			o.put("creator", g.getCreator().getName());
+			o.put("mine", g.getCreator().getId().equals(me.getId()));
+			o.put("dissolved", c.privateGroupManager().isDissolved(g.getId()));
+			o.put("unread", gc.getUnreadCount());
+			o.put("count", gc.getMsgCount());
+			o.put("last", gc.getLatestMsgTime());
+			rows.add(o);
+		}
+		Collections.sort(rows, (a, b) -> Long.compare(b.optLong("last"), a.optLong("last")));
+		for (JSObject o : rows) list.put(o);
+		JSArray inv = new JSArray();
+		for (GroupInvitationItem i : c.groupInvitationManager().getInvitations()) {
+			JSObject o = new JSObject();
+			o.put("group", b64(i.getId().getBytes()));
+			o.put("name", i.getName());
+			o.put("contactId", i.getCreator().getId().getInt());
+			o.put("from", i.getCreator().getAlias() != null ? i.getCreator().getAlias()
+					: i.getCreator().getAuthor().getName());
+			inv.put(o);
+		}
+		JSObject r = new JSObject();
+		r.put("groups", list);
+		r.put("invitations", inv);
+		return r;
+	}
+
+	/** Cria o grupo (eu sou o criador) e já convida os contatos escolhidos. */
+	public JSObject createGroup(String name, List<Integer> contacts) throws Exception {
+		String n = name == null ? "" : name.trim();
+		if (n.isEmpty()) throw new Exception("Dê um nome ao grupo");
+		if (n.length() > 100) n = n.substring(0, 100);
+		LocalAuthor me = c.identityManager().getLocalAuthor();
+		PrivateGroup g = c.privateGroupFactory().createPrivateGroup(n, me);
+		GroupMessage join = c.groupMessageFactory().createJoinMessage(g.getId(), c.clock().currentTimeMillis(), me);
+		c.privateGroupManager().addPrivateGroup(g, join, true);
+		CrashLog.log("Grupo criado (" + contacts.size() + " convite(s))");
+		if (!contacts.isEmpty()) invite(b64(g.getId().getBytes()), contacts);
+		changed("groups");
+		JSObject o = new JSObject();
+		o.put("id", b64(g.getId().getBytes()));
+		return o;
+	}
+
+	/** Só quem criou o grupo convida (regra do Briar). */
+	public void invite(String groupId, List<Integer> contacts) throws Exception {
+		GroupId g = new GroupId(unb64(groupId));
+		LocalAuthor me = c.identityManager().getLocalAuthor();
+		for (Integer id : contacts) {
+			ContactId cid = new ContactId(id);
+			try {
+				Contact ct = c.contactManager().getContact(cid);
+				long[] ts = new long[2];
+				c.transactionManager().transaction(true, txn -> {
+					ts[0] = c.conversationManager().getTimestampForOutgoingMessage(txn, cid);
+					ts[1] = c.autoDeleteManager().getAutoDeleteTimer(txn, cid, ts[0]);
+				});
+				byte[] sig = c.groupInvitationFactory().signInvitation(ct, g, ts[0], me.getPrivateKey());
+				c.groupInvitationManager().sendInvitation(g, cid, null, ts[0], sig, ts[1]);
+			} catch (Exception e) {
+				CrashLog.log("Convite para o contato " + id + " não saiu: " + e);
+			}
+		}
+		changed("contacts");
+	}
+
+	/** Contatos que ainda podem ser convidados para o grupo. */
+	public JSObject invitable(String groupId) throws Exception {
+		GroupId g = new GroupId(unb64(groupId));
+		JSArray list = new JSArray();
+		for (Contact ct : c.contactManager().getContacts()) {
+			org.briarproject.briar.api.sharing.SharingManager.SharingStatus st =
+					c.groupInvitationManager().getSharingStatus(ct, g);
+			JSObject o = new JSObject();
+			o.put("id", ct.getId().getInt());
+			o.put("name", ct.getAlias() != null ? ct.getAlias() : ct.getAuthor().getName());
+			o.put("status", st.name());
+			list.put(o);
+		}
+		JSObject r = new JSObject();
+		r.put("contacts", list);
+		return r;
+	}
+
+	public void answerInvite(int contactId, String groupId, boolean accept) throws Exception {
+		GroupId g = new GroupId(unb64(groupId));
+		PrivateGroup pg = null;
+		for (GroupInvitationItem i : c.groupInvitationManager().getInvitations())
+			if (i.getId().equals(g)) pg = i.getShareable();
+		if (pg == null) throw new Exception("Esse convite não está mais valendo");
+		c.groupInvitationManager().respondToInvitation(new ContactId(contactId), pg, accept);
+		changed("groups");
+		changed("contacts");
+	}
+
+	public JSObject groupMessages(String groupId) throws Exception {
+		GroupId g = new GroupId(unb64(groupId));
+		PrivateGroup pg = c.privateGroupManager().getPrivateGroup(g);
+		List<GroupMessageHeader> hs = new ArrayList<>(c.privateGroupManager().getHeaders(g));
+		Collections.sort(hs, (a, b) -> Long.compare(a.getTimestamp(), b.getTimestamp()));
+		JSArray list = new JSArray();
+		for (GroupMessageHeader h : hs) {
+			JSObject o = new JSObject();
+			o.put("id", b64(h.getId().getBytes()));
+			o.put("time", h.getTimestamp());
+			boolean mine = h.getAuthorInfo().getStatus() == AuthorInfo.Status.OURSELVES;
+			o.put("local", mine);
+			o.put("author", authorName(h.getAuthor(), h.getAuthorInfo()));
+			o.put("authorId", b64(h.getAuthor().getId().getBytes()));
+			if (h.getAuthorInfo().getAvatarHeader() != null) o.put("avatar", att(h.getAuthorInfo().getAvatarHeader()));
+			if (h instanceof JoinMessageHeader) {
+				o.put("kind", "join");
+				o.put("initial", ((JoinMessageHeader) h).isInitial());
+			} else {
+				o.put("kind", "text");
+				try {
+					o.put("text", c.privateGroupManager().getMessageText(h.getId()));
+				} catch (Throwable t) {
+					o.put("text", "");
+				}
+			}
+			if (!h.isRead()) c.privateGroupManager().setReadFlag(g, h.getId(), true);
+			list.put(o);
+		}
+		JSArray members = new JSArray();
+		for (GroupMember m : c.privateGroupManager().getMembers(g)) {
+			JSObject o = new JSObject();
+			o.put("name", authorName(m.getAuthor(), m.getAuthorInfo()));
+			o.put("creator", m.isCreator());
+			o.put("me", m.getAuthorInfo().getStatus() == AuthorInfo.Status.OURSELVES);
+			o.put("contact", m.getAuthorInfo().getStatus().isContact());
+			if (m.getAuthorInfo().getAvatarHeader() != null) o.put("avatar", att(m.getAuthorInfo().getAvatarHeader()));
+			members.put(o);
+		}
+		LocalAuthor me = c.identityManager().getLocalAuthor();
+		JSObject r = new JSObject();
+		r.put("messages", list);
+		r.put("members", members);
+		r.put("name", pg.getName());
+		r.put("mine", pg.getCreator().getId().equals(me.getId()));
+		r.put("dissolved", c.privateGroupManager().isDissolved(g));
+		return r;
+	}
+
+	public void sendGroup(String groupId, String text) throws Exception {
+		String t = text == null ? "" : text.trim();
+		if (t.isEmpty()) return;
+		GroupId g = new GroupId(unb64(groupId));
+		if (c.privateGroupManager().isDissolved(g)) throw new Exception("O grupo foi encerrado por quem criou");
+		LocalAuthor me = c.identityManager().getLocalAuthor();
+		MessageId prev = c.privateGroupManager().getPreviousMsgId(g);
+		GroupCount gc = c.privateGroupManager().getGroupCount(g);
+		long ts = Math.max(c.clock().currentTimeMillis(), gc.getLatestMsgTime() + 1);
+		GroupMessage m = c.groupMessageFactory().createGroupMessage(g, ts, null, me, t, prev);
+		c.privateGroupManager().addLocalMessage(m);
+	}
+
+	/** Sai do grupo. Se eu criei, o grupo se encerra para todos (regra do Briar). */
+	public void leaveGroup(String groupId) throws Exception {
+		c.privateGroupManager().removePrivateGroup(new GroupId(unb64(groupId)));
+		changed("groups");
 	}
 
 	/** A imagem guardada no banco criptografado, como data URL para a tela. */
@@ -705,6 +964,19 @@ public final class MessagesEngine implements EventListener {
 				|| e instanceof PendingContactStateChangedEvent
 				|| e instanceof ContactConnectedEvent || e instanceof ContactDisconnectedEvent) {
 			changed("contacts");
+		} else if (e instanceof GroupMessageAddedEvent) {
+			GroupMessageAddedEvent gm = (GroupMessageAddedEvent) e;
+			JSObject o = new JSObject();
+			o.put("group", b64(gm.getGroupId().getBytes()));
+			changed("group", o);
+			changed("groups");
+			if (!gm.isLocal() && !b64(gm.getGroupId().getBytes()).equals(openGroup)) notifyGroup(gm.getGroupId());
+		} else if (e instanceof GroupInvitationRequestReceivedEvent || e instanceof GroupInvitationResponseReceivedEvent
+				|| e instanceof GroupDissolvedEvent || e instanceof ContactRelationshipRevealedEvent) {
+			changed("groups");
+			changed("message");
+		} else if (e instanceof AvatarUpdatedEvent) {
+			changed("contacts");
 		} else if (e instanceof AttachmentReceivedEvent) {
 			changed("message");
 		} else if (e instanceof MessagesSentEvent || e instanceof MessagesAckedEvent) {
@@ -774,6 +1046,30 @@ public final class MessagesEngine implements EventListener {
 				if (nm != null) nm.notify(1000 + cid.getInt(), b.build());
 			} catch (Throwable t) {
 				// sem permissão de notificação, ou o sistema recusou
+				CrashLog.log("Notificação recusada: " + t);
+			}
+		});
+	}
+
+	private void notifyGroup(GroupId g) {
+		worker.execute(() -> {
+			String name;
+			try {
+				name = c.privateGroupManager().getPrivateGroup(g).getName();
+			} catch (Exception ex) {
+				name = "grupo";
+			}
+			NotificationCompat.Builder b = new NotificationCompat.Builder(app, CHANNEL_MSG)
+					.setSmallIcon(android.R.drawable.stat_notify_chat)
+					.setContentTitle("Mensagem nova")
+					.setContentText("No grupo " + name)
+					.setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
+					.setAutoCancel(true)
+					.setContentIntent(openApp());
+			NotificationManager nm = app.getSystemService(NotificationManager.class);
+			try {
+				if (nm != null) nm.notify(5000 + (g.hashCode() & 0xfff), b.build());
+			} catch (Throwable t) {
 				CrashLog.log("Notificação recusada: " + t);
 			}
 		});

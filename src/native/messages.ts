@@ -30,6 +30,53 @@ export interface Contact {
   shareProblem?: string;
   /** Última localização que essa pessoa mandou */
   loc?: { lat: number; lon: number; acc?: number; time: number };
+  /** Foto de perfil que a pessoa mandou pelo Briar */
+  avatar?: ImageRef;
+}
+
+export interface ImageRef {
+  g: string;
+  id: string;
+  type: string;
+}
+
+export interface Group {
+  id: string;
+  name: string;
+  creator: string;
+  /** Fui eu que criei (só o criador convida) */
+  mine: boolean;
+  dissolved: boolean;
+  unread: number;
+  count: number;
+  last: number;
+}
+
+export interface GroupInvite {
+  group: string;
+  name: string;
+  contactId: number;
+  from: string;
+}
+
+export interface GroupMsg {
+  id: string;
+  time: number;
+  local: boolean;
+  author: string;
+  authorId: string;
+  avatar?: ImageRef;
+  kind: 'text' | 'join';
+  initial?: boolean;
+  text?: string;
+}
+
+export interface GroupMember {
+  name: string;
+  creator: boolean;
+  me: boolean;
+  contact: boolean;
+  avatar?: ImageRef;
 }
 
 export interface Pending {
@@ -45,8 +92,13 @@ export interface Message {
   local: boolean;
   sent: boolean;
   seen: boolean;
-  kind: 'text' | 'other';
+  kind: 'text' | 'other' | 'groupInvite' | 'groupAnswer';
   text?: string | null;
+  /** Convite de grupo que chegou na conversa */
+  groupName?: string;
+  group?: string;
+  answered?: boolean;
+  accepted?: boolean;
   attachments?: number;
   images?: { g: string; id: string; type: string }[];
 }
@@ -64,7 +116,7 @@ export interface MessagesPlugin {
   createAccount(o: { name: string; password: string }): Promise<void>;
   signIn(o: { password: string }): Promise<void>;
   shutdown(): Promise<void>;
-  profile(): Promise<{ name: string; link: string }>;
+  profile(): Promise<{ name: string; link: string; avatar?: ImageRef }>;
   contacts(): Promise<{ contacts: Contact[]; pending: Pending[] }>;
   addContact(o: { link: string; alias: string }): Promise<void>;
   removePending(o: { id: string }): Promise<void>;
@@ -86,8 +138,18 @@ export interface MessagesPlugin {
   startSharing(o: { id: number }): Promise<void>;
   stopSharing(o: { id: number }): Promise<void>;
   sendLocationNow(): Promise<void>;
-  sendImageFromGallery(o: { id: number; text?: string }): Promise<{ cancelled?: boolean }>;
-  sendImageFromCamera(o: { id: number; text?: string }): Promise<{ cancelled?: boolean }>;
+  /** Com avatar: true, a imagem vira a sua foto de perfil (vai para todos os contatos). */
+  sendImageFromGallery(o: { id: number; text?: string; avatar?: boolean }): Promise<{ cancelled?: boolean; avatar?: ImageRef }>;
+  sendImageFromCamera(o: { id: number; text?: string; avatar?: boolean }): Promise<{ cancelled?: boolean; avatar?: ImageRef }>;
+  groups(): Promise<{ groups: Group[]; invitations: GroupInvite[] }>;
+  createGroup(o: { name: string; contacts: number[] }): Promise<{ id: string }>;
+  inviteToGroup(o: { group: string; contacts: number[] }): Promise<void>;
+  invitable(o: { group: string }): Promise<{ contacts: { id: number; name: string; status: string }[] }>;
+  answerInvite(o: { contactId: number; group: string; accept: boolean }): Promise<void>;
+  groupMessages(o: { group: string }): Promise<{ messages: GroupMsg[]; members: GroupMember[]; name: string; mine: boolean; dissolved: boolean }>;
+  sendGroup(o: { group: string; text: string }): Promise<void>;
+  leaveGroup(o: { group: string }): Promise<void>;
+  setOpenGroup(o: { group: string | null }): Promise<void>;
   image(o: { g: string; id: string; type: string }): Promise<{ ready: boolean; dataUrl?: string }>;
   debugLog(o: { logcat?: boolean }): Promise<{ crash?: string | null; recent: string; logcat: string }>;
   clearCrash(): Promise<void>;
@@ -104,6 +166,7 @@ function makeMock(): MessagesPlugin {
   const contacts: Contact[] = [];
   const pending: Pending[] = [];
   const msgs = new Map<number, Message[]>();
+  const groups: { id: string; name: string; last: number; msgs: GroupMsg[] }[] = [];
   const listeners: ((ev: { what: string }) => void)[] = [];
   const fire = (what: string) => listeners.forEach((l) => l({ what }));
   return {
@@ -155,6 +218,29 @@ function makeMock(): MessagesPlugin {
     async sendImageFromGallery() { return { cancelled: true }; },
     async sendImageFromCamera() { return { cancelled: true }; },
     async image() { return { ready: false }; },
+    async groups() {
+      return { groups: groups.map((g) => ({ id: g.id, name: g.name, creator: name, mine: true, dissolved: false, unread: 0, count: g.msgs.length, last: g.last })), invitations: [] };
+    },
+    async createGroup(o) {
+      const id = 'g' + (groups.length + 1);
+      groups.push({ id, name: o.name, last: Date.now(), msgs: [{ id: id + 'j', time: Date.now(), local: true, author: name, authorId: 'me', kind: 'join', initial: true }] });
+      fire('groups');
+      return { id };
+    },
+    async inviteToGroup() {},
+    async invitable() { return { contacts: contacts.map((c) => ({ id: c.id, name: c.name, status: 'SHAREABLE' })) }; },
+    async answerInvite() {},
+    async groupMessages(o) {
+      const g = groups.find((x) => x.id === o.group);
+      return { messages: g?.msgs ?? [], members: [{ name, creator: true, me: true, contact: false }], name: g?.name ?? '', mine: true, dissolved: false };
+    },
+    async sendGroup(o) {
+      const g = groups.find((x) => x.id === o.group);
+      g?.msgs.push({ id: String(Math.random()), time: Date.now(), local: true, author: name, authorId: 'me', kind: 'text', text: o.text });
+      fire('group');
+    },
+    async leaveGroup(o) { groups.splice(groups.findIndex((g) => g.id === o.group), 1); fire('groups'); },
+    async setOpenGroup() {},
     async debugLog() { return { crash: null, recent: '(navegador)', logcat: '' }; },
     async clearCrash() {},
     async scan() { return { text: 'briar://bbbbdemooutrapessoa4wq3k2l7vjbqd5f6q2h7fxw4nqmyqw' }; },

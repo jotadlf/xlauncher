@@ -163,9 +163,20 @@ function makeDesktopMessages(): MessagesPlugin {
     startSharing: unsupported('Mandar a sua localização (o PC não tem GPS)'),
     stopSharing: noop,
     sendLocationNow: noop,
-    sendImageFromGallery: (o) => invoke('msg_send_image', { id: o.id, text: o.text ?? null }),
+    sendImageFromGallery: (o) =>
+      o.avatar ? unsupported('Foto de perfil')() : invoke('msg_send_image', { id: o.id, text: o.text ?? null }),
     sendImageFromCamera: unsupported('Tirar foto (o PC não tem câmera)'),
     image: (o) => invoke('msg_image', { g: o.g, id: o.id, kind: o.type }),
+    // Grupos e foto de perfil: primeiro no Android; o PC copia depois
+    groups: async () => ({ groups: [], invitations: [] }),
+    createGroup: unsupported('Criar grupo'),
+    inviteToGroup: unsupported('Convidar para o grupo'),
+    invitable: async () => ({ contacts: [] }),
+    answerInvite: unsupported('Responder convite de grupo'),
+    groupMessages: unsupported('Grupos'),
+    sendGroup: unsupported('Grupos'),
+    leaveGroup: unsupported('Grupos'),
+    setOpenGroup: noop,
     debugLog: () => invoke('msg_debug_log'),
     clearCrash: noop,
     addListener: (async (_event: string, fn: (ev: Ev) => void) => {
