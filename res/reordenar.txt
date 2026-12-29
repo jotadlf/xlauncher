@@ -1,0 +1,36 @@
+calibrado: dpr=1 deslocamento=0,24
+grade: m:sync m:library m:maps m:messages m:stock
+barra: s:games s:apps s:settings s:panic
+1. Pânico para o começo da barra
+   barra: s:panic s:games s:apps s:settings
+2. Pânico sobe para a grade (no lugar do 2º ícone)
+   grade: m:sync s:panic m:library m:maps m:messages m:stock
+   barra: s:games s:apps s:settings
+3. Jogos desce para a gaveta (área no topo)
+  área: 'Solte aqui para mandar Jogos para a gaveta'
+   barra: s:apps s:settings  | Jogos na tela? NAONAO
+4. Módulo do Bunker desce para a barra
+   barra: s:apps s:settings m:sync
+5. gaveta: Jogos aparece entre os itens do Estoa?
+   itens do Estoa na gaveta: s:games
+6. sobe Camera e Jogos da gaveta
+  área: 'Solte aqui para subir para a tela inicial'
+   Jogos na gaveta em: 63 144
+  área: 'Solte aqui para subir para a tela inicial'
+   itens do Estoa na gaveta depois: ''
+   grade: s:panic m:library m:maps m:messages m:stock a:com.google.android.calendar s:games
+   barra: s:apps s:settings m:sync
+7. app da grade vai para a parte vazia da barra
+   barra: s:apps s:settings m:sync a:com.google.android.calendar
+8. toque no Pânico (agora na grade) abre a folha do pânico
+   folha: 'Pânico'
+9. toque num módulo abre
+   folhas abertas antes: 0
+   abriu: 'Biblioteca' | tela: 20:00 Terça-Feira, 29 De Dezembro Pânico Biblioteca Mapas Mensagens Estoque Jogos Apps Opções Arquivos Calendar Biblioteca Fechar Para abrir o Bunker, crie a se
+10. segurar e soltar um app abre o menu
+   menu: 'Calendar'
+prefs.home: {"top":["s:panic","m:library","m:maps","m:messages","m:stock","s:games"],"dock":["s:apps","s:settings","m:sync","a:com.google.android.calendar"],"off":[]}
+depois de reinstalar: grade: s:panic m:library m:maps m:messages m:stock s:games
+depois de reinstalar: barra: s:apps s:settings m:sync a:com.google.android.calendar
+ARRUMAÇÃO MANTIDA
+erros JS: 0
