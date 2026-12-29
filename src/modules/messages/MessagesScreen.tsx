@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { Fragment, useCallback, useEffect, useRef, useState } from 'react';
 import { readErrors, clearErrors } from '../../components/errorlog';
 import { Messages, errMsg, type Contact, type Mailbox, type Message, type MsgStatus, type Pending } from '../../native/messages';
 import './messages.css';
@@ -105,6 +105,13 @@ export function MessagesScreen({ onClose }: { onClose: () => void }) {
   const title =
     view.kind === 'chat' ? view.contact.name : view.kind === 'add' ? 'Adicionar contato' : view.kind === 'mailbox' ? 'Caixa postal' : view.kind === 'more' ? 'Mensagens' : 'Mensagens';
 
+  if (status?.state === 'running' && view.kind === 'chat')
+    return (
+      <div className="panel msg chat-panel">
+        <Chat contact={view.contact} tick={tick} onBack={back} />
+      </div>
+    );
+
   return (
     <div className="panel msg">
       <div className="panel-head">
@@ -141,7 +148,7 @@ export function MessagesScreen({ onClose }: { onClose: () => void }) {
           </button>
         </div>
       ) : view.kind === 'chat' ? (
-        <Chat contact={view.contact} tick={tick} />
+        <Chat contact={view.contact} tick={tick} onBack={back} />
       ) : view.kind === 'add' ? (
         <AddContact onDone={() => setView({ kind: 'list' })} />
       ) : view.kind === 'mailbox' ? (
@@ -252,7 +259,10 @@ function ContactList(p: { status: MsgStatus; tick: number; onOpen: (c: Contact) 
       {contacts.length > 0 && <div className="msg-section">Conversas</div>}
       {contacts.map((c) => (
         <button key={c.id} className="msg-row" data-nav onClick={() => p.onOpen(c)}>
-          <span className={'msg-dot' + (c.connected ? ' on' : '')} />
+          <span className="chat-avatar list" style={{ background: avatarColor(c.name) }}>
+            {initials(c.name)}
+            <span className={'msg-dot avatar-dot' + (c.connected ? ' on' : '')} />
+          </span>
           <span className="msg-row-name">
             {c.name}
             <span className="msg-dim msg-small">{c.connected ? 'Conectado agora' : 'Desligado · as mensagens ficam guardadas'}</span>
@@ -370,7 +380,7 @@ function AddContact({ onDone }: { onDone: () => void }) {
   );
 }
 
-function Chat({ contact, tick }: { contact: Contact; tick: number }) {
+function Chat({ contact, tick, onBack }: { contact: Contact; tick: number; onBack: () => void }) {
   const [list, setList] = useState<Message[]>([]);
   const [outbox, setOutbox] = useState<Message[]>([]);
   const [text, setText] = useState('');
@@ -442,47 +452,98 @@ function Chat({ contact, tick }: { contact: Contact; tick: number }) {
         setErr(errMsg(e));
       });
   };
+  const [live, setLive] = useState(contact);
+  useEffect(() => {
+    Messages.contacts().then((r) => { const c = r.contacts.find((x) => x.id === contact.id); if (c) setLive(c); }).catch(() => {});
+  }, [contact.id, tick]);
   return (
-    <>
-      <div className="msg-chat" ref={box}>
-        {shown.length === 0 && <p className="msg-center msg-dim">Nenhuma mensagem. Mesmo com a pessoa desligada, a mensagem fica guardada e sai quando ela ligar.</p>}
-        {shown.map((m) => (
-          <div key={m.id} className={'msg-bubble' + (m.local ? ' me' : '')}>
-            {m.images?.map((im) => (
-              <Img key={im.id} im={im} tick={tick} onOpen={setFull} />
-            ))}
-            {m.kind === 'text' ? m.text ?? '' : <i className="msg-dim">(item do Briar que o Estoa ainda não mostra)</i>}
-            <span className="msg-meta">
-              {when(m.time)}
-              {m.local && (m.seen ? ' ✓✓' : m.sent ? ' ✓' : ' …')}
-            </span>
-          </div>
-        ))}
+    <div className="chat">
+      <div className="chat-head">
+        <button className="chat-back" data-nav aria-label="Voltar" onClick={onBack}>‹</button>
+        <span className="chat-avatar" style={{ background: avatarColor(live.name) }}>{initials(live.name)}</span>
+        <span className="chat-who">
+          <span className="chat-name">{live.name}</span>
+          <span className={'chat-status' + (live.connected ? ' on' : '')}>{live.connected ? 'conectado' : 'desligado · a mensagem espera'}</span>
+        </span>
       </div>
-      {err && <p className="msg-err">{err}</p>}
-      {sendingImg && <p className="msg-dim msg-small">Preparando a imagem…</p>}
+      <div className="chat-body" ref={box}>
+        {shown.length === 0 && <p className="chat-empty">Nenhuma mensagem ainda. Mesmo com a pessoa desligada, a mensagem fica guardada e sai quando ela ligar.</p>}
+        {shown.map((m, i) => {
+          const prev = shown[i - 1];
+          const next = shown[i + 1];
+          const newDay = !prev || dayKey(prev.time) !== dayKey(m.time);
+          const lastOfGroup = !next || next.local !== m.local || dayKey(next.time) !== dayKey(m.time) || next.time - m.time > 5 * 60000;
+          const onlyImage = !m.text && !!m.images?.length;
+          return (
+            <Fragment key={m.id}>
+              {newDay && <div className="chat-day"><span>{dayLabel(m.time)}</span></div>}
+              <div className={'chat-row' + (m.local ? ' me' : '')}>
+                <div className={'chat-bubble' + (m.local ? ' me' : '') + (lastOfGroup ? ' tail' : '') + (onlyImage ? ' pic' : '')}>
+                  {m.images?.map((im) => <Img key={im.id} im={im} tick={tick} onOpen={setFull} />)}
+                  {m.kind === 'text' ? (m.text ? <span className="chat-text">{m.text}</span> : null) : <i className="chat-other">(item do Briar que o Estoa ainda não mostra)</i>}
+                  <span className="chat-meta">
+                    {clock(m.time)}
+                    {m.local && <span className={'chat-check' + (m.seen ? ' seen' : '')}>{m.seen ? '✓✓' : m.sent ? '✓' : '🕓'}</span>}
+                  </span>
+                </div>
+              </div>
+            </Fragment>
+          );
+        })}
+      </div>
       {full && (
         <div className="msg-full" onClick={() => setFull(null)}>
           <img src={full} alt="Imagem" />
         </div>
       )}
-      {emoji && (
-        <div className="msg-emojis">
-          {EMOJIS.map((e) => (
-            <button key={e} className="msg-emoji" onClick={() => addEmoji(e)}>{e}</button>
-          ))}
+      <div className="chat-foot">
+        {err && <p className="msg-err">{err}</p>}
+        {sendingImg && <p className="msg-dim msg-small">Preparando a imagem…</p>}
+        {emoji && (
+          <div className="msg-emojis">
+            {EMOJIS.map((e) => (
+              <button key={e} className="msg-emoji" onClick={() => addEmoji(e)}>{e}</button>
+            ))}
+          </div>
+        )}
+        <div className="chat-compose">
+          <div className="chat-input">
+            <button className={'chat-icon' + (emoji ? ' on' : '')} data-nav aria-label="Emojis" onClick={() => setEmoji((v) => !v)}>😊</button>
+            <textarea ref={input} data-nav rows={1} placeholder="Mensagem" value={text} onChange={(e) => setText(e.target.value)} />
+            <button className="chat-icon" data-nav aria-label="Imagem da galeria" disabled={sendingImg} onClick={() => sendImage('gallery')}>🖼️</button>
+            <button className="chat-icon" data-nav aria-label="Tirar foto" disabled={sendingImg} onClick={() => sendImage('camera')}>📷</button>
+          </div>
+          <button className="chat-send" data-nav aria-label="Enviar" disabled={!text.trim()} onClick={send}>
+            <svg viewBox="0 0 24 24" width="22" height="22" fill="currentColor"><path d="M3 20.5 21 12 3 3.5v6.6L15 12 3 13.9z" /></svg>
+          </button>
         </div>
-      )}
-      <div className="msg-inline msg-compose">
-        <button className={'msg-emoji-btn' + (emoji ? ' on' : '')} data-nav aria-label="Emojis" onClick={() => setEmoji((v) => !v)}>😊</button>
-        <button className="msg-emoji-btn" data-nav aria-label="Imagem da galeria" disabled={sendingImg} onClick={() => sendImage('gallery')}>🖼️</button>
-        <button className="msg-emoji-btn" data-nav aria-label="Tirar foto" disabled={sendingImg} onClick={() => sendImage('camera')}>📷</button>
-        <textarea ref={input} className="search" data-nav rows={1} placeholder="Mensagem" value={text} onChange={(e) => setText(e.target.value)} />
-        <button className="msg-btn" data-nav disabled={!text.trim()} onClick={send}>Enviar</button>
       </div>
-      <p className="msg-dim msg-small">… guardada no celular · ✓ saiu · ✓✓ chegou</p>
-    </>
+    </div>
   );
+}
+
+const DAY = 86400000;
+function dayKey(t: number) {
+  const d = new Date(t);
+  return d.getFullYear() * 10000 + d.getMonth() * 100 + d.getDate();
+}
+function dayLabel(t: number) {
+  const k = dayKey(t);
+  if (k === dayKey(Date.now())) return 'Hoje';
+  if (k === dayKey(Date.now() - DAY)) return 'Ontem';
+  return new Date(t).toLocaleDateString('pt-BR', { day: 'numeric', month: 'long', year: new Date(t).getFullYear() === new Date().getFullYear() ? undefined : 'numeric' });
+}
+function clock(t: number) {
+  return new Date(t).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
+}
+function initials(name: string) {
+  const p = name.trim().split(/\s+/);
+  return ((p[0]?.[0] ?? '?') + (p.length > 1 ? p[p.length - 1][0] : '')).toUpperCase();
+}
+function avatarColor(name: string) {
+  let h = 0;
+  for (const ch of name) h = (h * 31 + ch.charCodeAt(0)) % 360;
+  return `hsl(${h} 45% 38%)`;
 }
 
 function MailboxView({ tick }: { tick: number }) {
