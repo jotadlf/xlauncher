@@ -165,19 +165,25 @@ final class LocationShare {
 			if (s.isEmpty()) return;
 			Location l = currentLocation();
 			if (l == null) {
-				CrashLog.log("Localização: sem posição do GPS agora");
+				CrashLog.log("Localização: sem posição agora");
+				prefs.edit().putString("problem", "O celular não achou a posição agora (GPS e rede). Tenta de novo em 30 min.").apply();
 			} else {
 				String text = format(l);
+				boolean any = false;
 				for (String id : s) {
 					try {
 						engine.sendLocationText(Integer.parseInt(id), text);
+						any = true;
 					} catch (Throwable t) {
 						CrashLog.log("Localização: não foi para " + id + ": " + t);
 					}
 				}
+				if (any) prefs.edit().putLong("sent_at", System.currentTimeMillis()).remove("problem").apply();
+				else prefs.edit().putString("problem", "A posição não saiu. Tenta de novo em 30 min.").apply();
 			}
 		} catch (Throwable t) {
 			CrashLog.log("Localização: " + CrashLog.stack(t));
+			prefs.edit().putString("problem", "A posição não saiu. Tenta de novo em 30 min.").apply();
 		} finally {
 			reschedule(intervalMinutes() * 60_000L);
 		}
@@ -191,41 +197,87 @@ final class LocationShare {
 				+ "\nhttps://www.openstreetmap.org/?mlat=" + lat + "&mlon=" + lon + "#map=16/" + lat + "/" + lon;
 	}
 
+	/** Quando saiu a última posição (0 = ainda não saiu) e o problema da última tentativa. */
+	long sentAt() {
+		return prefs.getLong("sent_at", 0);
+	}
+
+	String problem() {
+		return prefs.getString("problem", null);
+	}
+
+	private boolean fine() {
+		return ContextCompat.checkSelfPermission(app, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED;
+	}
+
+	/**
+	 * Posição atual. Dentro de casa o GPS costuma não achar nada: tenta o GPS
+	 * (até 45 s) e depois a rede (Wi-Fi e antenas, até 20 s). Com a localização
+	 * "aproximada" o Android não deixa usar o GPS, então vai direto para a rede.
+	 */
 	@SuppressLint("MissingPermission")
 	private Location currentLocation() throws InterruptedException {
 		if (!hasPermission()) return null;
 		LocationManager lm = (LocationManager) app.getSystemService(Context.LOCATION_SERVICE);
 		if (lm == null) return null;
-		String provider = lm.isProviderEnabled(LocationManager.GPS_PROVIDER) ? LocationManager.GPS_PROVIDER
-				: lm.isProviderEnabled(LocationManager.NETWORK_PROVIDER) ? LocationManager.NETWORK_PROVIDER : null;
+		java.util.List<String> providers = new java.util.ArrayList<>();
+		if (fine()) providers.add(LocationManager.GPS_PROVIDER);
+		providers.add(LocationManager.NETWORK_PROVIDER);
 		Location last = null;
-		for (String p : new String[]{LocationManager.GPS_PROVIDER, LocationManager.NETWORK_PROVIDER}) {
+		for (String p : providers) {
 			try {
 				Location x = lm.getLastKnownLocation(p);
 				if (x != null && (last == null || x.getTime() > last.getTime())) last = x;
 			} catch (Exception ignored) {
 			}
 		}
-		if (provider == null) return fresh(last);
+		for (String p : providers) {
+			boolean on;
+			try {
+				on = lm.isProviderEnabled(p);
+			} catch (Exception e) {
+				on = false;
+			}
+			if (!on) continue;
+			Location l = single(lm, p, LocationManager.GPS_PROVIDER.equals(p) ? 45 : 20);
+			if (l != null) return l;
+			CrashLog.log("Localização: " + p + " não respondeu");
+		}
+		return fresh(last);
+	}
+
+	@SuppressLint("MissingPermission")
+	private Location single(LocationManager lm, String provider, int seconds) throws InterruptedException {
 		AtomicReference<Location> got = new AtomicReference<>();
 		CountDownLatch done = new CountDownLatch(1);
 		CancellationSignal cancel = new CancellationSignal();
-		if (Build.VERSION.SDK_INT >= 30) {
-			lm.getCurrentLocation(provider, cancel, io, loc -> {
-				got.set(loc);
-				done.countDown();
-			});
-		} else {
-			Handler h = new Handler(Looper.getMainLooper());
-			h.post(() -> lm.requestSingleUpdate(provider, loc -> {
-				got.set(loc);
-				done.countDown();
-			}, Looper.getMainLooper()));
+		try {
+			if (Build.VERSION.SDK_INT >= 30) {
+				// A resposta vem na thread principal: o tick roda em `io`, que fica
+				// parado esperando aqui; com `io` a resposta só chegava depois do prazo.
+				lm.getCurrentLocation(provider, cancel, ContextCompat.getMainExecutor(app), loc -> {
+					got.set(loc);
+					done.countDown();
+				});
+			} else {
+				Handler h = new Handler(Looper.getMainLooper());
+				h.post(() -> {
+					try {
+						lm.requestSingleUpdate(provider, loc -> {
+							got.set(loc);
+							done.countDown();
+						}, Looper.getMainLooper());
+					} catch (Exception e) {
+						done.countDown();
+					}
+				});
+			}
+		} catch (Exception e) {
+			CrashLog.log("Localização: " + provider + ": " + e);
+			return null;
 		}
-		// No máximo 1 minuto de GPS por vez, para poupar bateria
-		if (!done.await(60, TimeUnit.SECONDS)) cancel.cancel();
-		Location l = got.get();
-		return l != null ? l : fresh(last);
+		if (!done.await(seconds, TimeUnit.SECONDS)) cancel.cancel();
+		return got.get();
 	}
 
 	private Location fresh(Location l) {

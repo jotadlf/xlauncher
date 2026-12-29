@@ -285,6 +285,10 @@ public final class MessagesEngine implements EventListener {
 			o.put("count", gc.getMsgCount());
 			o.put("last", gc.getLatestMsgTime());
 			o.put("sharing", location.isSharing(ct.getId().getInt()));
+			if (location.isSharing(ct.getId().getInt())) {
+				if (location.sentAt() > 0) o.put("sentAt", location.sentAt());
+				if (location.problem() != null) o.put("shareProblem", location.problem());
+			}
 			org.json.JSONObject loc = location.lastFrom(ct.getId().getInt());
 			if (loc != null) o.put("loc", JSObject.fromJSONObject(loc));
 			rows.add(o);
