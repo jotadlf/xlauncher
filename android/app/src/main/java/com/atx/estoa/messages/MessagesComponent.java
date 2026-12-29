@@ -21,6 +21,7 @@ import org.briarproject.bramble.mailbox.ModularMailboxModule;
 import org.briarproject.bramble.system.ClockModule;
 import org.briarproject.briar.BriarCoreEagerSingletons;
 import org.briarproject.briar.BriarCoreModule;
+import org.briarproject.briar.api.attachment.AttachmentReader;
 import org.briarproject.briar.api.autodelete.AutoDeleteManager;
 import org.briarproject.briar.api.conversation.ConversationManager;
 import org.briarproject.briar.api.messaging.MessagingManager;
@@ -62,6 +63,8 @@ public interface MessagesComponent extends BrambleCoreEagerSingletons,
 	PrivateMessageFactory privateMessageFactory();
 
 	AutoDeleteManager autoDeleteManager();
+
+	AttachmentReader attachmentReader();
 
 	TransactionManager transactionManager();
 

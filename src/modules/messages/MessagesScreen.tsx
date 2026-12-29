@@ -15,6 +15,16 @@ type View =
   | { kind: 'mailbox' }
   | { kind: 'more' };
 
+/** Caixa postal (Briar Mailbox) escondida por enquanto, a pedido dele. O código continua aqui. */
+const SHOW_MAILBOX = false;
+
+const EMOJIS = [
+  '😀', '😂', '🤣', '😊', '😍', '😘', '😎', '🤔', '😅', '😉', '🙂', '😢', '😭', '😡', '😱', '🥰',
+  '😴', '🤗', '🙄', '😬', '🤩', '😇', '🥳', '😋', '👍', '👎', '👏', '🙏', '💪', '👋', '🤝', '✌️',
+  '👌', '🤞', '❤️', '💔', '🔥', '✨', '🎉', '💯', '✅', '❌', '⚠️', '❓', '⭐', '☀️', '🌧️', '⚡',
+  '🏠', '🚗', '⛽', '🍞', '☕', '🍺', '💊', '🩹', '📍', '🗺️', '📞', '🔋', '📶', '🕐', '💰', '🐶',
+];
+
 const PENDING_TEXT: Record<Pending['state'], string> = {
   WAITING_FOR_CONNECTION: 'Esperando a pessoa adicionar o seu link',
   OFFLINE: 'A pessoa está desligada',
@@ -233,7 +243,7 @@ function ContactList(p: { status: MsgStatus; tick: number; onOpen: (c: Contact) 
       </div>
       <div className="msg-actions">
         <button className="msg-btn" data-nav onClick={p.onAdd}>Adicionar contato</button>
-        <button className="msg-btn ghost" data-nav onClick={p.onMailbox}>Caixa postal</button>
+        {SHOW_MAILBOX && <button className="msg-btn ghost" data-nav onClick={p.onMailbox}>Caixa postal</button>}
         <button className="msg-btn ghost" data-nav onClick={p.onMore}>Mais</button>
       </div>
       {contacts.length === 0 && pending.length === 0 && (
@@ -366,6 +376,34 @@ function Chat({ contact, tick }: { contact: Contact; tick: number }) {
   const [text, setText] = useState('');
   const [err, setErr] = useState('');
   const box = useRef<HTMLDivElement>(null);
+  const input = useRef<HTMLTextAreaElement>(null);
+  const [emoji, setEmoji] = useState(false);
+  const [full, setFull] = useState<string | null>(null);
+  const [sendingImg, setSendingImg] = useState(false);
+  const sendImage = (from: 'gallery' | 'camera') => {
+    setErr('');
+    setSendingImg(true);
+    const t = text.trim() || undefined;
+    const p = from === 'gallery' ? Messages.sendImageFromGallery({ id: contact.id, text: t }) : Messages.sendImageFromCamera({ id: contact.id, text: t });
+    p.then((r) => {
+      if (!r?.cancelled) setText('');
+      load();
+    })
+      .catch((e) => setErr(errMsg(e)))
+      .finally(() => setSendingImg(false));
+  };
+  // Põe o emoji onde está o cursor
+  const addEmoji = (e: string) => {
+    const el = input.current;
+    const a = el?.selectionStart ?? text.length;
+    const b = el?.selectionEnd ?? text.length;
+    setText(text.slice(0, a) + e + text.slice(b));
+    requestAnimationFrame(() => {
+      if (!el) return;
+      const pos = a + e.length;
+      el.setSelectionRange(pos, pos);
+    });
+  };
   const req = useRef(0);
   const load = useCallback(() => {
     const n = ++req.current;
@@ -407,11 +445,13 @@ function Chat({ contact, tick }: { contact: Contact; tick: number }) {
   return (
     <>
       <div className="msg-chat" ref={box}>
-        {shown.length === 0 && <p className="msg-center msg-dim">Nenhuma mensagem. Mesmo com a pessoa desligada, a mensagem fica guardada e sai quando ela ligar (ou pela caixa postal).</p>}
+        {shown.length === 0 && <p className="msg-center msg-dim">Nenhuma mensagem. Mesmo com a pessoa desligada, a mensagem fica guardada e sai quando ela ligar.</p>}
         {shown.map((m) => (
           <div key={m.id} className={'msg-bubble' + (m.local ? ' me' : '')}>
+            {m.images?.map((im) => (
+              <Img key={im.id} im={im} tick={tick} onOpen={setFull} />
+            ))}
             {m.kind === 'text' ? m.text ?? '' : <i className="msg-dim">(item do Briar que o Estoa ainda não mostra)</i>}
-            {!!m.attachments && <i className="msg-dim"> [imagem: abra no Briar]</i>}
             <span className="msg-meta">
               {when(m.time)}
               {m.local && (m.seen ? ' ✓✓' : m.sent ? ' ✓' : ' …')}
@@ -420,8 +460,24 @@ function Chat({ contact, tick }: { contact: Contact; tick: number }) {
         ))}
       </div>
       {err && <p className="msg-err">{err}</p>}
+      {sendingImg && <p className="msg-dim msg-small">Preparando a imagem…</p>}
+      {full && (
+        <div className="msg-full" onClick={() => setFull(null)}>
+          <img src={full} alt="Imagem" />
+        </div>
+      )}
+      {emoji && (
+        <div className="msg-emojis">
+          {EMOJIS.map((e) => (
+            <button key={e} className="msg-emoji" onClick={() => addEmoji(e)}>{e}</button>
+          ))}
+        </div>
+      )}
       <div className="msg-inline msg-compose">
-        <textarea className="search" data-nav rows={1} placeholder="Mensagem" value={text} onChange={(e) => setText(e.target.value)} />
+        <button className={'msg-emoji-btn' + (emoji ? ' on' : '')} data-nav aria-label="Emojis" onClick={() => setEmoji((v) => !v)}>😊</button>
+        <button className="msg-emoji-btn" data-nav aria-label="Imagem da galeria" disabled={sendingImg} onClick={() => sendImage('gallery')}>🖼️</button>
+        <button className="msg-emoji-btn" data-nav aria-label="Tirar foto" disabled={sendingImg} onClick={() => sendImage('camera')}>📷</button>
+        <textarea ref={input} className="search" data-nav rows={1} placeholder="Mensagem" value={text} onChange={(e) => setText(e.target.value)} />
         <button className="msg-btn" data-nav disabled={!text.trim()} onClick={send}>Enviar</button>
       </div>
       <p className="msg-dim msg-small">… guardada no celular · ✓ saiu · ✓✓ chegou</p>
@@ -574,4 +630,26 @@ function LogSection() {
       )}
     </>
   );
+}
+
+const imgCache = new Map<string, string>();
+
+/** Imagem da conversa: vem do banco criptografado do Briar só quando aparece na tela. */
+function Img({ im, tick, onOpen }: { im: { g: string; id: string; type: string }; tick: number; onOpen: (u: string) => void }) {
+  const [url, setUrl] = useState<string | null>(imgCache.get(im.id) ?? null);
+  useEffect(() => {
+    if (url) return;
+    let live = true;
+    Messages.image(im)
+      .then((r) => {
+        if (live && r.ready && r.dataUrl) {
+          imgCache.set(im.id, r.dataUrl);
+          setUrl(r.dataUrl);
+        }
+      })
+      .catch(() => {});
+    return () => { live = false; };
+  }, [im, url, tick]);
+  if (!url) return <div className="msg-img wait">Imagem chegando…</div>;
+  return <img className="msg-img" src={url} alt="Imagem" onClick={() => onOpen(url)} />;
 }

@@ -18,7 +18,23 @@ import com.getcapacitor.JSArray;
 import com.getcapacitor.JSObject;
 
 import org.briarproject.bramble.api.Consumer;
+import android.graphics.Bitmap;
+import android.graphics.BitmapFactory;
+import android.graphics.Matrix;
+import android.media.ExifInterface;
+import android.net.Uri;
+
 import org.briarproject.bramble.api.FormatException;
+import org.briarproject.bramble.api.db.DbException;
+import org.briarproject.bramble.api.db.NoSuchMessageException;
+import org.briarproject.briar.api.attachment.Attachment;
+import org.briarproject.briar.api.attachment.AttachmentHeader;
+import org.briarproject.briar.api.attachment.MediaConstants;
+import org.briarproject.briar.api.messaging.event.AttachmentReceivedEvent;
+import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
+import java.io.InputStream;
+import javax.annotation.Nullable;
 import org.briarproject.bramble.api.UnsupportedVersionException;
 import org.briarproject.bramble.api.contact.Contact;
 import org.briarproject.bramble.api.contact.ContactId;
@@ -356,6 +372,15 @@ public final class MessagesEngine implements EventListener {
 				o.put("kind", "text");
 				o.put("text", p.hasText() ? c.messagingManager().getMessageText(h.getId()) : null);
 				o.put("attachments", p.getAttachmentHeaders().size());
+				JSArray imgs = new JSArray();
+				for (AttachmentHeader a : p.getAttachmentHeaders()) {
+					JSObject x = new JSObject();
+					x.put("g", b64(a.getGroupId().getBytes()));
+					x.put("id", b64(a.getMessageId().getBytes()));
+					x.put("type", a.getContentType());
+					imgs.put(x);
+				}
+				o.put("images", imgs);
 			} else {
 				o.put("kind", "other");
 			}
@@ -366,6 +391,10 @@ public final class MessagesEngine implements EventListener {
 	}
 
 	public void send(int id, String text) throws Exception {
+		sendWith(id, text, emptyList());
+	}
+
+	private void sendWith(int id, @Nullable String text, List<AttachmentHeader> headers) throws Exception {
 		CrashLog.log("Mensagens: enviando para o contato " + id + " (" + text.length() + " letras)");
 		ContactId cid = new ContactId(id);
 		Contact ct = c.contactManager().getContact(cid);
@@ -376,18 +405,115 @@ public final class MessagesEngine implements EventListener {
 			PrivateMessage m;
 			try {
 				if (f == TEXT_ONLY) {
+					if (!headers.isEmpty() || text == null)
+						throw new DbException(new FormatException());
 					m = c.privateMessageFactory().createLegacyPrivateMessage(g, ts, text);
 				} else if (f == TEXT_IMAGES) {
-					m = c.privateMessageFactory().createPrivateMessage(g, ts, text, emptyList());
+					m = c.privateMessageFactory().createPrivateMessage(g, ts, text, headers);
 				} else {
 					long timer = c.autoDeleteManager().getAutoDeleteTimer(txn, cid, ts);
-					m = c.privateMessageFactory().createPrivateMessage(g, ts, text, emptyList(), timer);
+					m = c.privateMessageFactory().createPrivateMessage(g, ts, text, headers, timer);
 				}
 			} catch (FormatException e) {
 				throw new AssertionError(e);
 			}
 			c.messagingManager().addLocalMessage(txn, m);
 		});
+	}
+
+	// ---------- Imagens (anexos do próprio Briar) ----------
+
+	/**
+	 * Manda uma foto como o app Briar: reduz para no máximo 1280 px, gira pela
+	 * orientação da câmera e grava de novo em JPEG. Gravar de novo tira os
+	 * metadados da foto (local GPS, aparelho, data).
+	 */
+	public void sendImage(int id, Uri uri, @Nullable String text) throws Exception {
+		ContactId cid = new ContactId(id);
+		Contact ct = c.contactManager().getContact(cid);
+		PrivateMessageFormat f = c.transactionManager().transactionWithResult(true,
+				txn -> c.messagingManager().getContactMessageFormat(txn, cid));
+		if (f == TEXT_ONLY) throw new Exception("Esse contato usa uma versão do Briar sem imagens");
+		byte[] jpeg = compress(uri);
+		CrashLog.log("Mensagens: imagem de " + (jpeg.length / 1024) + " KB para o contato " + id);
+		GroupId g = c.messagingManager().getContactGroup(ct).getId();
+		AttachmentHeader h = c.messagingManager().addLocalAttachment(g,
+				c.clock().currentTimeMillis(), "image/jpeg", new ByteArrayInputStream(jpeg));
+		String t = text == null || text.trim().isEmpty() ? null : text.trim();
+		try {
+			sendWith(id, t, Collections.singletonList(h));
+		} catch (Exception e) {
+			c.messagingManager().removeAttachment(h);
+			throw e;
+		}
+	}
+
+	private byte[] compress(Uri uri) throws Exception {
+		BitmapFactory.Options bounds = new BitmapFactory.Options();
+		bounds.inJustDecodeBounds = true;
+		try (InputStream in = app.getContentResolver().openInputStream(uri)) {
+			BitmapFactory.decodeStream(in, null, bounds);
+		}
+		if (bounds.outWidth <= 0) throw new Exception("Não é uma imagem");
+		int max = 1280, sample = 1;
+		while (Math.max(bounds.outWidth, bounds.outHeight) / sample > max * 2) sample *= 2;
+		BitmapFactory.Options o = new BitmapFactory.Options();
+		o.inSampleSize = sample;
+		Bitmap b;
+		try (InputStream in = app.getContentResolver().openInputStream(uri)) {
+			b = BitmapFactory.decodeStream(in, null, o);
+		}
+		if (b == null) throw new Exception("Não deu para abrir a imagem");
+		int rot = 0;
+		try (InputStream in = app.getContentResolver().openInputStream(uri)) {
+			int or = new ExifInterface(in).getAttributeInt(ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_NORMAL);
+			rot = or == ExifInterface.ORIENTATION_ROTATE_90 ? 90 : or == ExifInterface.ORIENTATION_ROTATE_180 ? 180
+					: or == ExifInterface.ORIENTATION_ROTATE_270 ? 270 : 0;
+		} catch (Exception ignored) {
+		}
+		float scale = Math.min(1f, (float) max / Math.max(b.getWidth(), b.getHeight()));
+		Matrix m = new Matrix();
+		m.postScale(scale, scale);
+		if (rot != 0) m.postRotate(rot);
+		Bitmap out = Bitmap.createBitmap(b, 0, 0, b.getWidth(), b.getHeight(), m, true);
+		ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+		for (int q = 85; q >= 30; q -= 10) {
+			bytes.reset();
+			out.compress(Bitmap.CompressFormat.JPEG, q, bytes);
+			if (bytes.size() <= 600 * 1024 && bytes.size() <= MediaConstants.MAX_IMAGE_SIZE) break;
+		}
+		if (bytes.size() > MediaConstants.MAX_IMAGE_SIZE) throw new Exception("Imagem grande demais");
+		return bytes.toByteArray();
+	}
+
+	/** A imagem guardada no banco criptografado, como data URL para a tela. */
+	public JSObject image(String g, String id, String type) throws Exception {
+		AttachmentHeader h = new AttachmentHeader(new GroupId(unb64(g)), new MessageId(unb64(id)),
+				type == null ? "image/jpeg" : type);
+		JSObject o = new JSObject();
+		try {
+			Attachment a = c.attachmentReader().getAttachment(h);
+			ByteArrayOutputStream out = new ByteArrayOutputStream();
+			try (InputStream in = a.getStream()) {
+				byte[] buf = new byte[16384];
+				int n;
+				while ((n = in.read(buf)) > 0) out.write(buf, 0, n);
+			}
+			o.put("ready", true);
+			o.put("dataUrl", "data:" + h.getContentType() + ";base64," + Base64.encodeToString(out.toByteArray(), Base64.NO_WRAP));
+		} catch (NoSuchMessageException e) {
+			// A imagem ainda não chegou (vem separada do texto)
+			o.put("ready", false);
+		}
+		return o;
+	}
+
+	private static String b64(byte[] b) {
+		return Base64.encodeToString(b, Base64.NO_WRAP | Base64.URL_SAFE);
+	}
+
+	private static byte[] unb64(String s) {
+		return Base64.decode(s, Base64.NO_WRAP | Base64.URL_SAFE);
 	}
 
 	// ---------- Caixa postal (Briar Mailbox) ----------
@@ -460,6 +586,8 @@ public final class MessagesEngine implements EventListener {
 				|| e instanceof PendingContactStateChangedEvent
 				|| e instanceof ContactConnectedEvent || e instanceof ContactDisconnectedEvent) {
 			changed("contacts");
+		} else if (e instanceof AttachmentReceivedEvent) {
+			changed("message");
 		} else if (e instanceof MessagesSentEvent || e instanceof MessagesAckedEvent) {
 			changed("sent");
 		} else if (e instanceof TransportStateEvent) {

@@ -24,6 +24,9 @@ import com.journeyapps.barcodescanner.ScanIntentResult;
 import com.journeyapps.barcodescanner.ScanOptions;
 
 import java.io.ByteArrayOutputStream;
+import java.io.File;
+import android.provider.MediaStore;
+import androidx.core.content.FileProvider;
 import java.util.EnumMap;
 import java.util.Map;
 
@@ -244,6 +247,90 @@ public class MessagesPlugin extends Plugin {
         JSObject o = new JSObject();
         o.put("text", r.getContents());
         call.resolve(o);
+    }
+
+    // ---------- Imagens ----------
+
+    /** Escolhe uma imagem da galeria e manda para o contato. */
+    @PluginMethod
+    public void sendImageFromGallery(PluginCall call) {
+        if (engine == null) { call.reject("Mensagens indisponíveis"); return; }
+        Intent i = new Intent(Intent.ACTION_GET_CONTENT).setType("image/*").addCategory(Intent.CATEGORY_OPENABLE);
+        startActivityForResult(call, Intent.createChooser(i, "Escolher imagem"), "onImagePicked");
+    }
+
+    @ActivityCallback
+    private void onImagePicked(PluginCall call, ActivityResult result) {
+        if (call == null) return;
+        Uri uri = result.getData() == null ? null : result.getData().getData();
+        if (result.getResultCode() != android.app.Activity.RESULT_OK || uri == null) {
+            call.resolve(cancelled());
+            return;
+        }
+        int id = call.getInt("id", -1);
+        String text = call.getString("text", null);
+        run(call, () -> { engine.sendImage(id, uri, text); return null; });
+    }
+
+    private File photoFile;
+
+    /** Tira uma foto com a câmera e manda para o contato. */
+    @PluginMethod
+    public void sendImageFromCamera(PluginCall call) {
+        if (engine == null) { call.reject("Mensagens indisponíveis"); return; }
+        if (ContextCompat.checkSelfPermission(getContext(), Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED) {
+            getActivity().requestPermissions(new String[]{Manifest.permission.CAMERA}, 7706);
+            call.reject("Permita a câmera e toque de novo");
+            return;
+        }
+        try {
+            File dir = new File(getContext().getCacheDir(), "estoa-fotos");
+            dir.mkdirs();
+            photoFile = new File(dir, "foto.jpg");
+            Uri out = FileProvider.getUriForFile(getContext(), getContext().getPackageName() + ".fileprovider", photoFile);
+            Intent i = new Intent(MediaStore.ACTION_IMAGE_CAPTURE)
+                    .putExtra(MediaStore.EXTRA_OUTPUT, out)
+                    .addFlags(Intent.FLAG_GRANT_WRITE_URI_PERMISSION | Intent.FLAG_GRANT_READ_URI_PERMISSION);
+            startActivityForResult(call, i, "onPhotoTaken");
+        } catch (Exception e) {
+            call.reject("Câmera indisponível: " + e.getMessage());
+        }
+    }
+
+    @ActivityCallback
+    private void onPhotoTaken(PluginCall call, ActivityResult result) {
+        if (call == null) return;
+        File f = photoFile;
+        if (result.getResultCode() != android.app.Activity.RESULT_OK || f == null || f.length() == 0) {
+            call.resolve(cancelled());
+            return;
+        }
+        int id = call.getInt("id", -1);
+        String text = call.getString("text", null);
+        Uri uri = Uri.fromFile(f);
+        run(call, () -> {
+            try {
+                engine.sendImage(id, uri, text);
+            } finally {
+                // A foto original não fica no celular: só a versão no banco criptografado
+                f.delete();
+            }
+            return null;
+        });
+    }
+
+    private static JSObject cancelled() {
+        JSObject o = new JSObject();
+        o.put("cancelled", true);
+        return o;
+    }
+
+    @PluginMethod
+    public void image(PluginCall call) {
+        String g = call.getString("g", "");
+        String id = call.getString("id", "");
+        String type = call.getString("type", "image/jpeg");
+        run(call, () -> engine.image(g, id, type));
     }
 
     /** Registro para a pessoa copiar: último erro, linhas do Estoa e logcat do app. */

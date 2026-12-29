@@ -39,6 +39,7 @@ export interface Message {
   kind: 'text' | 'other';
   text?: string | null;
   attachments?: number;
+  images?: { g: string; id: string; type: string }[];
 }
 
 export interface Mailbox {
@@ -72,6 +73,9 @@ export interface MessagesPlugin {
   openBriar(): Promise<void>;
   qr(o: { text: string }): Promise<{ dataUrl: string }>;
   scan(o: { prompt?: string }): Promise<{ text: string | null }>;
+  sendImageFromGallery(o: { id: number; text?: string }): Promise<{ cancelled?: boolean }>;
+  sendImageFromCamera(o: { id: number; text?: string }): Promise<{ cancelled?: boolean }>;
+  image(o: { g: string; id: string; type: string }): Promise<{ ready: boolean; dataUrl?: string }>;
   debugLog(o: { logcat?: boolean }): Promise<{ crash?: string | null; recent: string; logcat: string }>;
   clearCrash(): Promise<void>;
   addListener(
@@ -131,6 +135,9 @@ function makeMock(): MessagesPlugin {
     async qr() {
       return { dataUrl: 'data:image/svg+xml;utf8,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><rect width="10" height="10" fill="white"/><rect x="1" y="1" width="3" height="3"/><rect x="6" y="1" width="3" height="3"/><rect x="1" y="6" width="3" height="3"/><rect x="5" y="5" width="2" height="2"/></svg>') };
     },
+    async sendImageFromGallery() { return { cancelled: true }; },
+    async sendImageFromCamera() { return { cancelled: true }; },
+    async image() { return { ready: false }; },
     async debugLog() { return { crash: null, recent: '(navegador)', logcat: '' }; },
     async clearCrash() {},
     async scan() { return { text: 'briar://bbbbdemooutrapessoa4wq3k2l7vjbqd5f6q2h7fxw4nqmyqw' }; },

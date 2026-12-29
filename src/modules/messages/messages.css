@@ -39,3 +39,13 @@
 .msg-chev { color: var(--dimmer); font-size: 22px; }
 .msg-log { max-height: 50vh; overflow: auto; background: var(--card); border-radius: 12px; padding: 10px; font-size: 11px; white-space: pre-wrap; word-break: break-word; user-select: text; }
 .msg-banner { background: #3a2a10; color: #ffcf7c; border-radius: 12px; padding: 10px 14px; text-align: left; font-size: 13px; }
+.msg-emoji-btn { font-size: 22px; width: 44px; height: 44px; border-radius: 12px; flex: none; }
+.msg-emoji-btn.on { background: var(--card-hi); }
+.msg-emojis { display: grid; grid-template-columns: repeat(auto-fill, minmax(40px, 1fr)); gap: 2px; max-height: 32vh; overflow-y: auto; background: var(--card); border-radius: 12px; padding: 6px; }
+.msg-emoji { font-size: 24px; height: 40px; border-radius: 8px; }
+.msg-emoji:active { background: var(--card-hi); }
+.msg-img { display: block; max-width: 100%; width: 240px; border-radius: 10px; margin-bottom: 4px; }
+.msg-img.wait { height: 120px; background: var(--card-hi); color: var(--dim); display: grid; place-items: center; font-size: 12px; }
+.msg-full { position: fixed; inset: 0; z-index: 30; background: rgba(0,0,0,0.92); display: grid; place-items: center; }
+.msg-full img { max-width: 100%; max-height: 100%; object-fit: contain; }
+.msg-emoji-btn:disabled { opacity: 0.4; }
