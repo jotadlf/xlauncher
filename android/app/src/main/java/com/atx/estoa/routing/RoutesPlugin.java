@@ -241,8 +241,8 @@ public class RoutesPlugin extends Plugin {
                         if (f.exists()) f.delete();
                         if (part.renameTo(f)) {
                             // O mesmo pedaço no outro lugar (celular/cartão) sai
-                            for (File sd : Storage.all(getContext(), SUB)) {
-                                File o = new File(sd, name);
+                            for (File where : Storage.all(getContext(), SUB)) {
+                                File o = new File(where, name);
                                 if (!o.equals(f) && o.exists()) o.delete();
                             }
                             j.put("done", true);
