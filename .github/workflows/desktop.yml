@@ -1,0 +1,58 @@
+name: Build PC (Linux)
+
+on:
+  push:
+    branches: [ main, estoa-pc ]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  linux:
+    # 22.04: o .deb roda no Linux Mint 21 e 22.
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Dependências do sistema
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev build-essential libxdo-dev libssl-dev \
+            libayatana-appindicator3-dev librsvg2-dev file patchelf
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '24'
+          cache: npm
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+
+      - name: Build
+        run: |
+          npm ci
+          npx tauri build
+
+      - name: Juntar instaladores
+        run: |
+          mkdir out
+          cp src-tauri/target/release/bundle/deb/*.deb out/Estoa-pc.deb
+          cp src-tauri/target/release/bundle/appimage/*.AppImage out/Estoa-pc.AppImage
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Estoa-pc
+          path: out/*
+
+      - uses: softprops/action-gh-release@v2
+        if: github.ref == 'refs/heads/main'
+        with:
+          tag_name: pc-v0.1.${{ github.run_number }}
+          name: Estoa PC 0.1.${{ github.run_number }}
+          prerelease: true
+          body: "Estoa para PC (Linux). Instale o .deb ou rode o .AppImage."
+          files: out/*

@@ -58,6 +58,26 @@ adb install -r Estoa.apk
 
 Depois: Configurações > Apps > Apps padrão > Tela inicial > Estoa (ou engrenagem do Estoa > Usar como tela inicial).
 
+## Estoa para PC (Linux Mint)
+
+Mesmo código React, empacotado com Tauri (`src-tauri/`). No PC as abas são **PASTAS · APARELHOS · OFFLINE**:
+
+- PASTAS: pastas do Syncthing deste PC. Enviar e receber, só enviar ou só receber; histórico de apagados; com quais aparelhos compartilha; aceitar pastas que o celular oferece. Botão **Criar pasta Estoa** (`~/Estoa`): dados do próprio app, sincronizados com o celular.
+- APARELHOS: ID deste PC (copiar), aceitar ou adicionar o celular, pausar, remover.
+- OFFLINE: Biblioteca, Mapas e Mensagens (etapas 3 a 5).
+
+Usa o Syncthing que já roda no PC (API em 127.0.0.1, chave lida do `config.xml`). Nada sai do computador.
+
+Instalar: baixe `Estoa-pc.deb` em **Releases** (tag `pc-v…`) e rode:
+
+```bash
+sudo apt install ./Estoa-pc.deb
+```
+
+Ou, sem instalar: `chmod +x Estoa-pc.AppImage && ./Estoa-pc.AppImage`.
+
+Desenvolver: `npm run desktop` (precisa de Rust e `libwebkit2gtk-4.1-dev`).
+
 ## Chave de assinatura
 
 A chave **nunca** vai para o repositório. Sem chave configurada, o CI assina com uma chave temporária: para atualizar, desinstale a versão anterior antes.

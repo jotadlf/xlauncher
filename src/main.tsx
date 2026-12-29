@@ -1,10 +1,15 @@
-import { StrictMode } from 'react';
+import { StrictMode, Suspense, lazy } from 'react';
 import { createRoot } from 'react-dom/client';
-import App from './App';
+import { isDesktop } from './platform';
 import './styles.css';
+
+// Celular: tela inicial (launcher). PC (Tauri): pastas, aparelhos e módulos offline.
+const Root = isDesktop ? lazy(() => import('./desktop/DesktopApp')) : lazy(() => import('./App'));
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
-    <App />
+    <Suspense fallback={null}>
+      <Root />
+    </Suspense>
   </StrictMode>,
 );
