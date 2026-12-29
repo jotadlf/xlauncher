@@ -147,7 +147,8 @@ public class MapsPlugin extends Plugin {
         long total = 0;
         long updated = 0;
         for (int i = 0; i < maps.length(); i++) {
-            JSObject o = JSObject.fromJSONObject(maps.optJSONObject(i));
+            org.json.JSONObject o = maps.optJSONObject(i);
+            if (o == null) continue;
             total += o.optLong("size");
             updated = Math.max(updated, o.optLong("updated"));
         }

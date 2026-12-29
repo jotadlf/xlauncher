@@ -11,8 +11,10 @@ on:
       so:
         description: 'Só estes ids, separados por vírgula (vazio = todos)'
         default: ''
+  # só ao abrir o PR que muda esta lista (cada push no PR não refaz tudo)
   pull_request:
-    paths: [ '.github/workflows/mapas.yml' ]
+    types: [ opened, reopened ]
+    paths: [ '.github/workflows/mapas.yml', 'src/modules/maps/catalogo.ts' ]
 
 permissions:
   contents: write
