@@ -9,7 +9,7 @@ on:
   workflow_dispatch:
   push:
     branches: [ estoa-pc-06 ]
-    paths: [ '.github/workflows/briar-pc.yml', 'pc/briar-estoa/**', 'android/app/src/main/java/com/atx/estoa/messages/EstoaRules.java' ]
+    paths: [ '.github/workflows/briar-pc.yml', 'pc/**', 'android/app/src/main/java/com/atx/estoa/messages/EstoaRules.java', 'android/app/src/main/java/com/atx/estoa/routing/OfflineRouter.java' ]
 
 permissions:
   contents: write
@@ -51,6 +51,18 @@ jobs:
           mkdir -p out/estoa-briar
           jlink --add-modules "$MODS" --strip-debug --no-header-files --no-man-pages --compress=zip-9 --output out/estoa-briar/jre
           cp "$JAR" out/estoa-briar/briar-headless.jar
+          # Rotas sem internet: BRouter (MIT, submódulo android/brouter) + OfflineRouter do Android
+          mkdir -p rotas-out
+          find android/brouter/brouter-util/src/main/java android/brouter/brouter-codec/src/main/java \
+               android/brouter/brouter-expressions/src/main/java android/brouter/brouter-mapaccess/src/main/java \
+               android/brouter/brouter-core/src/main/java -name '*.java' > rotas-src.txt
+          echo android/app/src/main/java/com/atx/estoa/routing/OfflineRouter.java >> rotas-src.txt
+          echo pc/rotas/Cli.java >> rotas-src.txt
+          javac --release 11 -encoding UTF-8 -nowarn -d rotas-out @rotas-src.txt
+          jar cf out/estoa-briar/estoa-rotas.jar -C rotas-out .
+          mkdir -p out/estoa-briar/brouter
+          cp android/app/src/main/assets/brouter/lookups.dat android/app/src/main/assets/brouter/*.brf out/estoa-briar/brouter/
+          git -C android/brouter rev-parse HEAD > out/estoa-briar/BROUTER_COMMIT
           echo 3 > out/estoa-briar/ESTOA_API
           out/estoa-briar/jre/bin/java -jar out/estoa-briar/briar-headless.jar --help | head -5
           git -C android/briar rev-parse HEAD > out/estoa-briar/BRIAR_COMMIT
@@ -64,7 +76,7 @@ jobs:
           name: Motor das Mensagens (PC) 3
           prerelease: true
           make_latest: false
-          body: "Núcleo do Briar (briar-headless, GPLv3) com as Mensagens do Estoa (imagens, grupos, foto de perfil, apagar e editar) e Java mínimo, para o Estoa no PC. Usado por scripts/fetch-briar.sh."
+          body: "Núcleo do Briar (briar-headless, GPLv3) com as Mensagens do Estoa, rotas offline (BRouter, MIT) (imagens, grupos, foto de perfil, apagar e editar) e Java mínimo, para o Estoa no PC. Usado por scripts/fetch-briar.sh."
           files: |
             estoa-briar-pc.tar.gz
             estoa-briar-pc.tar.gz.sha256

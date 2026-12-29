@@ -1,5 +1,6 @@
 import { Capacitor, registerPlugin } from '@capacitor/core';
 import { isDesktop } from '../../platform';
+import { desktopRoutes } from '../../native/desktop';
 
 /**
  * Rotas sem internet (BRouter, no Android: routing/RoutesPlugin.java).
@@ -48,9 +49,9 @@ export interface RoutesPlugin {
   route(opts: { from: { lat: number; lon: number }; to: { lat: number; lon: number }; profile: Perfil }): Promise<RouteResult>;
 }
 
-/** Por enquanto só no Android (o PC copia depois). */
-export const routesSupported = Capacitor.isNativePlatform() && !isDesktop;
-export const Routes = registerPlugin<RoutesPlugin>('Routes');
+/** Android: plugin Java. PC: Rust + BRouter no Java do Estoa (src-tauri/src/routes.rs). */
+export const routesSupported = Capacitor.isNativePlatform() || isDesktop;
+export const Routes: RoutesPlugin = isDesktop ? desktopRoutes : registerPlugin<RoutesPlugin>('Routes');
 
 export interface PacoteRotas {
   id: string;

@@ -304,11 +304,9 @@ function ContactList(p: { status: MsgStatus; tick: number; onOpen: (c: Contact) 
           <button className="msg-icon" data-nav aria-label="Adicionar contato" title="Adicionar contato" onClick={p.onAdd}>
             💬<span className="msg-plus">+</span>
           </button>
-          {!isDesktop && (
-            <button className="msg-icon" data-nav aria-label="Novo grupo" title="Novo grupo" onClick={p.onNewGroup}>
-              👥<span className="msg-plus">+</span>
-            </button>
-          )}
+          <button className="msg-icon" data-nav aria-label="Novo grupo" title="Novo grupo" onClick={p.onNewGroup}>
+            👥<span className="msg-plus">+</span>
+          </button>
           {contacts.some((c) => c.loc) && (
             <button className="msg-icon" data-nav aria-label="Ver todos no mapa" title={`Ver todos no mapa (${contacts.filter((c) => c.loc).length})`} onClick={openAllOnMap}>
               🗺️
@@ -1366,16 +1364,14 @@ function More() {
           <span className="msg-dim msg-small">A foto vai para todos os seus contatos pelo Briar.</span>
         </span>
       </div>
-      {!isDesktop && (
-        <div className="msg-actions">
-          <button className="msg-btn ghost" data-nav disabled={busy} onClick={() => pickPhoto('gallery')}>{avatar ? 'Trocar foto' : 'Escolher foto'}</button>
-          <button className="msg-btn ghost" data-nav disabled={busy} onClick={() => pickPhoto('camera')}>Tirar foto</button>
-        </div>
-      )}
+      <div className="msg-actions">
+        <button className="msg-btn ghost" data-nav disabled={busy} onClick={() => pickPhoto('gallery')}>{avatar ? 'Trocar foto' : 'Escolher foto'}</button>
+        {!isDesktop && <button className="msg-btn ghost" data-nav disabled={busy} onClick={() => pickPhoto('camera')}>Tirar foto</button>}
+      </div>
       {busy && <p className="msg-dim msg-small">Preparando a foto…</p>}
       {err && <p className="msg-err">{err}</p>}
-      <div className="msg-section">Segundo plano</div>
-      {battery ? (
+      {!isDesktop && <div className="msg-section">Segundo plano</div>}
+      {isDesktop ? null : battery ? (
         <p className="msg-dim">O Android não vai pausar as mensagens. ✓</p>
       ) : (
         <>
@@ -1385,7 +1381,7 @@ function More() {
       )}
       <LogSection />
       <div className="msg-section">Trancar</div>
-      <p className="msg-dim">Desliga o Tor e tranca as mensagens. O Estoa reinicia e pede a senha na próxima vez.</p>
+      <p className="msg-dim">{isDesktop ? 'Desliga o Tor e tranca o Bunker. Para abrir de novo, digite a senha.' : 'Desliga o Tor e tranca as mensagens. O Estoa reinicia e pede a senha na próxima vez.'}</p>
       <button className="msg-btn ghost" data-nav onClick={() => Messages.shutdown()}>Desligar e trancar</button>
       <p className="msg-dim">O botão de pânico fica na tela inicial.</p>
     </div>

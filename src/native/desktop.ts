@@ -5,6 +5,7 @@ import type { MapsPlugin } from '../modules/maps/native';
 import type { LibraryBackend } from './library';
 import type { MessagesPlugin } from './messages';
 import type { StockPlugin } from './stock';
+import type { RoutesPlugin } from '../modules/maps/routes';
 
 /**
  * Estoa para PC (Tauri): as mesmas interfaces dos plugins Android,
@@ -35,6 +36,9 @@ export const desktopMaps: MapsPlugin = {
   remove: async (o) => ({ removed: await invoke<boolean>('maps_remove', { id: o?.id ?? null }) }),
   download: async (o) => ({ id: await invoke<number>('maps_download', { url: o.url, id: o.id ?? null }) }),
   cancelDownload: () => invoke('maps_cancel'),
+  downloadMany: (o) => invoke('maps_download_many', { id: o.id, items: o.items }),
+  cancelMany: () => invoke('maps_cancel_many'),
+  pickFolder: async (o) => ({ changed: await invoke<boolean>('maps_pick_folder', { reset: o?.reset ?? false }) }),
   pickFile: async () => {
     try {
       return await invoke<{ size: number; id: string }>('maps_pick_file');
@@ -69,14 +73,20 @@ export const desktopLibrary: LibraryBackend = {
   cancelDownload: (o) => invoke('library_cancel_download', { id: o.id }),
 };
 
-/** Mensagens: núcleo do Briar para PC (src-tauri/src/messages.rs). Sem caixa postal, câmera e GPS. */
+/**
+ * Mensagens no PC: núcleo do Briar (briar-headless) com as Mensagens do Estoa
+ * dentro (pc/briar-estoa/EstoaEngine.java, mesma lógica do Android). A senha,
+ * a trava e o pânico ficam em src-tauri/src/messages.rs. O PC não tem câmera,
+ * GPS nem caixa postal.
+ */
 function makeDesktopMessages(): MessagesPlugin {
-  type Ev = { what: string; contactId?: number; state?: string };
+  type Ev = { what: string; contactId?: number; state?: string; group?: string };
   const listeners = new Set<(ev: Ev) => void>();
   const fire = (ev: Ev) => listeners.forEach((l) => l(ev));
   let ws: WebSocket | null = null;
   let timer: number | undefined;
   let lastState = '';
+  const call = <T,>(method: string, args?: Record<string, unknown>) => invoke<T>('msg_call', { method, args: args ?? {} });
 
   const connect = async () => {
     if (ws && ws.readyState <= 1) return;
@@ -84,26 +94,14 @@ function makeDesktopMessages(): MessagesPlugin {
       const e = await invoke<{ url: string; token: string }>('msg_events');
       if (!e.token) return;
       ws = new WebSocket(e.url);
-      ws.onopen = () => {
-        ws?.send(e.token);
-        // Posições que chegaram antes de a tela ligar (ou com o Estoa fechado)
-        invoke<{ contacts: { id: number }[] }>('msg_contacts')
-          .then((r) => Promise.all(r.contacts.map((c) => invoke('msg_received', { id: c.id }).catch(() => {}))))
-          .then(() => fire({ what: 'contacts' }))
-          .catch(() => {});
-      };
+      ws.onopen = () => ws?.send(e.token);
       ws.onmessage = (m) => {
         try {
-          const d = JSON.parse(String(m.data)) as { name?: string; data?: { contactId?: number; text?: string | null } };
+          const d = JSON.parse(String(m.data)) as { name?: string; data?: { what?: string; contactId?: number; group?: string } };
           const n = d.name ?? '';
-          const cid = d.data?.contactId;
-          // Posição de quem compartilha: guarda e apaga a anterior antes de avisar a tela
-          if (n === 'ConversationMessageReceivedEvent' && cid != null && d.data?.text?.startsWith('📍 Estoa ·')) {
-            invoke('msg_received', { id: cid })
-              .catch(() => {})
-              .finally(() => fire({ what: 'contacts', contactId: cid }));
-          } else if (/Message|MessagesSent|MessagesAcked/.test(n)) fire({ what: 'message', contactId: cid });
-          else fire({ what: 'contacts', contactId: d.data?.contactId });
+          // Avisos das Mensagens do Estoa (mesmos nomes do Android); os do núcleo só servem de reforço
+          if (n === 'EstoaChanged' && d.data?.what) fire({ what: d.data.what, contactId: d.data.contactId, group: d.data.group });
+          else if (/MessagesSent|MessagesAcked/.test(n)) fire({ what: 'sent', contactId: d.data?.contactId });
         } catch {
           /* ignora */
         }
@@ -132,7 +130,7 @@ function makeDesktopMessages(): MessagesPlugin {
   };
 
   const unsupported = (what: string) => async () => {
-    throw new Error(what + ' ainda não existe no Estoa para PC.');
+    throw new Error(what);
   };
 
   return {
@@ -140,53 +138,61 @@ function makeDesktopMessages(): MessagesPlugin {
     createAccount: (o) => invoke('msg_create_account', { name: o.name, password: o.password }),
     signIn: (o) => invoke('msg_sign_in', { password: o.password }),
     shutdown: () => invoke('msg_shutdown'),
-    profile: () => invoke('msg_profile'),
-    contacts: () => invoke('msg_contacts'),
-    addContact: (o) => invoke('msg_add_contact', { link: o.link, alias: o.alias }),
-    removePending: (o) => invoke('msg_remove_pending', { id: o.id }),
-    removeContact: (o) => invoke('msg_remove_contact', { id: o.id }),
-    clearChat: (o) => invoke('msg_clear_chat', { id: o.id }),
-    renameContact: (o) => invoke('msg_rename_contact', { id: o.id, alias: o.alias }),
-    messages: (o) => invoke('msg_messages', { id: o.id }),
-    setOpen: (o) => invoke('msg_set_open', { id: o.id }),
-    send: (o) => invoke('msg_send', { id: o.id, text: o.text }),
+    profile: () => call('profile'),
+    contacts: () => call('contacts'),
+    addContact: (o) => call('addContact', { link: o.link, alias: o.alias }),
+    removePending: (o) => call('removePending', { id: o.id }),
+    removeContact: (o) => call('removeContact', { id: o.id }),
+    clearChat: (o) => call('clearChat', { id: o.id }),
+    renameContact: (o) => call('renameContact', { id: o.id, alias: o.alias }),
+    messages: (o) => call('messages', { id: o.id }),
+    setOpen: noop, // as recebidas viram lidas ao abrir a conversa (messages)
+    send: (o) => call('send', { id: o.id, text: o.text }),
     mailbox: async () => ({ paired: false }),
-    pairMailbox: unsupported('A caixa postal'),
+    pairMailbox: unsupported('A caixa postal ainda não existe no Estoa'),
     unpairMailbox: noop,
     askNotifications: noop,
     batteryInfo: async () => ({ ignoring: true }),
     askBattery: noop,
-    openBriar: unsupported('Abrir o app Briar'),
+    openBriar: unsupported('Abrir o app Briar só no celular'),
     qr: async (o) => ({ dataUrl: await invoke<string>('sync_qr', { text: o.text }) }),
     scan: async () => ({ text: await invoke<string | null>('qr_scan_image') }), // PC: QR de uma imagem
     // O PC não tem GPS: só recebe e mostra a localização de quem compartilha
-    startSharing: unsupported('Mandar a sua localização (o PC não tem GPS)'),
+    startSharing: unsupported('O PC não tem GPS para mandar a sua localização'),
     stopSharing: noop,
     sendLocationNow: noop,
-    sendImageFromGallery: (o) =>
-      o.avatar ? unsupported('Foto de perfil')() : invoke('msg_send_image', { id: o.id, text: o.text ?? null }),
-    sendImageFromCamera: unsupported('Tirar foto (o PC não tem câmera)'),
-    image: (o) => invoke('msg_image', { g: o.g, id: o.id, kind: o.type }),
-    // Grupos e foto de perfil: primeiro no Android; o PC copia depois
-    groups: async () => ({ groups: [], invitations: [] }),
-    createGroup: unsupported('Criar grupo'),
-    inviteToGroup: unsupported('Convidar para o grupo'),
-    invitable: async () => ({ contacts: [] }),
-    answerInvite: unsupported('Responder convite de grupo'),
-    groupMessages: unsupported('Grupos'),
-    sendGroup: unsupported('Grupos'),
-    leaveGroup: unsupported('Grupos'),
+    sendImageFromGallery: (o) => invoke('msg_send_image', { id: o.id, text: o.text ?? null, avatar: !!o.avatar }),
+    sendImageFromCamera: unsupported('O PC não tem câmera'),
+    image: (o) => call('image', { g: o.g, id: o.id, type: o.type }),
+    groups: () => call('groups'),
+    createGroup: (o) => call('createGroup', { name: o.name, contacts: o.contacts }),
+    inviteToGroup: (o) => call('inviteToGroup', { group: o.group, contacts: o.contacts }),
+    invitable: (o) => call('invitable', { group: o.group }),
+    answerInvite: (o) => call('answerInvite', { contactId: o.contactId, group: o.group, accept: o.accept }),
+    groupMessages: (o) => call('groupMessages', { group: o.group }),
+    sendGroup: (o) => call('sendGroup', { group: o.group, text: o.text }),
+    leaveGroup: (o) => call('leaveGroup', { group: o.group }),
     setOpenGroup: noop,
-    deleteMessage: unsupported('Apagar uma mensagem'),
-    editMessage: unsupported('Editar mensagem'),
-    groupLink: unsupported('Convidar para o grupo'),
-    resetGroupLink: noop,
-    joinGroup: unsupported('Entrar em grupo'),
+    deleteMessage: (o) => call('deleteMessage', { id: o.id, msg: o.msg, all: o.all }),
+    editMessage: (o) => call('editMessage', { id: o.id, msg: o.msg, text: o.text }),
+    groupLink: (o) => call('groupLink', { group: o.group }),
+    resetGroupLink: (o) => call('resetGroupLink', { group: o.group }),
+    joinGroup: (o) => call('joinGroup', { code: o.code }),
     debugLog: () => invoke('msg_debug_log'),
     clearCrash: noop,
-    panic: unsupported('Apagar tudo'),
+    // No PC o pânico apaga só as Mensagens (decisão dele)
+    panic: async (o) => {
+      await invoke('msg_panic', { confirm: o.confirm });
+      fire({ what: 'state', state: 'no_account' });
+    },
     setSecure: noop,
-    copy: (o) => navigator.clipboard.writeText(o.text),
+    // Copia e limpa a área de transferência depois de 60 s (se ainda for o mesmo texto)
+    copy: async (o) => {
+      await navigator.clipboard.writeText(o.text);
+      window.setTimeout(() => {
+        navigator.clipboard.readText().then((t) => { if (t === o.text) navigator.clipboard.writeText(''); }).catch(() => {});
+      }, 60_000);
+    },
     addListener: (async (_event: string, fn: (ev: Ev) => void) => {
       listeners.add(fn);
       if (!timer) {
@@ -207,6 +213,15 @@ function makeDesktopMessages(): MessagesPlugin {
 }
 
 export const desktopMessages = makeDesktopMessages();
+
+/** Rotas sem internet: BRouter no Java do Estoa (src-tauri/src/routes.rs). */
+export const desktopRoutes: RoutesPlugin = {
+  info: () => invoke('routes_info'),
+  download: (o) => invoke('routes_download', { id: o.id, files: o.files }),
+  cancelDownload: () => invoke('routes_cancel'),
+  remove: (o) => invoke('routes_remove', { names: o.names ?? null }),
+  route: (o) => invoke('routes_route', { from: o.from, to: o.to, profile: o.profile }),
+};
 
 /** Estoque: arquivo estoque-<aparelho>.json na pasta do Estoa (src-tauri/src/stock.rs). */
 export const desktopStock: StockPlugin = {

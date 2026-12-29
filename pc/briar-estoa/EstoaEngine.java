@@ -31,6 +31,11 @@ import org.briarproject.bramble.api.event.EventListener;
 import org.briarproject.bramble.api.identity.Author;
 import org.briarproject.bramble.api.identity.IdentityManager;
 import org.briarproject.bramble.api.identity.LocalAuthor;
+import org.briarproject.bramble.api.plugin.LanTcpConstants;
+import org.briarproject.bramble.api.plugin.Plugin;
+import org.briarproject.bramble.api.plugin.PluginManager;
+import org.briarproject.bramble.api.plugin.TorConstants;
+import org.briarproject.bramble.api.plugin.TransportId;
 import org.briarproject.bramble.api.plugin.event.ContactConnectedEvent;
 import org.briarproject.bramble.api.plugin.event.ContactDisconnectedEvent;
 import org.briarproject.bramble.api.settings.Settings;
@@ -164,6 +169,7 @@ public final class EstoaEngine implements EventListener {
 	private final GroupInvitationManager groupInvitationManager;
 	private final GroupInvitationFactory groupInvitationFactory;
 	private final SettingsManager settingsManager;
+	private final PluginManager pluginManager;
 	private final WebSocketController webSocketController;
 	private final ObjectMapper mapper;
 	private final Clock clock;
@@ -178,7 +184,7 @@ public final class EstoaEngine implements EventListener {
 			ConnectionRegistry connectionRegistry, AvatarManager avatarManager,
 			PrivateGroupManager privateGroupManager, PrivateGroupFactory privateGroupFactory,
 			GroupMessageFactory groupMessageFactory, GroupInvitationManager groupInvitationManager,
-			GroupInvitationFactory groupInvitationFactory, SettingsManager settingsManager,
+			GroupInvitationFactory groupInvitationFactory, SettingsManager settingsManager, PluginManager pluginManager,
 			WebSocketController webSocketController, ObjectMapper mapper, Clock clock, EventBus eventBus) {
 		this.identityManager = identityManager;
 		this.contactManager = contactManager;
@@ -196,6 +202,7 @@ public final class EstoaEngine implements EventListener {
 		this.groupInvitationManager = groupInvitationManager;
 		this.groupInvitationFactory = groupInvitationFactory;
 		this.settingsManager = settingsManager;
+		this.pluginManager = pluginManager;
 		this.webSocketController = webSocketController;
 		this.mapper = mapper;
 		this.clock = clock;
@@ -233,6 +240,7 @@ public final class EstoaEngine implements EventListener {
 
 	public Object call(String m, JsonNode a) throws Exception {
 		switch (m) {
+			case "net": return net();
 			case "profile": return profile();
 			case "contacts": return contacts();
 			case "addContact": addContact(str(a, "link"), str(a, "alias")); return ok();
@@ -367,6 +375,21 @@ public final class EstoaEngine implements EventListener {
 				}
 		}
 		return out;
+	}
+
+	// ---------- Rede ----------
+
+	/** Estado do Tor e do Wi-Fi local (ACTIVE, ENABLING, INACTIVE, DISABLED...). */
+	public JSObject net() {
+		JSObject o = new JSObject();
+		o.put("tor", pluginState(TorConstants.ID));
+		o.put("wifi", pluginState(LanTcpConstants.ID));
+		return o;
+	}
+
+	private String pluginState(TransportId id) {
+		Plugin p = pluginManager.getPlugin(id);
+		return p == null ? "NONE" : p.getState().name();
 	}
 
 	// ---------- Perfil e contatos ----------
@@ -1248,6 +1271,8 @@ public final class EstoaEngine implements EventListener {
 			changed("message");
 		} else if (e instanceof MessagesSentEvent || e instanceof MessagesAckedEvent) {
 			changed("sent");
+		} else if (e instanceof org.briarproject.bramble.api.plugin.event.TransportStateEvent) {
+			changed("state");
 		}
 	}
 

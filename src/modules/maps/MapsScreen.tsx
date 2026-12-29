@@ -7,7 +7,6 @@ import { Messages } from '../../native/messages';
 import './maps.css';
 import { Sheet, SheetItem } from '../../components/Sheet';
 import { isNative, Maps, mapsOf, watchLocation, type BulkState, type DownloadState, type Fix, type MapFile, type MapInfo, type StorageInfo } from './native';
-import { isDesktop } from '../../platform';
 import { buildStyle, transformRequest, registerLocalMaps } from './mapSource';
 import catalogo, { urlDoMapa, type MapaCatalogo } from './catalogo';
 import { loadPoints, loadView, savePoints, saveView, type SavedPoint } from './storage';
@@ -88,6 +87,15 @@ export default function MapsScreen({ onClose }: { onClose: () => void }) {
   const chooseStorage = async (card: boolean) => {
     try {
       await Maps.setStorage!({ card });
+      await refresh();
+    } catch (e) {
+      setError(String((e as Error).message ?? e));
+    }
+  };
+
+  const chooseFolder = async (reset: boolean) => {
+    try {
+      await Maps.pickFolder!({ reset });
       await refresh();
     } catch (e) {
       setError(String((e as Error).message ?? e));
@@ -178,9 +186,10 @@ export default function MapsScreen({ onClose }: { onClose: () => void }) {
           onPick={pick}
           bulk={bulk}
           storage={info?.storage}
-          onBulk={isNative && !isDesktop ? startBulk : undefined}
+          onBulk={isNative ? startBulk : undefined}
           onCancelBulk={() => Maps.cancelMany!().then(refresh)}
           onStorage={chooseStorage}
+          onFolder={Maps.pickFolder ? chooseFolder : undefined}
           routes={routesSupported ? { files: rfiles, download: rdl, onDownload: startRoutes, onRemove: removeRoutes, onCancel: () => Routes.cancelDownload().then(refresh) } : undefined}
         />
       )}
@@ -206,6 +215,7 @@ function Catalog(p: {
   onBulk?: (items: MapaCatalogo[]) => void;
   onCancelBulk: () => void;
   onStorage: (card: boolean) => void;
+  onFolder?: (reset: boolean) => void;
 }) {
   const [confirm, setConfirm] = useState<string | null>(null);
   const have = new Map(p.files.map((f) => [f.id, f]));
@@ -255,7 +265,7 @@ function Catalog(p: {
         {total > 0 && ` No aparelho: ${mb(total)}.`}
       </div>
       {p.error && <div className="warn">{p.error}</div>}
-      {p.storage && <StoragePick s={p.storage} onPick={p.onStorage} />}
+      {p.storage && <StoragePick s={p.storage} onPick={p.onStorage} onFolder={p.onFolder} />}
       {p.routes && <RoutePacks {...p.routes} busy={!!dl} />}
       {GRUPOS.map((g) => (
         <div key={g} className="field">
@@ -286,7 +296,20 @@ function Catalog(p: {
 }
 
 /** Celular ou cartão microSD (só aparece a escolha com cartão no celular). */
-function StoragePick({ s, onPick }: { s: StorageInfo; onPick: (card: boolean) => void }) {
+function StoragePick({ s, onPick, onFolder }: { s: StorageInfo; onPick: (card: boolean) => void; onFolder?: (reset: boolean) => void }) {
+  // PC: a pasta escolhida faz o papel do cartão microSD
+  if (s.folder !== undefined && onFolder)
+    return (
+      <div className="field">
+        <div className="section">PASTA DOS MAPAS E ROTAS</div>
+        <div className="row-sub">{s.folder} · {mb(s.phoneFree)} livres</div>
+        <div className="maps-route-modes">
+          <button className="maps-chip" data-nav onClick={() => onFolder(false)}>Escolher outra pasta</button>
+          {!s.defaultFolder && <button className="maps-chip" data-nav onClick={() => onFolder(true)}>Voltar à pasta do Estoa</button>}
+        </div>
+        <div className="row-sub">O que já baixou continua onde está. Dá para usar um HD externo ou outro SSD.</div>
+      </div>
+    );
   if (!s.hasCard)
     return <div className="row-sub pad">Espaço livre no celular: {mb(s.phoneFree)}. Com um cartão microSD, dá para guardar os mapas e as rotas nele.</div>;
   return (

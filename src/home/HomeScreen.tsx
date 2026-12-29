@@ -93,7 +93,7 @@ export function HomeScreen(p: Props) {
         {!p.desktop && <IconButton icon={<AppIcon spec={systemIcons.games} />} label="Jogos" onClick={p.onGames} />}
         {!p.desktop && <IconButton icon={<AppIcon spec={systemIcons.apps} />} label="Apps" onClick={p.onAllApps} />}
         <IconButton icon={<AppIcon spec={systemIcons.settings} />} label="Opções" onClick={p.onSettings} />
-        {!p.desktop && <IconButton icon={<AppIcon spec={systemIcons.panic} />} label="Pânico" onClick={() => setPanic(true)} />}
+        <IconButton icon={<AppIcon spec={systemIcons.panic} />} label="Pânico" onClick={() => setPanic(true)} />
       </nav>
       {panic && <PanicSheet onClose={() => setPanic(false)} />}
     </div>

@@ -39,6 +39,9 @@ export interface StorageInfo {
   card: boolean;
   phoneFree: number;
   cardFree?: number;
+  /** PC: pasta dos novos mapas e rotas (no lugar do cartão microSD) */
+  folder?: string;
+  defaultFolder?: boolean;
 }
 
 export interface BulkState {
@@ -66,10 +69,12 @@ export interface MapsPlugin {
   remove(opts?: { id?: string }): Promise<{ removed: boolean }>;
   download(opts: { url: string; id?: string; mobileData?: boolean }): Promise<{ id: number }>;
   cancelDownload(): Promise<void>;
-  /** Só Android. */
+  /** Android e PC. */
   downloadMany?(opts: { id: string; items: { id: string; url: string }[]; mobileData?: boolean }): Promise<void>;
   cancelMany?(): Promise<void>;
   setStorage?(opts: { card: boolean }): Promise<StorageInfo>;
+  /** Só PC: escolhe a pasta dos mapas e rotas; reset volta à pasta do Estoa. */
+  pickFolder?(opts?: { reset?: boolean }): Promise<{ changed: boolean }>;
   pickFile(): Promise<{ size: number; id?: string }>;
   read(opts: { offset: number; length: number; id?: string }): Promise<{ data: string }>;
   startLocation(): Promise<{ gps: boolean; network: boolean }>;

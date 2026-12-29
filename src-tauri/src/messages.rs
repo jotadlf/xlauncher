@@ -5,10 +5,14 @@
 //! A conta, as chaves e as conversas ficam em ~/.local/share/com.atx.estoa/briar,
 //! criptografadas pela senha. A API do núcleo escuta só em 127.0.0.1:7010.
 //!
-//! Mesma interface do plugin Android (src/native/messages.ts): conta, contatos
-//! por link, conversas com imagens (anexos do Briar), apagar mensagens e ver a
-//! localização que o contato manda. A parte que a API padrão do briar-headless
-//! não tem vem da extensão do Estoa (pc/briar-estoa, rotas /v1/estoa/...).
+//! Mesma interface do plugin Android (src/native/messages.ts). As conversas,
+//! grupos, foto de perfil, apagar/editar e a localização recebida rodam dentro
+//! do núcleo (pc/briar-estoa/EstoaEngine.java, a mesma lógica do Android), pela
+//! rota /v1/estoa/call. Aqui fica o que é do PC: ligar o núcleo, a senha do
+//! Estoa (regra, tentativas limitadas, trava a cada 24 h) e o pânico.
+//!
+//! Nada das conversas vai para o disco fora do banco cifrado: o registro do
+//! núcleo só guarda avisos e é apagado ao trancar e no pânico.
 
 use crate::settings::Settings;
 use std::{
@@ -28,7 +32,12 @@ pub const PORT: u16 = 7010;
 pub struct MsgState {
     child: Mutex<Option<Child>>,
     error: Mutex<Option<String>>,
+    /// Quando a senha foi aceita (relógio que não volta para trás)
+    unlocked: Mutex<Option<std::time::Instant>>,
 }
+
+/// Pedido dele: a senha é pedida de novo a cada 24 h (e sempre que o Estoa reabre).
+const RELOCK: Duration = Duration::from_secs(24 * 3600);
 
 fn base(app: &AppHandle) -> PathBuf {
     app.path().app_data_dir().expect("pasta de dados")
@@ -44,6 +53,11 @@ fn log_file(app: &AppHandle) -> PathBuf {
 }
 fn account_exists(app: &AppHandle) -> bool {
     data_dir(app).join("key").join("db.key").is_file()
+}
+
+/// O Java mínimo e o núcleo (extraídos do pacote na primeira vez). Também usado pelas rotas.
+pub fn runtime(app: &AppHandle) -> Result<(PathBuf, PathBuf), String> {
+    ensure_runtime(app)
 }
 
 /// Extrai o núcleo e o Java do pacote, uma vez por versão do pacote.
@@ -119,22 +133,6 @@ fn call(app: &AppHandle, method: &str, path: &str, body: Option<serde_json::Valu
     }
 }
 
-fn json(app: &AppHandle, method: &str, path: &str, body: Option<serde_json::Value>) -> Result<serde_json::Value, String> {
-    let (code, text) = call(app, method, path, body)?;
-    if code >= 400 {
-        let v: serde_json::Value = serde_json::from_str(&text).unwrap_or_default();
-        let msg = match v["error"].as_str() {
-            Some("INVALID_LINK") => "Link inválido.".to_string(),
-            Some("INVALID_PUBLIC_KEY") => "Link inválido.".to_string(),
-            Some("CONTACT_EXISTS") => format!("Essa pessoa já é seu contato ({}).", v["remoteAuthorName"].as_str().unwrap_or("")),
-            Some("PENDING_EXISTS") => "Esse contato já está esperando.".to_string(),
-            _ => format!("Erro {code}"),
-        };
-        return Err(msg);
-    }
-    Ok(serde_json::from_str(&text).unwrap_or(serde_json::Value::Null))
-}
-
 fn ready(app: &AppHandle) -> bool {
     call(app, "GET", "/contacts/add/link", None).map(|r| r.0 == 200).unwrap_or(false)
 }
@@ -149,10 +147,8 @@ fn spawn(app: &AppHandle, answers: String) -> Result<(), String> {
     let dir = data_dir(app);
     fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
     let log = log_file(app);
-    if fs::metadata(&log).map(|m| m.len() > 2_000_000).unwrap_or(false) {
-        let _ = fs::remove_file(&log);
-    }
-    let out = fs::OpenOptions::new().create(true).append(true).open(&log).map_err(|e| e.to_string())?;
+    // Registro novo a cada abertura, só com avisos (sem -v): nada das conversas
+    let out = fs::OpenOptions::new().create(true).write(true).truncate(true).open(&log).map_err(|e| e.to_string())?;
     let err = out.try_clone().map_err(|e| e.to_string())?;
     let mut child = Command::new(java)
         .arg("-Xmx512m")
@@ -160,7 +156,6 @@ fn spawn(app: &AppHandle, answers: String) -> Result<(), String> {
         .arg(jar)
         .arg(format!("--port={PORT}"))
         .arg(format!("--data-dir={}", dir.display()))
-        .arg("-v")
         .env_remove("JAVA_TOOL_OPTIONS")
         .stdin(Stdio::piped())
         .stdout(out)
@@ -201,10 +196,15 @@ fn wait_start(app: &AppHandle) -> Result<(), String> {
 }
 
 pub fn stop(app: &AppHandle) {
-    if let Some(mut c) = app.state::<MsgState>().child.lock().unwrap().take() {
+    let st = app.state::<MsgState>();
+    if let Some(mut c) = st.child.lock().unwrap().take() {
+        // Pede para o núcleo fechar direito (grava e fecha o banco); se não fechar, mata
         let _ = c.kill();
         let _ = c.wait();
     }
+    *st.unlocked.lock().unwrap() = None;
+    // O registro só serve enquanto está aberto
+    let _ = fs::remove_file(log_file(app));
 }
 
 fn log_tail(app: &AppHandle, n: u64) -> String {
@@ -216,13 +216,91 @@ fn log_tail(app: &AppHandle, n: u64) -> String {
     s
 }
 
-/// Estado do Tor lido do registro do núcleo.
-fn tor_state(app: &AppHandle) -> &'static str {
-    let t = log_tail(app, 200_000);
-    match t.rfind("Bootstrapped ") {
-        Some(i) if t[i..].starts_with("Bootstrapped 100") => "ACTIVE",
-        Some(_) => "ENABLING",
-        None => "ENABLING",
+// ---------- senha do Estoa ----------
+
+/// Regra dele (igual ao Android, EstoaRules.passwordProblem): 6 ou mais, com
+/// 2 números, 2 letras e 2 caracteres especiais.
+fn password_problem(pw: &str) -> Option<&'static str> {
+    if pw.chars().count() < 6 {
+        return Some("A senha precisa de 6 caracteres ou mais");
+    }
+    let (mut d, mut l, mut x) = (0, 0, 0);
+    for c in pw.chars() {
+        if c.is_numeric() {
+            d += 1;
+        } else if c.is_alphabetic() {
+            l += 1;
+        } else if !c.is_whitespace() && !c.is_control() {
+            x += 1;
+        }
+    }
+    if d < 2 || l < 2 || x < 2 {
+        return Some("A senha precisa de pelo menos 2 números, 2 letras e 2 caracteres especiais (como ! @ # $)");
+    }
+    None
+}
+
+/// Nome sem caracteres de controle e de direção, até 50 bytes (como o Briar).
+fn clean_name(s: &str) -> String {
+    let mut out = String::new();
+    for c in s.chars() {
+        let bad = c.is_control() || matches!(c as u32, 0x200B..=0x200F | 0x202A..=0x202E | 0x2066..=0x2069 | 0xFEFF);
+        let add = if bad { ' ' } else { c };
+        if out.len() + add.len_utf8() > 50 {
+            break;
+        }
+        out.push(add);
+    }
+    out.split_whitespace().collect::<Vec<_>>().join(" ")
+}
+
+/// Espera depois de errar a senha (igual ao Android): 3 erros livres, depois 30 s dobrando até 1 h.
+fn lockout_ms(fails: u32) -> u64 {
+    if fails < 3 {
+        return 0;
+    }
+    (30_000u64 << (fails - 3).min(7)).min(3_600_000)
+}
+
+fn lock_file(app: &AppHandle) -> PathBuf {
+    base(app).join("bloqueio.json")
+}
+
+fn now_ms() -> u64 {
+    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_millis() as u64).unwrap_or(0)
+}
+
+fn lock_state(app: &AppHandle) -> (u32, u64) {
+    let v: serde_json::Value = fs::read_to_string(lock_file(app)).ok().and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_default();
+    (v["fails"].as_u64().unwrap_or(0) as u32, v["at"].as_u64().unwrap_or(0))
+}
+
+/// Quanto falta (ms) para poder tentar a senha de novo.
+fn wait_ms(app: &AppHandle) -> u64 {
+    let (fails, at) = lock_state(app);
+    let need = lockout_ms(fails);
+    let now = now_ms();
+    // Relógio voltado para trás não encurta a espera
+    if now < at {
+        return need;
+    }
+    (at + need).saturating_sub(now)
+}
+
+fn wait_text(ms: u64) -> String {
+    let s = ms.div_ceil(1000);
+    if s < 60 {
+        return format!("{s} s");
+    }
+    let m = s.div_ceil(60);
+    if m < 60 { format!("{m} min") } else { "1 h".into() }
+}
+
+fn relock_if_due(app: &AppHandle) {
+    let st = app.state::<MsgState>();
+    let due = st.unlocked.lock().unwrap().map(|t| t.elapsed() >= RELOCK).unwrap_or(false);
+    if due {
+        stop(app);
     }
 }
 
@@ -234,22 +312,50 @@ macro_rules! blocking {
     };
 }
 
+/// Chamada às Mensagens do Estoa dentro do núcleo.
+fn engine(app: &AppHandle, m: &str, a: serde_json::Value) -> Result<serde_json::Value, String> {
+    let (code, text) = call(app, "POST", "/estoa/call", Some(serde_json::json!({ "m": m, "a": a })))?;
+    if code == 400 {
+        let t = text.trim();
+        return Err(if t.is_empty() || t.len() > 200 { "Não deu certo agora. Tente de novo.".into() } else { t.to_string() });
+    }
+    if code >= 400 {
+        return Err(format!("Erro {code}"));
+    }
+    Ok(serde_json::from_str(&text).unwrap_or(serde_json::Value::Null))
+}
+
+#[tauri::command]
+pub async fn msg_call(app: AppHandle, method: String, args: Option<serde_json::Value>) -> Result<serde_json::Value, String> {
+    blocking!(app, { engine(&app, &method, args.unwrap_or_else(|| serde_json::json!({}))) })
+}
+
 #[tauri::command]
 pub async fn msg_status(app: AppHandle) -> Result<serde_json::Value, String> {
     blocking!(app, {
+        relock_if_due(&app);
         let st = app.state::<MsgState>();
+        let mut o = serde_json::json!({});
+        let w = wait_ms(&app);
+        if w > 0 {
+            o["waitMs"] = w.into();
+        }
         if !alive(&st) {
+            o["state"] = if account_exists(&app) { "locked" } else { "no_account" }.into();
             if let Some(e) = st.error.lock().unwrap().clone() {
-                let state = if account_exists(&app) { "locked" } else { "no_account" };
-                return Ok(serde_json::json!({ "state": state, "error": e }));
+                o["error"] = e.into();
             }
-            let state = if account_exists(&app) { "locked" } else { "no_account" };
-            return Ok(serde_json::json!({ "state": state }));
+            return Ok(o);
         }
         if !ready(&app) {
-            return Ok(serde_json::json!({ "state": "starting" }));
+            o["state"] = "starting".into();
+            return Ok(o);
         }
-        Ok(serde_json::json!({ "state": "running", "tor": tor_state(&app), "wifi": "INACTIVE" }))
+        let net = engine(&app, "net", serde_json::json!({})).unwrap_or_default();
+        o["state"] = "running".into();
+        o["tor"] = net["tor"].clone();
+        o["wifi"] = net["wifi"].clone();
+        Ok(o)
     })
 }
 
@@ -257,28 +363,52 @@ pub async fn msg_status(app: AppHandle) -> Result<serde_json::Value, String> {
 pub async fn msg_create_account(app: AppHandle, name: String, password: String) -> Result<(), String> {
     blocking!(app, {
         if account_exists(&app) {
-            return Err("Já existe uma conta neste PC.".into());
+            return Err("Perfil já existe.".into());
         }
-        let name = name.trim().to_string();
-        if name.is_empty() || name.contains('\n') || password.contains('\n') {
-            return Err("Apelido ou senha inválidos.".into());
+        if let Some(p) = password_problem(&password) {
+            return Err(p.into());
         }
-        let mut s = Settings::load(&app);
-        s.msg_name = Some(name.clone());
-        s.save(&app);
+        let name = clean_name(&name);
+        if name.is_empty() {
+            return Err("Escreva um nome.".into());
+        }
+        if password.contains('\n') || password.contains('\r') {
+            return Err("Senha inválida.".into());
+        }
         spawn(&app, format!("{name}\n{password}\n{password}\n"))?;
-        wait_start(&app)
+        wait_start(&app)?;
+        *app.state::<MsgState>().unlocked.lock().unwrap() = Some(std::time::Instant::now());
+        Ok(())
     })
 }
 
 #[tauri::command]
 pub async fn msg_sign_in(app: AppHandle, password: String) -> Result<(), String> {
     blocking!(app, {
-        if password.contains('\n') {
-            return Err("Senha inválida.".into());
+        let w = wait_ms(&app);
+        if w > 0 {
+            return Err(format!("Muitas tentativas. Espere {} e tente de novo.", wait_text(w)));
+        }
+        if password.contains('\n') || password.contains('\r') {
+            return Err("Senha errada.".into());
         }
         spawn(&app, format!("{password}\n"))?;
-        wait_start(&app)
+        match wait_start(&app) {
+            Ok(()) => {
+                let _ = fs::remove_file(lock_file(&app));
+                *app.state::<MsgState>().unlocked.lock().unwrap() = Some(std::time::Instant::now());
+                Ok(())
+            }
+            Err(e) if e == "Senha errada." => {
+                let (fails, _) = lock_state(&app);
+                let fails = fails + 1;
+                let _ = fs::write(lock_file(&app), serde_json::json!({ "fails": fails, "at": now_ms() }).to_string());
+                *app.state::<MsgState>().error.lock().unwrap() = None;
+                let next = lockout_ms(fails);
+                Err(if next > 0 { format!("Senha errada. Próxima tentativa em {}.", wait_text(next)) } else { e })
+            }
+            Err(e) => Err(e),
+        }
     })
 }
 
@@ -290,281 +420,53 @@ pub async fn msg_shutdown(app: AppHandle) -> Result<(), String> {
     })
 }
 
-#[tauri::command]
-pub async fn msg_profile(app: AppHandle) -> Result<serde_json::Value, String> {
-    blocking!(app, {
-        let v = json(&app, "GET", "/contacts/add/link", None)?;
-        let name = Settings::load(&app).msg_name.unwrap_or_default();
-        Ok(serde_json::json!({ "name": name, "link": v["link"] }))
-    })
-}
-
-#[tauri::command]
-pub async fn msg_contacts(app: AppHandle) -> Result<serde_json::Value, String> {
-    blocking!(app, {
-        let list = json(&app, "GET", "/contacts", None)?;
-        let contacts: Vec<_> = list
-            .as_array()
-            .cloned()
-            .unwrap_or_default()
-            .into_iter()
-            .map(|c| {
-                let real = c["author"]["name"].as_str().unwrap_or("").to_string();
-                let name = c["alias"].as_str().map(String::from).unwrap_or_else(|| real.clone());
-                serde_json::json!({
-                    "id": c["contactId"],
-                    "name": name,
-                    "realName": real,
-                    "connected": c["connected"].as_bool().unwrap_or(false),
-                    "unread": c["unreadCount"].as_i64().unwrap_or(0),
-                    "count": c["unreadCount"].as_i64().unwrap_or(0),
-                    "last": c["lastChatActivity"].as_i64().unwrap_or(0),
-                    "sharing": false,
-                    "loc": c["contactId"].as_i64().and_then(|id| last_location(&app, id)),
-                })
-            })
-            .collect();
-        let pend = json(&app, "GET", "/contacts/add/pending", None)?;
-        let pending: Vec<_> = pend
-            .as_array()
-            .cloned()
-            .unwrap_or_default()
-            .into_iter()
-            .map(|p| {
-                serde_json::json!({
-                    "id": p["pendingContact"]["pendingContactId"],
-                    "alias": p["pendingContact"]["alias"],
-                    "state": p["state"].as_str().unwrap_or("").to_uppercase(),
-                    "time": p["pendingContact"]["timestamp"],
-                })
-            })
-            .collect();
-        Ok(serde_json::json!({ "contacts": contacts, "pending": pending }))
-    })
-}
-
-#[tauri::command]
-pub async fn msg_add_contact(app: AppHandle, link: String, alias: String) -> Result<(), String> {
-    blocking!(app, {
-        json(&app, "POST", "/contacts/add/pending", Some(serde_json::json!({ "link": link.trim(), "alias": alias.trim() })))?;
-        Ok(())
-    })
-}
-
-#[tauri::command]
-pub async fn msg_remove_pending(app: AppHandle, id: String) -> Result<(), String> {
-    blocking!(app, {
-        json(&app, "DELETE", "/contacts/add/pending", Some(serde_json::json!({ "pendingContactId": id })))?;
-        Ok(())
-    })
-}
-
-#[tauri::command]
-pub async fn msg_remove_contact(app: AppHandle, id: i64) -> Result<(), String> {
-    blocking!(app, {
-        json(&app, "DELETE", &format!("/contacts/{id}"), None)?;
-        forget_location(&app, id, true);
-        Ok(())
-    })
-}
-
-#[tauri::command]
-pub async fn msg_rename_contact(app: AppHandle, id: i64, alias: Option<String>) -> Result<(), String> {
-    blocking!(app, {
-        let alias = match alias.map(|a| a.trim().to_string()).filter(|a| !a.is_empty()) {
-            Some(a) => a,
-            None => {
-                // Sem apelido: volta ao nome que a pessoa escolheu.
-                let list = json(&app, "GET", "/contacts", None)?;
-                list.as_array()
-                    .and_then(|l| l.iter().find(|c| c["contactId"].as_i64() == Some(id)))
-                    .and_then(|c| c["author"]["name"].as_str())
-                    .unwrap_or("")
-                    .to_string()
-            }
-        };
-        json(&app, "PUT", &format!("/contacts/{id}/alias"), Some(serde_json::json!({ "alias": alias })))?;
-        Ok(())
-    })
-}
-
-fn list_messages(app: &AppHandle, id: i64) -> Result<Vec<serde_json::Value>, String> {
-    Ok(json(app, "GET", &format!("/estoa/messages/{id}"), None)?.as_array().cloned().unwrap_or_default())
-}
-
-// ---------- Localização que o contato manda (mesmo texto do Android) ----------
-
-const MARK: &str = "📍 Estoa · localização";
-const MARK_STOP: &str = "📍 Estoa · parou de compartilhar a localização";
-
-fn is_location_text(t: &str) -> bool {
-    t.starts_with(MARK) || t.starts_with(MARK_STOP)
-}
-
-fn loc_file(app: &AppHandle) -> PathBuf {
-    base(app).join("localizacoes.json")
-}
-
-fn loc_load(app: &AppHandle) -> serde_json::Map<String, serde_json::Value> {
-    fs::read_to_string(loc_file(app))
-        .ok()
-        .and_then(|t| serde_json::from_str::<serde_json::Value>(&t).ok())
-        .and_then(|v| v.as_object().cloned())
-        .unwrap_or_default()
-}
-
-fn loc_save(app: &AppHandle, m: &serde_json::Map<String, serde_json::Value>) {
-    let _ = fs::write(loc_file(app), serde_json::Value::Object(m.clone()).to_string());
-}
-
-/// "lat, lon ±acc m" na segunda linha do texto.
-fn parse_pos(text: &str) -> Option<(f64, f64, Option<i64>)> {
-    for line in text.lines().skip(1) {
-        let (a, rest) = line.split_once(',')?;
-        let lat: f64 = a.trim().parse().ok()?;
-        let rest = rest.trim();
-        let (b, acc) = match rest.split_once('±') {
-            Some((b, acc)) => (b.trim(), acc.trim().trim_end_matches('m').trim().parse::<i64>().ok()),
-            None => (rest, None),
-        };
-        let lon: f64 = b.parse().ok()?;
-        if (-90.0..=90.0).contains(&lat) && (-180.0..=180.0).contains(&lon) {
-            return Some((lat, lon, acc));
-        }
-        return None;
-    }
-    None
-}
-
-fn last_location(app: &AppHandle, id: i64) -> Option<serde_json::Value> {
-    let o = loc_load(app).get(&id.to_string())?.clone();
-    let time = o["time"].as_i64()?;
-    let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).ok()?.as_millis() as i64;
-    // Mais de 1 dia sem notícia: considera parado (igual ao Android)
-    if now - time > 24 * 3600_000 {
-        return None;
-    }
-    let mut r = serde_json::json!({ "lat": o["lat"], "lon": o["lon"], "time": time });
-    if o["acc"].is_i64() {
-        r["acc"] = o["acc"].clone();
-    }
-    Some(r)
-}
-
-fn forget_location(app: &AppHandle, id: i64, all: bool) {
-    let mut m = loc_load(app);
-    if all {
-        m.remove(&id.to_string());
-    } else if let Some(o) = m.get_mut(&id.to_string()).and_then(|o| o.as_object_mut()) {
-        o.remove("msg");
-    }
-    loc_save(app, &m);
-}
-
-/// Tira as posições da conversa, guarda a mais nova recebida e apaga as antigas
-/// do banco (só a última de cada contato fica, como no Android).
-fn take_locations(app: &AppHandle, id: i64, list: Vec<serde_json::Value>) -> Vec<serde_json::Value> {
-    let (locs, rest): (Vec<_>, Vec<_>) = list.into_iter().partition(|m| m["text"].as_str().map(is_location_text).unwrap_or(false));
-    let mut incoming: Vec<_> = locs.iter().filter(|m| !m["local"].as_bool().unwrap_or(true)).collect();
-    incoming.sort_by_key(|m| m["time"].as_i64().unwrap_or(0));
-    if let Some(newest) = incoming.last() {
-        let text = newest["text"].as_str().unwrap_or("");
-        let time = newest["time"].as_i64().unwrap_or(0);
-        let mut m = loc_load(app);
-        let key = id.to_string();
-        let old_time = m.get(&key).and_then(|o| o["time"].as_i64()).unwrap_or(0);
-        if time >= old_time {
-            if text.starts_with(MARK_STOP) {
-                m.remove(&key);
-            } else if let Some((lat, lon, acc)) = parse_pos(text) {
-                let mut o = serde_json::json!({ "lat": lat, "lon": lon, "time": time, "msg": newest["id"] });
-                if let Some(a) = acc {
-                    o["acc"] = a.into();
+/// Sobrescreve com zeros e apaga (o que ainda estiver no disco fica ilegível sem a chave).
+fn shred(p: &std::path::Path) {
+    if let Ok(m) = fs::metadata(p) {
+        if m.is_file() {
+            if let Ok(mut f) = fs::OpenOptions::new().write(true).open(p) {
+                let zeros = vec![0u8; 64 * 1024];
+                let mut left = m.len();
+                while left > 0 {
+                    let n = left.min(zeros.len() as u64) as usize;
+                    if f.write_all(&zeros[..n]).is_err() {
+                        break;
+                    }
+                    left -= n as u64;
                 }
-                m.insert(key, o);
+                let _ = f.sync_all();
             }
-            loc_save(app, &m);
-        }
-        let old: Vec<_> = incoming[..incoming.len() - 1].iter().map(|m| m["id"].clone()).collect();
-        if !old.is_empty() {
-            let _ = call(app, "POST", &format!("/estoa/messages/{id}/delete"), Some(serde_json::json!({ "ids": old })));
-        }
-    }
-    rest
-}
-
-#[tauri::command]
-pub async fn msg_messages(app: AppHandle, id: i64) -> Result<serde_json::Value, String> {
-    blocking!(app, {
-        let list = list_messages(&app, id)?;
-        let mut out: Vec<_> = take_locations(&app, id, list)
-            .into_iter()
-            .map(|m| {
-                serde_json::json!({
-                    "id": m["id"],
-                    "time": m["time"],
-                    "local": m["local"].as_bool().unwrap_or(false),
-                    "sent": m["sent"].as_bool().unwrap_or(false),
-                    "seen": m["seen"].as_bool().unwrap_or(false),
-                    "kind": m["kind"],
-                    "text": m["text"],
-                    "attachments": m["attachments"],
-                    "images": m["images"],
-                })
-            })
-            .collect();
-        out.sort_by_key(|m| m["time"].as_i64().unwrap_or(0));
-        Ok(serde_json::json!({ "messages": out }))
-    })
-}
-
-/// Recebeu mensagem: confere se é posição (para o mapa ficar em dia sem abrir a conversa).
-#[tauri::command]
-pub async fn msg_received(app: AppHandle, id: i64) -> Result<(), String> {
-    blocking!(app, {
-        let list = list_messages(&app, id)?;
-        take_locations(&app, id, list);
-        Ok(())
-    })
-}
-
-/// Id da extensão (base64 de URL) para o formato da API padrão (base64 comum).
-fn std_b64(id: &str) -> String {
-    id.replace('-', "+").replace('_', "/")
-}
-
-/// Conversa aberta: marca as recebidas como lidas.
-#[tauri::command]
-pub async fn msg_set_open(app: AppHandle, id: i64) -> Result<(), String> {
-    blocking!(app, {
-        for m in list_messages(&app, id)? {
-            if !m["local"].as_bool().unwrap_or(true) && !m["read"].as_bool().unwrap_or(true) {
-                let mid = std_b64(m["id"].as_str().unwrap_or(""));
-                let _ = call(&app, "POST", &format!("/messages/{id}/read"), Some(serde_json::json!({ "messageId": mid })));
+            let _ = fs::remove_file(p);
+        } else if m.is_dir() {
+            if let Ok(rd) = fs::read_dir(p) {
+                for e in rd.flatten() {
+                    shred(&e.path());
+                }
             }
+            let _ = fs::remove_dir(p);
         }
-        Ok(())
-    })
+    }
 }
 
-fn bad_request(app: &AppHandle, method: &str, path: &str, body: serde_json::Value) -> Result<serde_json::Value, String> {
-    let (code, text) = call(app, method, path, Some(body))?;
-    if code == 400 {
-        // Javalin manda o motivo em texto, ou {"title": "..."} em JSON
-        let v: serde_json::Value = serde_json::from_str(&text).unwrap_or_default();
-        let why = v["title"].as_str().map(String::from).unwrap_or_else(|| text.trim().to_string());
-        return Err(if why.is_empty() || why.len() > 200 { "Não deu para enviar.".into() } else { why });
-    }
-    if code >= 400 {
-        return Err(format!("Erro {code}"));
-    }
-    Ok(serde_json::from_str(&text).unwrap_or(serde_json::Value::Null))
-}
-
+/// Pânico no PC: apaga só as Mensagens (decisão dele). Primeiro a chave do banco
+/// (sem ela o banco não abre nem com a senha), depois o banco e o resto.
+/// Arquivos, Biblioteca, Mapas e Estoque continuam.
 #[tauri::command]
-pub async fn msg_send(app: AppHandle, id: i64, text: String) -> Result<(), String> {
+pub async fn msg_panic(app: AppHandle, confirm: String) -> Result<(), String> {
+    if confirm.trim() != "APAGAR" {
+        return Err("Escreva APAGAR para confirmar".into());
+    }
     blocking!(app, {
-        bad_request(&app, "POST", &format!("/estoa/messages/{id}"), serde_json::json!({ "text": text }))?;
+        stop(&app);
+        let dir = data_dir(&app);
+        shred(&dir.join("key"));
+        shred(&dir);
+        for f in ["briar.log", "localizacoes.json", "bloqueio.json"] {
+            shred(&base(&app).join(f));
+        }
+        let mut s = Settings::load(&app);
+        s.msg_name = None;
+        s.save(&app);
         Ok(())
     })
 }
@@ -574,7 +476,8 @@ const MAX_IMAGE: usize = 32 * 1024 - 100;
 
 /// Reduz como o Android: começa em 1000 px e baixa qualidade e tamanho até
 /// caber em ~32 KB. Gravar de novo em JPEG tira os metadados (GPS, aparelho, data).
-fn compress(path: &std::path::Path) -> Result<Vec<u8>, String> {
+/// square: recorta o centro em quadrado e começa em 512 px (foto de perfil, igual ao Android).
+fn compress(path: &std::path::Path, square: bool) -> Result<Vec<u8>, String> {
     use image::{DynamicImage, ImageDecoder, ImageReader};
     let meta = fs::metadata(path).map_err(|e| e.to_string())?;
     if meta.len() > 60 * 1024 * 1024 {
@@ -587,8 +490,13 @@ fn compress(path: &std::path::Path) -> Result<Vec<u8>, String> {
     if let Some(o) = orient {
         img.apply_orientation(o);
     }
-    let img = DynamicImage::ImageRgb8(img.to_rgb8());
-    for dim in [1000u32, 800, 640, 480, 360, 240] {
+    let mut img = DynamicImage::ImageRgb8(img.to_rgb8());
+    if square {
+        let side = img.width().min(img.height());
+        img = img.crop_imm((img.width() - side) / 2, (img.height() - side) / 2, side, side);
+    }
+    let dims: &[u32] = if square { &[512, 400, 320, 256, 192, 128] } else { &[1000, 800, 640, 480, 360, 240] };
+    for &dim in dims {
         let out = if img.width().max(img.height()) > dim { img.resize(dim, dim, image::imageops::FilterType::Triangle) } else { img.clone() };
         for q in (10..=80).rev().step_by(10) {
             let mut buf = Vec::new();
@@ -604,54 +512,38 @@ fn compress(path: &std::path::Path) -> Result<Vec<u8>, String> {
     Err("Não deu para reduzir a imagem".into())
 }
 
-/// PC: escolhe a imagem num arquivo (no celular é a galeria).
-#[tauri::command]
-pub async fn msg_send_image(app: AppHandle, id: i64, text: Option<String>) -> Result<serde_json::Value, String> {
-    use base64::Engine;
+/// Abre o seletor de imagem do PC.
+fn pick_image(app: &AppHandle, title: &str) -> Result<Option<std::path::PathBuf>, String> {
     use tauri_plugin_dialog::DialogExt;
     let picked = app
         .dialog()
         .file()
-        .set_title("Imagem para enviar")
+        .set_title(title)
         .add_filter("Imagem", &["jpg", "jpeg", "png", "webp", "gif", "bmp"])
         .blocking_pick_file();
-    let Some(fp) = picked else { return Ok(serde_json::json!({ "cancelled": true })) };
-    let path = fp.into_path().map_err(|e| e.to_string())?;
+    match picked {
+        None => Ok(None),
+        Some(fp) => fp.into_path().map(Some).map_err(|e| e.to_string()),
+    }
+}
+
+/// PC: escolhe a imagem num arquivo (no celular é a galeria). Com avatar, vira a foto de perfil.
+#[tauri::command]
+pub async fn msg_send_image(app: AppHandle, id: i64, text: Option<String>, avatar: Option<bool>) -> Result<serde_json::Value, String> {
+    use base64::Engine;
+    let avatar = avatar.unwrap_or(false);
+    let Some(path) = pick_image(&app, if avatar { "Foto de perfil" } else { "Imagem para enviar" })? else {
+        return Ok(serde_json::json!({ "cancelled": true }));
+    };
     blocking!(app, {
-        let jpeg = compress(&path)?;
+        let jpeg = compress(&path, avatar)?;
         let b64 = base64::engine::general_purpose::STANDARD.encode(&jpeg);
+        if avatar {
+            return engine(&app, "setAvatar", serde_json::json!({ "jpeg": b64 }));
+        }
         let t = text.map(|t| t.trim().to_string()).filter(|t| !t.is_empty());
-        bad_request(&app, "POST", &format!("/estoa/messages/{id}"), serde_json::json!({ "text": t, "image": b64 }))?;
+        engine(&app, "sendImage", serde_json::json!({ "id": id, "text": t, "jpeg": b64 }))?;
         Ok(serde_json::json!({}))
-    })
-}
-
-/// A imagem guardada no banco criptografado, como data URL para a tela.
-#[tauri::command]
-pub async fn msg_image(app: AppHandle, g: String, id: String, kind: String) -> Result<serde_json::Value, String> {
-    blocking!(app, {
-        let enc = |s: &str| s.replace('+', "%2B").replace('/', "%2F").replace('=', "%3D");
-        let path = format!("/estoa/attachment?g={}&id={}&type={}", enc(&g), enc(&id), enc(&kind));
-        let v = json(&app, "GET", &path, None)?;
-        if v["ready"].as_bool() != Some(true) {
-            return Ok(serde_json::json!({ "ready": false }));
-        }
-        // O tipo vem de quem mandou: só tipos de imagem conhecidos vão para a tela.
-        let ty = v["type"].as_str().unwrap_or("image/jpeg");
-        if !matches!(ty, "image/jpeg" | "image/png" | "image/gif" | "image/webp") {
-            return Ok(serde_json::json!({ "ready": false, "blocked": true }));
-        }
-        Ok(serde_json::json!({ "ready": true, "dataUrl": format!("data:{ty};base64,{}", v["data"].as_str().unwrap_or("")) }))
-    })
-}
-
-/// Apaga o histórico da conversa só neste PC; o contato continua.
-#[tauri::command]
-pub async fn msg_clear_chat(app: AppHandle, id: i64) -> Result<serde_json::Value, String> {
-    blocking!(app, {
-        let v = json(&app, "DELETE", &format!("/messages/{id}/all"), None)?;
-        forget_location(&app, id, false);
-        Ok(serde_json::json!({ "all": v["allDeleted"].as_bool().unwrap_or(true) }))
     })
 }
 
@@ -678,11 +570,12 @@ mod tests {
         }
         let f = std::env::temp_dir().join("estoa-teste-imagem.png");
         img.save(&f).unwrap();
-        let jpeg = super::compress(&f).unwrap();
+        let jpeg = super::compress(&f, false).unwrap();
+        let sq = super::compress(&f, true).unwrap();
+        let sqi = image::load_from_memory(&sq).unwrap();
+        assert_eq!(sqi.width(), sqi.height());
         assert!(jpeg.len() <= super::MAX_IMAGE, "{} bytes", jpeg.len());
         let back = image::load_from_memory(&jpeg).unwrap();
         assert!(back.width().max(back.height()) <= 1000);
-        assert_eq!(super::parse_pos("📍 Estoa · localização\n-17.881234, -51.714321 ±12 m\nhttps://x"), Some((-17.881234, -51.714321, Some(12))));
-        assert_eq!(super::parse_pos("📍 Estoa · localização\n-17.8, -51.7\nhttps://x"), Some((-17.8, -51.7, None)));
     }
 }
