@@ -84,7 +84,14 @@ function makeDesktopMessages(): MessagesPlugin {
       const e = await invoke<{ url: string; token: string }>('msg_events');
       if (!e.token) return;
       ws = new WebSocket(e.url);
-      ws.onopen = () => ws?.send(e.token);
+      ws.onopen = () => {
+        ws?.send(e.token);
+        // Posições que chegaram antes de a tela ligar (ou com o Estoa fechado)
+        invoke<{ contacts: { id: number }[] }>('msg_contacts')
+          .then((r) => Promise.all(r.contacts.map((c) => invoke('msg_received', { id: c.id }).catch(() => {}))))
+          .then(() => fire({ what: 'contacts' }))
+          .catch(() => {});
+      };
       ws.onmessage = (m) => {
         try {
           const d = JSON.parse(String(m.data)) as { name?: string; data?: { contactId?: number; text?: string | null } };

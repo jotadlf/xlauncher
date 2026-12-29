@@ -25,6 +25,9 @@ export interface Contact {
   last: number;
   /** Eu compartilho minha localização com essa pessoa */
   sharing?: boolean;
+  /** Quando minha última posição saiu para essa pessoa, e o problema da última tentativa */
+  sentAt?: number;
+  shareProblem?: string;
   /** Última localização que essa pessoa mandou */
   loc?: { lat: number; lon: number; acc?: number; time: number };
 }
