@@ -82,6 +82,15 @@ export const systemIcons = {
       </svg>
     ),
   },
+  panic: {
+    bg: 'linear-gradient(160deg, #ff5a5f, #b3161c)',
+    glyph: (
+      <svg viewBox="0 0 24 24" {...g}>
+        <path d="M12 3 2.5 20h19L12 3Z" />
+        <path d="M12 10v4.5M12 17.2v.1" />
+      </svg>
+    ),
+  },
   settings: {
     bg: 'linear-gradient(160deg, #8e8e93, #5c5c61)',
     glyph: (

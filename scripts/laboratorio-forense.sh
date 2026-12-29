@@ -99,7 +99,11 @@ scan trancado
 log "== 7. Pânico"
 log "  confirmação errada: $(cdp 'return await M("panic",{confirm:"apagar",all:false}).then(()=>"APAGOU").catch(e=>e.message)')"
 cdp 'M("panic",{confirm:"APAGAR",all:false}); return "apertado"' | tee -a "$R"
+sleep 2
+log "  tela de desinstalar aberta: $(adb shell dumpsys activity activities | grep -ci 'uninstall')"
+adb exec-out screencap -p > "$OUT/desinstalar.png"
 log "  processo logo após apertar: '$(adb shell pidof $PKG | tr -d '\r')'"
+adb shell input keyevent KEYCODE_BACK
 sleep 8
 log "  processo depois do pânico: '$(adb shell pidof $PKG | tr -d '\r')' (o Android reabre a tela inicial, que é o Estoa)"
 scan depois-do-panico

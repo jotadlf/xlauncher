@@ -338,11 +338,25 @@ public final class MessagesEngine implements EventListener {
 		NotificationManager nm = app.getSystemService(NotificationManager.class);
 		if (nm != null) nm.cancelAll();
 		CrashLog.clearAll();
+		// Pedido dele: no fim, a tela de desinstalar do Android (um toque em OK)
+		openUninstall(app);
 		if (everything) {
 			android.app.ActivityManager am = app.getSystemService(android.app.ActivityManager.class);
 			if (am != null && am.clearApplicationUserData()) return; // o Android fecha o app
 		}
 		android.os.Process.killProcess(android.os.Process.myPid());
+	}
+
+	/** Abre a confirmação de desinstalar o Estoa e dá um tempo para ela subir antes de fechar o app. */
+	static void openUninstall(Context ctx) {
+		try {
+			Intent del = new Intent(Intent.ACTION_DELETE, Uri.parse("package:" + ctx.getPackageName()))
+					.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+			ctx.startActivity(del);
+			Thread.sleep(1200);
+		} catch (Throwable t) {
+			CrashLog.log("Pânico: tela de desinstalar: " + t);
+		}
 	}
 
 	static void deleteTree(java.io.File f) {
