@@ -116,7 +116,9 @@ log "   folha: '$(J "(document.querySelector('.sheet-title') || {}).textContent 
 back
 log "9. toque num módulo abre"
 M2=$(ids top | tr ' ' '\n' | grep '^m:' | head -1)
-tap $(it "$M2"); log "   abriu: '$(J '(document.querySelector(".panel-title") || {}).textContent || "nenhum"')'"
+log "   folhas abertas antes: $(J "document.querySelectorAll('.sheet').length")"
+tap $(it "$M2"); sleep 2; shot 8b-modulo
+log "   abriu: '$(J '(document.querySelector(".panel-title") || {}).textContent || "nenhum"')' | tela: $(J 'document.body.innerText.replace(/\s+/g, " ").slice(0, 160)')"
 back
 log "10. segurar e soltar um app abre o menu"
 read X Y <<< "$(it "$A")"; hold $X $Y
