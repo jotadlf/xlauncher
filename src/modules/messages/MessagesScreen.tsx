@@ -54,6 +54,11 @@ export function MessagesScreen({ onClose }: { onClose: () => void }) {
   const [tick, setTick] = useState(0);
   const [crashed, setCrashed] = useState(false);
   useEffect(() => {
+    // Sem print e sem miniatura da conversa nos apps recentes
+    Messages.setSecure({ on: true }).catch(() => {});
+    return () => { Messages.setSecure({ on: false }).catch(() => {}); };
+  }, []);
+  useEffect(() => {
     Messages.debugLog({ logcat: false }).then((r) => setCrashed(!!r.crash || readErrors().length > 0)).catch(() => {});
   }, []);
 
@@ -171,7 +176,18 @@ export function MessagesScreen({ onClose }: { onClose: () => void }) {
   );
 }
 
-function CreateAccount({ onDone }: { onDone: () => void }) {
+/** Regra dele: 6 ou mais, com 2 números, 2 letras e 2 caracteres especiais. */
+export function passwordProblem(pw: string): string {
+  const chars = [...pw];
+  if (chars.length < 6) return 'A senha precisa de 6 caracteres ou mais';
+  const d = chars.filter((c) => /\p{Nd}/u.test(c)).length;
+  const l = chars.filter((c) => /\p{L}/u.test(c)).length;
+  const s = chars.filter((c) => !/[\p{Nd}\p{L}\s\p{Cc}]/u.test(c)).length;
+  if (d < 2 || l < 2 || s < 2) return 'A senha precisa de pelo menos 2 números, 2 letras e 2 caracteres especiais (como ! @ # $)';
+  return '';
+}
+
+export function CreateAccount({ onDone }: { onDone: () => void }) {
   const [name, setName] = useState('');
   const [pw, setPw] = useState('');
   const [pw2, setPw2] = useState('');
@@ -180,7 +196,8 @@ function CreateAccount({ onDone }: { onDone: () => void }) {
   const go = async () => {
     setErr('');
     if (!name.trim()) return setErr('Escreva um nome');
-    if (pw.length < 8) return setErr('Senha com 8 letras ou mais');
+    const bad = passwordProblem(pw);
+    if (bad) return setErr(bad);
     if (pw !== pw2) return setErr('As senhas não batem');
     setBusy(true);
     try {
@@ -200,9 +217,9 @@ function CreateAccount({ onDone }: { onDone: () => void }) {
         criptografadas pelo Tor, igual ao Briar.
       </p>
       <input className="search" data-nav placeholder="Seu nome (os contatos veem)" value={name} maxLength={50} onChange={(e) => setName(e.target.value)} />
-      <input className="search" data-nav type="password" placeholder="Senha (8 letras ou mais)" value={pw} onChange={(e) => setPw(e.target.value)} />
+      <input className="search" data-nav type="password" placeholder="Senha do Estoa (2 números, 2 letras, 2 símbolos)" value={pw} onChange={(e) => setPw(e.target.value)} />
       <input className="search" data-nav type="password" placeholder="Repita a senha" value={pw2} onChange={(e) => setPw2(e.target.value)} />
-      <p className="msg-warn">Se esquecer a senha, não tem como recuperar. Só apagando o perfil e começando de novo.</p>
+      <p className="msg-warn">Essa senha abre o Bunker inteiro e é pedida de novo a cada 24 h e quando o celular reinicia. Se esquecer, não tem como recuperar. Nada sai deste celular: se ele quebrar ou o Estoa for desinstalado, tudo se perde.</p>
       {err && <p className="msg-err">{err}</p>}
       <button className="msg-btn" data-nav disabled={busy} onClick={go}>
         {busy ? 'Criando…' : 'Criar perfil'}
@@ -211,7 +228,7 @@ function CreateAccount({ onDone }: { onDone: () => void }) {
   );
 }
 
-function SignIn({ onDone }: { onDone: () => void }) {
+export function SignIn({ onDone }: { onDone: () => void }) {
   const [pw, setPw] = useState('');
   const [err, setErr] = useState('');
   const [busy, setBusy] = useState(false);
@@ -229,7 +246,7 @@ function SignIn({ onDone }: { onDone: () => void }) {
   };
   return (
     <div className="msg-form">
-      <p className="msg-dim">As mensagens estão trancadas. Digite a senha para ligar.</p>
+      <p className="msg-dim">O Bunker está trancado. Digite a senha do Estoa.</p>
       <input className="search" data-nav autoFocus type="password" placeholder="Senha" value={pw} onChange={(e) => setPw(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && go()} />
       {err && <p className="msg-err">{err}</p>}
       <button className="msg-btn" data-nav disabled={busy || !pw} onClick={go}>
@@ -426,7 +443,7 @@ function AddContact({ onDone }: { onDone: () => void }) {
   };
   const copy = async () => {
     try {
-      await navigator.clipboard.writeText(mine);
+      await Messages.copy({ text: mine });
       setCopied(true);
     } catch {
       setErr('Não deu para copiar. Segure o link para selecionar.');
@@ -612,7 +629,7 @@ function Chat({ contact, tick, onBack }: { contact: Contact; tick: number; onBac
           onClose={() => setHeldMsg(null)}
           options={[
             ...(heldMsg.text
-              ? [{ label: 'Copiar texto', run: () => { navigator.clipboard.writeText(heldMsg.text ?? '').catch(() => setErr('Não deu para copiar.')); } }]
+              ? [{ label: 'Copiar texto', run: () => { Messages.copy({ text: heldMsg.text ?? '' }).catch(() => setErr('Não deu para copiar.')); } }]
               : []),
             ...(heldMsg.local && heldMsg.text && heldMsg.kind === 'text'
               ? [{ label: 'Editar', run: () => { setEditing(heldMsg); setText(heldMsg.text ?? ''); input.current?.focus(); } }]
@@ -900,7 +917,7 @@ function GroupChat({ group, tick, onBack }: { group: Group; tick: number; onBack
                 <button className="msg-btn ghost" data-nav disabled={!qr}
                   onClick={async () => {
                     try {
-                      await navigator.clipboard.writeText(qr!.code);
+                      await Messages.copy({ text: qr!.code });
                       setCopied(true);
                     } catch {
                       setErr('Não deu para copiar o link.');
@@ -1370,7 +1387,39 @@ function More() {
       <div className="msg-section">Trancar</div>
       <p className="msg-dim">Desliga o Tor e tranca as mensagens. O Estoa reinicia e pede a senha na próxima vez.</p>
       <button className="msg-btn ghost" data-nav onClick={() => Messages.shutdown()}>Desligar e trancar</button>
+      <Panic />
     </div>
+  );
+}
+
+/** Botão de pânico: destrói a chave e apaga o perfil na hora. */
+function Panic() {
+  const [open, setOpen] = useState(false);
+  const [word, setWord] = useState('');
+  const [all, setAll] = useState(false);
+  const [err, setErr] = useState('');
+  return (
+    <>
+      <div className="msg-section">Pânico</div>
+      <p className="msg-dim">Destrói a chave no chip do celular e apaga o perfil, os contatos e as mensagens na hora. Não tem volta.</p>
+      {!open ? (
+        <button className="msg-btn danger" data-nav onClick={() => setOpen(true)}>Apagar tudo agora</button>
+      ) : (
+        <>
+          <label className="msg-dim msg-check">
+            <input type="checkbox" checked={all} onChange={(e) => setAll(e.target.checked)} /> Apagar também mapas, livros, arquivos e Estoque
+          </label>
+          <input className="search" data-nav placeholder="Escreva APAGAR para confirmar" value={word} onChange={(e) => setWord(e.target.value)} autoCapitalize="characters" />
+          {err && <p className="msg-err">{err}</p>}
+          <div className="msg-inline">
+            <button className="msg-btn danger" data-nav disabled={word.trim() !== 'APAGAR'} onClick={() => Messages.panic({ confirm: word.trim(), all }).catch((e) => setErr(errMsg(e)))}>
+              Apagar para sempre
+            </button>
+            <button className="msg-btn ghost" data-nav onClick={() => { setOpen(false); setWord(''); }}>Cancelar</button>
+          </div>
+        </>
+      )}
+    </>
   );
 }
 
@@ -1412,7 +1461,7 @@ function LogSection() {
         <>
           <pre className="msg-log">{text}</pre>
           <div className="msg-inline">
-            <button className="msg-btn" data-nav onClick={() => navigator.clipboard.writeText(text).then(() => setCopied(true)).catch(() => {})}>
+            <button className="msg-btn" data-nav onClick={() => Messages.copy({ text }).then(() => setCopied(true)).catch(() => {})}>
               {copied ? 'Copiado' : 'Copiar registro'}
             </button>
             <button className="msg-btn ghost" data-nav onClick={() => { Messages.clearCrash(); clearErrors(); setText(''); setCopied(false); }}>Limpar</button>

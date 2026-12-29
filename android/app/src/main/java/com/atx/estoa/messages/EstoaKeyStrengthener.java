@@ -103,6 +103,17 @@ class EstoaKeyStrengthener implements KeyStrengthener {
 		}
 	}
 
+	/** Pânico: apaga a chave do chip. O arquivo da chave do banco nunca mais abre. */
+	static void destroy() {
+		try {
+			KeyStore ks = KeyStore.getInstance(KEY_STORE_TYPE);
+			ks.load(null);
+			ks.deleteEntry(KEY_ALIAS);
+		} catch (Exception e) {
+			LOG.warning("Não apagou a chave: " + e);
+		}
+	}
+
 	private synchronized void initialise() throws GeneralSecurityException {
 		// Try the parameter specs in order of preference
 		for (AlgorithmParameterSpec spec : specs) {

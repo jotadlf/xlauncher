@@ -27,6 +27,9 @@ public class EstoaApp extends Application implements BrambleApplication {
     public void onCreate() {
         super.onCreate();
         CrashLog.install(this);
+        // O núcleo do Briar escreve no logcat (contatos, conexões). Só avisos e erros,
+        // como no app Briar de verdade.
+        java.util.logging.Logger.getLogger("").setLevel(java.util.logging.Level.WARNING);
         // Se o núcleo das Mensagens falhar, o launcher continua funcionando.
         try {
             MessagesComponent c = DaggerMessagesComponent.builder()

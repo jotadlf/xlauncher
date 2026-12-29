@@ -108,6 +108,7 @@
 .chat-opt.danger, .chat-confirm { color: #ff9a9a; }
 .chat-confirm { margin: 0; font-weight: 600; }
 .msg-btn.danger { background: #b3363a; color: #fff; }
+.msg-check { display: flex; gap: 8px; align-items: center; margin: 6px 0; }
 .loc-btns { display: flex; gap: 6px; flex: none; }
 
 /* Balões mais compactos (pedido dele): menos borda, menos espaço */

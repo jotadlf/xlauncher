@@ -52,14 +52,18 @@ public final class CrashLog {
         return w.toString();
     }
 
+    /**
+     * Só na memória: o logcat do Android fica no aparelho e pode ser lido por
+     * cabo (adb) ou perícia. Erros que fecham o app vão para o logcat.
+     */
     public static synchronized void log(String s) {
-        Log.i("Estoa", s);
         lines.addLast(now() + " " + s);
         while (lines.size() > 300) lines.removeFirst();
     }
 
     public static void saveCrash(String s) {
         log("ERRO: " + s);
+        Log.e("Estoa", s);
         if (dir == null) return;
         try (FileOutputStream out = new FileOutputStream(new File(dir, FILE))) {
             out.write((now() + "\n" + s).getBytes(StandardCharsets.UTF_8));
@@ -75,6 +79,12 @@ public final class CrashLog {
         } catch (Throwable e) {
             return null;
         }
+    }
+
+    /** Pânico: some o registro da memória e o arquivo do último erro. */
+    public static synchronized void clearAll() {
+        lines.clear();
+        clearCrash();
     }
 
     public static void clearCrash() {

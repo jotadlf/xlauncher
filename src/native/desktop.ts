@@ -184,6 +184,9 @@ function makeDesktopMessages(): MessagesPlugin {
     joinGroup: unsupported('Entrar em grupo'),
     debugLog: () => invoke('msg_debug_log'),
     clearCrash: noop,
+    panic: unsupported('Apagar tudo'),
+    setSecure: noop,
+    copy: (o) => navigator.clipboard.writeText(o.text),
     addListener: (async (_event: string, fn: (ev: Ev) => void) => {
       listeners.add(fn);
       if (!timer) {
