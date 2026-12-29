@@ -1,0 +1,19 @@
+calibrado: dpr=1 deslocamento=0,24
+Bunker antes: Arquivos | Biblioteca | Mapas | Mensagens | Estoque
+Bunker depois de arrastar o 1º para o lugar do 3º: Biblioteca | Mapas | Arquivos | Mensagens | Estoque
+toque rápido abriu módulo: Biblioteca
+gaveta antes: Calendar | Camera | Chrome | Clock | Contacts | Drive | Files | Gmail | Google | Maps | Messages | Phone | Photos | Settings | TMoble | Voice Search | YouTube | YT Music
+gaveta depois de arrastar 'Calendar' para o 4º lugar: Camera | Chrome | Clock | Calendar | Contacts | Drive | Files | Gmail | Google | Maps | Messages | Phone | Photos | Settings | TMoble | Voice Search | YouTube | YT Music
+prefs.drawerOrder salvo: 18 itens
+área de soltar na gaveta: 'Solte aqui para subir para a tela inicial'
+favoritos depois de subir 2 apps: Camera | Chrome
+favoritos depois de trocar: Chrome | Camera
+menu ao segurar: 1 folha(s), título 'Chrome'
+área de soltar na tela inicial: 'Solte aqui para descer para a gaveta'
+favoritos depois de descer o 2º: Chrome
+gaveta abriu sem querer ao arrastar? false
+prefs: {"favorites":["com.android.chrome"],"pinned":[],"forceGame":[],"forceApp":[],"recent":[],"bunkerOrder":["library","maps","sync","messages","stock"],"drawerOrder":["com.android.camera2/com.android.camera.CameraLauncher","com.android.chrome/com.google.android.apps.chrome.Main","com.google.android.deskclock/com.android.deskclock.DeskClock","com.google.android.calendar/com.android.calendar.AllInOneAct
+depois de reinstalar: Bunker: Biblioteca | Mapas | Arquivos | Mensagens | Estoque
+depois de reinstalar: Favoritos: Chrome
+ORDEM MANTIDA
+erros JS: 3
