@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import {
-  FOOD_IDEAS, FOOD_TIPS, GROUPS, MED_NOTE, PERIODS, SECTIONS, SOURCES, WATER, WATER_TIPS, sourceIndex,
+  FOOD_IDEAS, FOOD_TIPS, GROUPS, MED_NOTE, PERIODS, SOURCES, WATER, WATER_TIPS, sourceIndex,
 } from './data';
 import {
   addMonths, brDate, expState, fmt, hiddenItems, itemRows, kcalPerDay, live, newId, people, shoppingList, summary,
@@ -10,20 +10,15 @@ import { useStock } from './useStock';
 import { StockShare } from './StockShare';
 import './stock.css';
 
-type Tab = 'resumo' | 'casa' | 'agua' | 'comida' | 'itens' | 'remedios' | 'partilhar' | 'fontes';
-const TABS: { id: Tab; label: string }[] = [
-  { id: 'resumo', label: 'Resumo' },
-  { id: 'casa', label: 'Casa' },
-  { id: 'agua', label: 'Água' },
-  { id: 'comida', label: 'Comida' },
-  { id: 'itens', label: 'Itens' },
-  { id: 'remedios', label: 'Remédios' },
-  { id: 'partilhar', label: 'Compartilhar' },
-  { id: 'fontes', label: 'Fontes' },
-];
+type Tab = 'estoque' | 'resumo';
+type View = 'agua' | 'comida' | 'itens' | 'remedios' | 'casa' | 'partilhar' | 'fontes';
+const VIEW_TITLE: Record<View, string> = {
+  agua: 'Água', comida: 'Comida', itens: 'Itens do kit', remedios: 'Remédios',
+  casa: 'Casa e período', partilhar: 'Compartilhar', fontes: 'Fontes',
+};
 
-/** Número da fonte, como [3]; toca e abre a aba Fontes. */
-function Src({ id, go }: { id: string; go: (t: Tab) => void }) {
+/** Número da fonte, como [3]; toca e abre as Fontes. */
+function Src({ id, go }: { id: string; go: (v: View) => void }) {
   return (
     <button className="st-src" onClick={() => go('fontes')} title="Ver fonte">
       [{sourceIndex(id)}]
@@ -83,6 +78,20 @@ function Section({ title, children, right }: { title: string; children: ReactNod
   );
 }
 
+/** Bloco fechado por padrão: o secundário fica guardado, não apagado. */
+function Fold({ title, children, open: start = false }: { title: string; children: ReactNode; open?: boolean }) {
+  const [open, setOpen] = useState(start);
+  return (
+    <section className="st-fold">
+      <button className="st-fold-head" data-nav onClick={() => setOpen(!open)} aria-expanded={open}>
+        <span>{title}</span>
+        <i>{open ? '−' : '+'}</i>
+      </button>
+      {open && <div className="st-fold-body">{children}</div>}
+    </section>
+  );
+}
+
 function Tips({ list }: { list: string[] }) {
   return (
     <ul className="st-tips">
@@ -95,47 +104,51 @@ function Tips({ list }: { list: string[] }) {
 
 export function StockScreen({ onClose }: { onClose: () => void }) {
   const st = useStock();
-  const { recs, house } = st;
-  const [tab, setTab] = useState<Tab>('resumo');
+  const { house } = st;
+  const [tab, setTab] = useState<Tab>('estoque');
+  const [view, setView] = useState<View | null>(null);
 
   useEffect(() => {
     const onBack = (e: Event) => {
-      if (tab !== 'resumo') {
+      if (view) {
         e.preventDefault();
-        setTab('resumo');
+        setView(null);
+      } else if (tab !== 'estoque') {
+        e.preventDefault();
+        setTab('estoque');
       }
     };
     window.addEventListener('estoaback', onBack);
     return () => window.removeEventListener('estoaback', onBack);
-  }, [tab]);
+  }, [tab, view]);
 
   const setHouse = (h: Partial<House>) => st.put({ ...house, ...h });
+  const go = (v: View) => setView(v);
 
   return (
     <div className="panel st">
       <div className="panel-head">
-        <div className="panel-title">Estoque</div>
-        <button className="text-btn" data-nav onClick={onClose}>
-          Fechar
+        <div className="panel-title">{view ? VIEW_TITLE[view] : 'Estoque'}</div>
+        <button className="text-btn" data-nav onClick={view ? () => setView(null) : onClose}>
+          {view ? 'Voltar' : 'Fechar'}
         </button>
       </div>
-      <div className="st-tabs">
-        {TABS.map((t) => (
-          <button key={t.id} data-nav className={'st-tab' + (tab === t.id ? ' on' : '')} onClick={() => setTab(t.id)}>
-            {t.label}
-          </button>
-        ))}
-      </div>
+      {!view && (
+        <div className="st-tabs">
+          <button data-nav className={'st-tab' + (tab === 'estoque' ? ' on' : '')} onClick={() => setTab('estoque')}>Estoque</button>
+          <button data-nav className={'st-tab' + (tab === 'resumo' ? ' on' : '')} onClick={() => setTab('resumo')}>Resumo</button>
+        </div>
+      )}
       <div className="st-body">
-        {tab === 'resumo' && <Summary st={st} go={setTab} />}
-        {tab === 'casa' && <HouseTab house={house} set={setHouse} go={setTab} />}
-        {tab === 'agua' && <WaterTab st={st} go={setTab} />}
-        {tab === 'comida' && <FoodTab st={st} go={setTab} />}
-        {tab === 'itens' && <ItemsTab st={st} go={setTab} />}
-        {tab === 'remedios' && <MedsTab st={st} />}
-        {tab === 'partilhar' && <StockShare lastPeer={st.lastPeer} fileError={st.fileError} onSynced={st.pull} />}
-        {tab === 'fontes' && <SourcesTab />}
-        {!recs && null}
+        {!view && tab === 'estoque' && <Home st={st} go={go} />}
+        {!view && tab === 'resumo' && <Summary st={st} go={go} />}
+        {view === 'casa' && <HouseTab house={house} set={setHouse} go={go} />}
+        {view === 'agua' && <WaterTab st={st} go={go} />}
+        {view === 'comida' && <FoodTab st={st} go={go} />}
+        {view === 'itens' && <ItemsTab st={st} go={go} />}
+        {view === 'remedios' && <MedsTab st={st} />}
+        {view === 'partilhar' && <StockShare lastPeer={st.lastPeer} fileError={st.fileError} onSynced={st.pull} />}
+        {view === 'fontes' && <SourcesTab />}
       </div>
     </div>
   );
@@ -143,13 +156,118 @@ export function StockScreen({ onClose }: { onClose: () => void }) {
 
 type St = ReturnType<typeof useStock>;
 
+/** Quanto falta (0 a 1) em cada área, com o texto curto de cada uma. */
+function areas(s: ReturnType<typeof summary>, days: number) {
+  const pct = (have: number, goal: number) => (goal > 0 ? Math.max(0, Math.min(1, 1 - have / goal)) : 0);
+  const medsOk = s.meds.total - s.meds.short.length;
+  return [
+    {
+      id: 'agua' as View, label: 'Água', goal: s.water.goal, miss: pct(s.water.have, s.water.goal),
+      status: s.water.goal ? (s.water.missing > 0 ? `faltam ${fmt(Math.ceil(s.water.missing))} L` : 'completo') : 'cadastre a casa',
+      have: s.water.have, of: s.water.goal,
+    },
+    {
+      id: 'comida' as View, label: 'Comida', goal: s.food.goal, miss: pct(s.food.have, s.food.goal),
+      status: s.food.goal ? (s.food.missing > 0 ? `${fmt(s.food.days, 1)} de ${days} dias` : 'completo') : 'cadastre a casa',
+      have: s.food.have, of: s.food.goal,
+    },
+    {
+      id: 'itens' as View, label: 'Itens do kit', goal: s.items.total, miss: pct(s.items.done, s.items.total),
+      status: s.items.missing.length ? `faltam ${s.items.missing.length} de ${s.items.total}` : 'completo',
+      have: s.items.done, of: s.items.total,
+    },
+    {
+      id: 'remedios' as View, label: 'Remédios', goal: s.meds.total, miss: pct(medsOk, s.meds.total),
+      status: s.meds.total ? (s.meds.short.length ? `${s.meds.short.length} abaixo da reserva` : 'completo') : 'nenhum cadastrado',
+      have: medsOk, of: s.meds.total,
+    },
+  ];
+}
+
+// ---------- Estoque (tela inicial) ----------
+
+function Home({ st, go }: { st: St; go: (v: View) => void }) {
+  const { recs, house } = st;
+  const s = useMemo(() => summary(recs, house), [recs, house]);
+  const n = people(house);
+  const list = areas(s, house.days);
+
+  return (
+    <>
+      <button className="st-house" data-nav onClick={() => go('casa')}>
+        {n} {n === 1 ? 'pessoa' : 'pessoas'}
+        {house.pets ? ` · ${house.pets} ${house.pets === 1 ? 'pet' : 'pets'}` : ''} · {house.days} dias
+        <i>›</i>
+      </button>
+
+      <div className="st-areas">
+        {list.map((a) => {
+          const ok = a.goal > 0 && a.miss === 0;
+          return (
+            <button key={a.id} className="st-area" data-nav onClick={() => go(a.id)}>
+              <div className="st-area-head">
+                <b>{a.label}</b>
+                <span className={ok ? 'ok' : a.goal ? 'miss' : ''}>{ok ? '✓ completo' : a.status}</span>
+              </div>
+              {a.goal > 0 && <Bar have={a.have} goal={a.of} />}
+            </button>
+          );
+        })}
+      </div>
+
+      {s.alerts.length > 0 && (
+        <p className="st-alert-line">
+          {s.alerts.length} {s.alerts.length === 1 ? 'coisa vencendo' : 'coisas vencendo'} · veja no Resumo
+        </p>
+      )}
+
+      <div className="st-links">
+        <button className="text-btn" data-nav onClick={() => go('partilhar')}>Compartilhar</button>
+        <button className="text-btn" data-nav onClick={() => go('fontes')}>Fontes</button>
+      </div>
+    </>
+  );
+}
+
 // ---------- Resumo ----------
 
-function Summary({ st, go }: { st: St; go: (t: Tab) => void }) {
+function MissBar({ label, miss, note, onClick }: { label: string; miss: number; note: string; onClick?: () => void }) {
+  const p = Math.round(miss * 100);
+  return (
+    <button className="st-chart-row" data-nav onClick={onClick} disabled={!onClick}>
+      <div className="st-chart-label">
+        <span>{label}</span>
+        <b>{p === 0 ? 'ok' : `${p}%`}</b>
+      </div>
+      <div className="st-chart-track">
+        <div className={'st-chart-fill' + (p >= 100 ? ' all' : p >= 50 ? ' half' : '')} style={{ width: `${p}%` }} />
+      </div>
+      {note && <small>{note}</small>}
+    </button>
+  );
+}
+
+function Summary({ st, go }: { st: St; go: (v: View) => void }) {
   const { recs, house } = st;
   const s = useMemo(() => summary(recs, house), [recs, house]);
   const [copied, setCopied] = useState(false);
-  const n = people(house);
+  const list = areas(s, house.days).filter((a) => a.goal > 0);
+  const ready = list.length ? Math.round((list.reduce((t, a) => t + (1 - a.miss), 0) / list.length) * 100) : 0;
+  const byArea = [...list].sort((a, b) => b.miss - a.miss);
+
+  const items = itemRows(recs, house)
+    .filter((r) => r.target > 0 && r.have < r.target)
+    .map((r) => ({ r, miss: 1 - r.have / r.target }))
+    .sort((a, b) => b.miss - a.miss || a.r.name.localeCompare(b.r.name, 'pt-BR'));
+  const meds = s.meds.short.map((m) => {
+    const need = m.perDay * m.reserveDays;
+    return { m, need, miss: need > 0 ? 1 - m.have / need : 0 };
+  });
+  const top = [
+    ...items.map((x) => ({ key: 'i' + x.r.key, label: x.r.name, miss: x.miss, note: `tem ${fmt(x.r.have)} de ${fmt(x.r.target)}`, view: 'itens' as View })),
+    ...meds.map((x) => ({ key: 'm' + x.m.id, label: x.m.name, miss: x.miss, note: `faltam ${fmt(x.need - x.m.have, 1)} ${x.m.unit}`, view: 'remedios' as View })),
+  ].sort((a, b) => b.miss - a.miss).slice(0, 6);
+
   const copy = async () => {
     const txt = shoppingList(recs, house);
     try {
@@ -168,40 +286,32 @@ function Summary({ st, go }: { st: St; go: (t: Tab) => void }) {
 
   return (
     <>
-      <button className="st-house" data-nav onClick={() => go('casa')}>
-        <div>
-          <b>{n} {n === 1 ? 'pessoa' : 'pessoas'}</b>
-          {house.pets ? ` · ${house.pets} ${house.pets === 1 ? 'pet' : 'pets'}` : ''}
-          <span> · meta de {house.days} dias</span>
-        </div>
-        <small>Tocar para mudar a casa e o período</small>
-      </button>
-
-      <div className="st-cards">
-        <button className="st-card" data-nav onClick={() => go('agua')}>
-          <div className="st-card-head"><span>Água</span><b>{fmt(s.water.have)} / {fmt(s.water.goal)} L</b></div>
-          <Bar have={s.water.have} goal={s.water.goal} />
-          <small>{s.water.missing > 0 ? `Faltam ${fmt(Math.ceil(s.water.missing))} litros` : 'Completo'}</small>
-        </button>
-        <button className="st-card" data-nav onClick={() => go('comida')}>
-          <div className="st-card-head"><span>Comida</span><b>{fmt(s.food.days, 1)} / {house.days} dias</b></div>
-          <Bar have={s.food.have} goal={s.food.goal} />
-          <small>{s.food.missing > 0 ? `Faltam ${fmt(Math.ceil(s.food.missing / 100) * 100)} kcal` : s.food.goal ? 'Completo' : 'Cadastre a casa'}</small>
-        </button>
-        <button className="st-card" data-nav onClick={() => go('itens')}>
-          <div className="st-card-head"><span>Itens do kit</span><b>{s.items.done} / {s.items.total}</b></div>
-          <Bar have={s.items.done} goal={s.items.total} />
-          <small>{s.items.missing.length ? `Faltam ${s.items.missing.length} itens` : 'Completo'}</small>
-        </button>
-        <button className="st-card" data-nav onClick={() => go('remedios')}>
-          <div className="st-card-head"><span>Remédios</span><b>{s.meds.total - s.meds.short.length} / {s.meds.total}</b></div>
-          <Bar have={s.meds.total - s.meds.short.length} goal={s.meds.total} />
-          <small>{s.meds.total ? (s.meds.short.length ? `${s.meds.short.length} abaixo da reserva` : 'Reserva completa') : 'Nenhum cadastrado'}</small>
-        </button>
+      <div className="st-ready">
+        <b>{ready}%</b>
+        <span>pronto para {house.days} dias</span>
+        <Bar have={ready} goal={100} />
       </div>
 
+      <Section title="O que mais falta">
+        <div className="st-chart">
+          {byArea.map((a) => (
+            <MissBar key={a.id} label={a.label} miss={a.miss} note={a.miss > 0 ? a.status : ''} onClick={() => go(a.id)} />
+          ))}
+        </div>
+      </Section>
+
+      {top.length > 0 && (
+        <Section title="Itens que mais faltam">
+          <div className="st-chart">
+            {top.map((t) => (
+              <MissBar key={t.key} label={t.label} miss={t.miss} note={t.note} onClick={() => go(t.view)} />
+            ))}
+          </div>
+        </Section>
+      )}
+
       {s.alerts.length > 0 && (
-        <Section title="Validade">
+        <Section title="Vencendo">
           <div className="st-list">
             {s.alerts.map((a, i) => (
               <div className="st-row" key={i}>
@@ -213,20 +323,14 @@ function Summary({ st, go }: { st: St; go: (t: Tab) => void }) {
         </Section>
       )}
 
-      <Section title="O que falta">
-        <pre className="st-pre">{shoppingList(recs, house)}</pre>
-        <button className="st-cta ghost" data-nav onClick={copy}>{copied ? 'Copiado' : 'Copiar lista'}</button>
-      </Section>
-      <p className="st-hint">
-        Mínimo recomendado: 72 horas <Src id="dcn" go={go} />. Os números são uma base para planejar; cada família ajusta ao seu caso.
-      </p>
+      <button className="st-cta ghost" data-nav onClick={copy}>{copied ? 'Copiado' : 'Copiar lista de compras'}</button>
     </>
   );
 }
 
 // ---------- Casa ----------
 
-function HouseTab({ house, set, go }: { house: House; set: (h: Partial<House>) => void; go: (t: Tab) => void }) {
+function HouseTab({ house, set, go }: { house: House; set: (h: Partial<House>) => void; go: (v: View) => void }) {
   const w = waterPerDay(house);
   const k = kcalPerDay(house);
   const [custom, setCustom] = useState(!PERIODS.some((p) => p.days === house.days));
@@ -298,7 +402,7 @@ function HouseTab({ house, set, go }: { house: House; set: (h: Partial<House>) =
 
 // ---------- Água ----------
 
-function WaterTab({ st, go }: { st: St; go: (t: Tab) => void }) {
+function WaterTab({ st, go }: { st: St; go: (v: View) => void }) {
   const { recs, house } = st;
   const s = summary(recs, house);
   const lots = live<WaterLot>(recs, 'agua').sort((a, b) => (a.expiry ?? '9').localeCompare(b.expiry ?? '9'));
@@ -313,7 +417,7 @@ function WaterTab({ st, go }: { st: St; go: (t: Tab) => void }) {
       <div className="st-goal">
         <div className="st-card-head"><span>Meta de {house.days} dias</span><b>{fmt(s.water.have)} / {fmt(s.water.goal)} L</b></div>
         <Bar have={s.water.have} goal={s.water.goal} />
-        <small>{s.water.missing > 0 ? `Faltam ${fmt(Math.ceil(s.water.missing))} litros, cerca de ${fmt(Math.ceil(s.water.missing / 2))} garrafas PET de 2 L` : 'Completo'}</small>
+        <small>{s.water.missing > 0 ? `Faltam ${fmt(Math.ceil(s.water.missing))} L (${fmt(Math.ceil(s.water.missing / 2))} garrafas de 2 L)` : 'Completo'}</small>
       </div>
 
       {adding ? (
@@ -354,21 +458,21 @@ function WaterTab({ st, go }: { st: St; go: (t: Tab) => void }) {
             ))}
           </div>
         ) : (
-          <p className="st-hint">Nada ainda. Toque em um botão acima para registrar.</p>
+          <p className="st-hint">Nada registrado ainda.</p>
         )}
       </Section>
 
-      <Section title="Como guardar">
+      <Fold title="Como guardar a água">
         <Tips list={WATER_TIPS} />
         <p className="st-hint">Fontes: <Src id="rgwater" go={go} /> <Src id="ms" go={go} /></p>
-      </Section>
+      </Fold>
     </>
   );
 }
 
 // ---------- Comida ----------
 
-function FoodTab({ st, go }: { st: St; go: (t: Tab) => void }) {
+function FoodTab({ st, go }: { st: St; go: (v: View) => void }) {
   const { recs, house } = st;
   const s = summary(recs, house);
   const lots = live<FoodLot>(recs, 'comida').sort((a, b) => (a.expiry ?? '9').localeCompare(b.expiry ?? '9'));
@@ -427,43 +531,64 @@ function FoodTab({ st, go }: { st: St; go: (t: Tab) => void }) {
         )}
       </Section>
 
-      <Section title="Ideias baratas que duram">
+      <Fold title="Ideias baratas que duram">
         <div className="st-chips wrap">
           {FOOD_IDEAS.map((f) => (
             <button key={f} data-nav className="st-chip" onClick={() => setAdding(blank(f.split(',')[0]))}>{f}</button>
           ))}
         </div>
-      </Section>
+      </Fold>
 
-      <Section title="Como guardar">
+      <Fold title="Como guardar a comida">
         <Tips list={FOOD_TIPS} />
         <p className="st-hint">Fontes: <Src id="rgfood" go={go} /> · calorias por idade <Src id="usda" go={go} /> <Src id="sphere" go={go} /></p>
-      </Section>
+      </Fold>
     </>
   );
 }
 
 // ---------- Itens ----------
 
-function ItemsTab({ st, go }: { st: St; go: (t: Tab) => void }) {
+function ItemsTab({ st, go }: { st: St; go: (v: View) => void }) {
   const { recs, house } = st;
-  const rows = itemRows(recs, house);
+  const all = itemRows(recs, house);
+  const rows = all.filter((r) => r.target > 0);
+  const extra = all.filter((r) => r.target === 0);
+  const missing = rows.filter((r) => r.have < r.target);
+  const done = rows.filter((r) => r.have >= r.target);
   const hidden = hiddenItems(recs);
   const [edit, setEdit] = useState<ItemRow | null>(null);
   const [newName, setNewName] = useState('');
-  const sections = [...SECTIONS, 'Meus itens'];
 
   const save = (r: ItemRow, patch: Partial<ItemRec>) => {
     const base: ItemRec = r.rec ?? { id: 'item-' + r.key, kind: 'item', key: r.key, have: 0, updatedAt: 0, by: st.by };
     st.put({ ...base, ...patch });
   };
 
+  const row = (r: ItemRow) => (
+    <div className={'st-row' + (r.target > 0 && r.have >= r.target ? ' done' : '')} key={r.key}>
+      <button className="st-row-text" data-nav onClick={() => setEdit(r)}>
+        <b>{r.name}</b>
+        <small>
+          precisa {fmt(r.target)}
+          {r.rec?.expiry ? <> · <Exp expiry={r.rec.expiry} /></> : null}
+        </small>
+      </button>
+      <NumInput value={r.have} onChange={(v) => save(r, { have: Math.round(v) })} />
+    </div>
+  );
+
   return (
     <>
+      <div className="st-goal">
+        <div className="st-card-head"><span>{missing.length ? `Faltam ${missing.length}` : 'Tudo completo'}</span><b>{done.length} / {rows.length}</b></div>
+        <Bar have={done.length} goal={rows.length} />
+      </div>
+
       {edit && (
         <div className="st-form">
           <div className="st-form-title">{edit.name}</div>
-          <Field label="Meta"><NumInput value={edit.target} onChange={(v) => { save(edit, { target: Math.round(v) }); setEdit({ ...edit, target: Math.round(v) }); }} /></Field>
+          <Field label="Precisa"><NumInput value={edit.target} onChange={(v) => { save(edit, { target: Math.round(v) }); setEdit({ ...edit, target: Math.round(v) }); }} /></Field>
           <Field label="Validade"><input type="date" value={edit.rec?.expiry ?? ''} onChange={(e) => save(edit, { expiry: e.target.value || undefined })} /></Field>
           {edit.def?.tip && <p className="st-hint">{edit.def.tip}</p>}
           {edit.def && <p className="st-hint">Fonte <Src id={edit.def.src} go={go} /></p>}
@@ -482,47 +607,43 @@ function ItemsTab({ st, go }: { st: St; go: (t: Tab) => void }) {
         </div>
       )}
 
-      {sections.map((sec) => {
-        const list = rows.filter((r) => r.section === sec);
-        if (!list.length) return null;
-        return (
-          <Section key={sec} title={sec}>
-            <div className="st-list">
-              {list.map((r) => (
-                <div className={'st-row' + (r.target > 0 && r.have >= r.target ? ' done' : '')} key={r.key}>
-                  <button className="st-row-text" data-nav onClick={() => setEdit(r)}>
-                    <b>{r.name}</b>
-                    <small>
-                      meta {fmt(r.target)}{r.def ? ` ${r.def.unit}` : ''}
-                      {r.rec?.expiry ? <> · <Exp expiry={r.rec.expiry} /></> : null}
-                    </small>
-                  </button>
-                  <NumInput value={r.have} onChange={(v) => save(r, { have: Math.round(v) })} />
-                </div>
-              ))}
-            </div>
-          </Section>
-        );
-      })}
+      {missing.length > 0 && (
+        <Section title="Falta">
+          <div className="st-list">{missing.map(row)}</div>
+        </Section>
+      )}
+
+      {done.length > 0 && (
+        <Fold title={`Completos (${done.length})`} open={missing.length === 0}>
+          <div className="st-list">{done.map(row)}</div>
+        </Fold>
+      )}
+
+      {extra.length > 0 && (
+        <Fold title={`Opcionais (${extra.length})`}>
+          <div className="st-list">{extra.map(row)}</div>
+          <p className="st-hint">Sem meta para a sua casa. Toque no nome para pôr uma.</p>
+        </Fold>
+      )}
 
       {hidden.length > 0 && (
-        <Section title="Tirados da lista">
+        <Fold title={`Tirados da lista (${hidden.length})`}>
           <div className="st-list">
             {hidden.map((d) => (
               <div className="st-row" key={d.key}>
-                <div className="st-row-text"><b>{d.name}</b><small>Não conta no que falta</small></div>
+                <div className="st-row-text"><b>{d.name}</b></div>
                 <button className="text-btn" data-nav onClick={() => { const rec = live<ItemRec>(recs, 'item').find((r) => r.key === d.key); if (rec) st.put({ ...rec, hidden: false }); }}>
                   Voltar
                 </button>
               </div>
             ))}
           </div>
-        </Section>
+        </Fold>
       )}
 
-      <Section title="Adicionar item">
+      <Fold title="Adicionar item">
         <div className="st-add">
-          <input value={newName} placeholder="Ex.: vela, papel higiênico" onChange={(e) => setNewName(e.target.value)} />
+          <input value={newName} placeholder="Ex.: vela" onChange={(e) => setNewName(e.target.value)} />
           <button
             className="st-cta"
             data-nav
@@ -536,8 +657,8 @@ function ItemsTab({ st, go }: { st: St; go: (t: Tab) => void }) {
             Adicionar
           </button>
         </div>
-        <p className="st-hint">Toque no nome de um item para mudar a meta, pôr validade (pilhas, por exemplo) ou tirar da lista o que você não quer.</p>
-      </Section>
+      </Fold>
+      <p className="st-hint">Toque no nome para mudar a meta, pôr validade ou tirar da lista.</p>
     </>
   );
 }
@@ -551,7 +672,6 @@ function MedsTab({ st }: { st: St }) {
 
   return (
     <>
-      <div className="st-note">{MED_NOTE}</div>
       {edit ? (
         <LotForm
           title="Remédio"
@@ -601,9 +721,10 @@ function MedsTab({ st }: { st: St }) {
             })}
           </div>
         ) : (
-          <p className="st-hint">Nenhum remédio cadastrado. Se ninguém usa remédio contínuo, pode deixar vazio.</p>
+          <p className="st-hint">Nenhum cadastrado. Se ninguém usa remédio contínuo, pode deixar vazio.</p>
         )}
       </Section>
+      <p className="st-hint">{MED_NOTE}</p>
     </>
   );
 }
