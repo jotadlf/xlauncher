@@ -8,6 +8,7 @@ import com.atx.estoa.sync.SyncPlugin;
 import com.atx.estoa.library.LibraryPlugin;
 import com.atx.estoa.maps.MapsPlugin;
 import com.atx.estoa.messages.MessagesPlugin;
+import com.atx.estoa.stock.StockPlugin;
 import android.webkit.RenderProcessGoneDetail;
 import android.webkit.WebView;
 import com.getcapacitor.BridgeActivity;
@@ -22,6 +23,7 @@ public class MainActivity extends BridgeActivity {
         registerPlugin(LibraryPlugin.class);
         registerPlugin(MapsPlugin.class);
         registerPlugin(MessagesPlugin.class);
+        registerPlugin(StockPlugin.class);
         super.onCreate(savedInstanceState);
         EdgeToEdge.enable(this);
         // Se o motor da tela (WebView) cair, registra e recarrega em vez de ficar preto.

@@ -146,6 +146,8 @@ function makeDesktopMessages(): MessagesPlugin {
     scan: async () => ({ text: await invoke<string | null>('qr_scan_image') }), // PC: QR de uma imagem
     sendImageFromGallery: unsupported('Enviar imagem'),
     sendImageFromCamera: unsupported('Enviar imagem'),
+    startSharing: unsupported('Compartilhar localização'),
+    stopSharing: unsupported('Compartilhar localização'),
     image: async () => ({ ready: false }),
     debugLog: () => invoke('msg_debug_log'),
     clearCrash: noop,
