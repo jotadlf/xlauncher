@@ -5,7 +5,8 @@ import { loadPrefs, pushRecent, savePrefs, toggleIn, type Prefs } from './store'
 import { modules } from './modules/registry';
 import type { EstoaModule } from './modules/types';
 import { moveFocus } from './nav';
-import { AllApps } from './components/AllApps';
+import { AllApps, drawerKey } from './components/AllApps';
+import { applyOrder } from './components/sortable';
 import { Sheet, SheetItem } from './components/Sheet';
 import { ModuleScreen } from './components/ModuleScreen';
 import { HomeScreen } from './home/HomeScreen';
@@ -85,6 +86,9 @@ export default function App() {
     [prefs.forceGame, prefs.forceApp],
   );
 
+  // Gaveta: ordem que ele arrumou; apps novos entram no fim, em ordem alfabética.
+  const drawerApps = useMemo(() => applyOrder(apps, drawerKey, prefs.drawerOrder), [apps, prefs.drawerOrder]);
+
   const favApps = prefs.favorites.map((id) => byPkg.get(id)).filter((a): a is AppEntry => !!a);
 
   const open = (a: AppEntry) => {
@@ -120,9 +124,28 @@ export default function App() {
         onGames={() => setOverlay({ kind: 'games' })}
         onAllApps={() => setOverlay({ kind: 'all' })}
         onSettings={() => setOverlay({ kind: 'settings' })}
+        bunkerOrder={prefs.bunkerOrder}
+        onBunkerOrder={(ids) => update((p) => ({ ...p, bunkerOrder: ids }))}
+        onFavoritesOrder={(pkgs) =>
+          // Mantém no fim os favoritos de apps que não estão instalados agora.
+          update((p) => ({ ...p, favorites: [...pkgs, ...p.favorites.filter((x) => !pkgs.includes(x))] }))
+        }
+        onRemoveFavorite={(pkg) => update((p) => ({ ...p, favorites: p.favorites.filter((x) => x !== pkg) }))}
       />
 
-      {overlay.kind === 'all' && <AllApps apps={apps} favorites={favorites} onOpen={open} onMenu={menu} onClose={close} />}
+      {overlay.kind === 'all' && (
+        <AllApps
+          apps={drawerApps}
+          favorites={favorites}
+          onOpen={open}
+          onMenu={menu}
+          onClose={close}
+          onOrder={(keys) => update((p) => ({ ...p, drawerOrder: keys }))}
+          onToHome={(a) =>
+            update((p) => (p.favorites.includes(a.packageName) ? p : { ...p, favorites: [...p.favorites, a.packageName] }))
+          }
+        />
+      )}
 
       {overlay.kind === 'games' && (
         <GamesFolder games={apps.filter(isGame)} favorites={favorites} onOpen={open} onMenu={menu} onClose={close} />
@@ -169,6 +192,11 @@ export default function App() {
             {isHome ? 'Estoa já é a tela inicial' : 'Usar o Estoa como tela inicial'}
           </SheetItem>
           <SheetItem onClick={() => { refresh(); close(); }}>Reler apps</SheetItem>
+          {!!prefs.drawerOrder?.length && (
+            <SheetItem muted onClick={() => { update((p) => ({ ...p, drawerOrder: [] })); close(); }}>
+              Gaveta em ordem alfabética
+            </SheetItem>
+          )}
           <div className="sheet-foot">Estoa 0.2 · GPLv3 · {apps.length} apps</div>
         </Sheet>
       )}
