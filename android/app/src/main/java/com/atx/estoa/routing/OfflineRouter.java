@@ -50,11 +50,15 @@ public final class OfflineRouter {
         return n;
     }
 
-    private static boolean hasSegment(File segments, double lat, double lon) {
+    /** Nome do pedaço de 5° x 5° que tem o ponto (ex.: W55_S20.rd5). */
+    public static String segmentName(double lat, double lon) {
         int lonDeg = (int) Math.floor(lon / 5.0) * 5;
         int latDeg = (int) Math.floor(lat / 5.0) * 5;
-        String name = (lonDeg < 0 ? "W" + (-lonDeg) : "E" + lonDeg) + "_" + (latDeg < 0 ? "S" + (-latDeg) : "N" + latDeg) + ".rd5";
-        File f = new File(segments, name);
+        return (lonDeg < 0 ? "W" + (-lonDeg) : "E" + lonDeg) + "_" + (latDeg < 0 ? "S" + (-latDeg) : "N" + latDeg) + ".rd5";
+    }
+
+    private static boolean hasSegment(File segments, double lat, double lon) {
+        File f = new File(segments, segmentName(lat, lon));
         return f.isFile() && f.length() > 0;
     }
 

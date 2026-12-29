@@ -13,6 +13,7 @@ import com.getcapacitor.Plugin;
 import com.getcapacitor.PluginCall;
 import com.getcapacitor.PluginMethod;
 import com.getcapacitor.annotation.CapacitorPlugin;
+import com.atx.estoa.maps.Storage;
 import java.io.File;
 import java.io.FileOutputStream;
 import java.io.InputStream;
@@ -40,18 +41,20 @@ public class RoutesPlugin extends Plugin {
 
     private final ExecutorService worker = Executors.newSingleThreadExecutor();
 
-    private File base() {
-        File b = getContext().getExternalFilesDir(null);
-        if (b == null) b = getContext().getFilesDir();
-        File d = new File(b, "routing");
-        if (!d.exists()) d.mkdirs();
-        return d;
+    private static final String SUB = "routing/segments";
+
+    /** Onde os novos pedaços vão (celular ou cartão microSD, como os mapas). */
+    private File segments() {
+        return Storage.target(getContext(), SUB);
     }
 
-    private File segments() {
-        File d = new File(base(), "segments");
-        if (!d.exists()) d.mkdirs();
-        return d;
+    /** Pasta que tem os pedaços dos dois pontos (o BRouter lê de uma pasta só). */
+    private File segmentsFor(double fLat, double fLon, double tLat, double tLon) {
+        java.util.List<File> dirs = Storage.all(getContext(), SUB);
+        for (File d : dirs) {
+            if (new File(d, OfflineRouter.segmentName(fLat, fLon)).isFile() && new File(d, OfflineRouter.segmentName(tLat, tLon)).isFile()) return d;
+        }
+        return dirs.get(0);
     }
 
     private File profiles() {
@@ -89,15 +92,18 @@ public class RoutesPlugin extends Plugin {
 
     private JSArray listFiles() {
         JSArray a = new JSArray();
-        File[] fs = segments().listFiles();
-        if (fs == null) return a;
-        for (File f : fs) {
-            if (!validName(f.getName()) || f.length() == 0) continue;
+        java.util.Set<String> seen = new java.util.HashSet<>();
+        for (File d : Storage.all(getContext(), SUB)) {
+          File[] fs = d.listFiles();
+          if (fs == null) continue;
+          for (File f : fs) {
+            if (!validName(f.getName()) || f.length() == 0 || !seen.add(f.getName())) continue;
             JSObject o = new JSObject();
             o.put("name", f.getName());
             o.put("size", f.length());
             o.put("updated", f.lastModified());
             a.put(o);
+          }
         }
         return a;
     }
@@ -116,8 +122,9 @@ public class RoutesPlugin extends Plugin {
     public void remove(PluginCall call) {
         JSArray names = call.getArray("names");
         boolean ok = true;
-        File[] fs = segments().listFiles();
-        if (fs != null) {
+        for (File d : Storage.all(getContext(), SUB)) {
+            File[] fs = d.listFiles();
+            if (fs == null) continue;
             for (File f : fs) {
                 boolean match = names == null;
                 if (names != null) for (int i = 0; i < names.length(); i++) if (f.getName().equals(names.optString(i))) match = true;
@@ -164,6 +171,7 @@ public class RoutesPlugin extends Plugin {
                 JSONObject j = new JSONObject();
                 j.put("dm", id);
                 j.put("name", name);
+                j.put("part", part.getAbsolutePath());
                 jobs.put(j);
                 // Grava a cada um: se o app fechar no meio, nada fica perdido
                 prefs().edit().putString("jobs", jobs.toString()).putString("pack", call.getString("id", "")).apply();
@@ -187,8 +195,10 @@ public class RoutesPlugin extends Plugin {
             JSONArray jobs = new JSONArray(prefs().getString("jobs", "[]"));
             for (int i = 0; i < jobs.length(); i++) {
                 JSONObject j = jobs.getJSONObject(i);
-                if (!j.optBoolean("done")) dm.remove(j.getLong("dm"));
-                new File(segments(), j.getString("name") + ".part").delete();
+                if (!j.optBoolean("done")) {
+                    dm.remove(j.getLong("dm"));
+                    new File(j.optString("part", new File(segments(), j.getString("name") + ".part").getAbsolutePath())).delete();
+                }
             }
         } catch (Exception ignored) {}
         prefs().edit().remove("jobs").remove("pack").apply();
@@ -209,7 +219,7 @@ public class RoutesPlugin extends Plugin {
                 JSONObject j = jobs.getJSONObject(i);
                 String name = j.getString("name");
                 if (j.optBoolean("done")) {
-                    long sz = new File(segments(), name).length();
+                    long sz = j.optLong("size");
                     done += sz;
                     total += sz;
                     ok++;
@@ -226,11 +236,17 @@ public class RoutesPlugin extends Plugin {
                     done += Math.max(0, sd);
                     total += Math.max(0, st);
                     if (status == DownloadManager.STATUS_SUCCESSFUL) {
-                        File part = new File(segments(), name + ".part");
-                        File f = new File(segments(), name);
+                        File part = new File(j.optString("part", new File(segments(), name + ".part").getAbsolutePath()));
+                        File f = new File(part.getParentFile(), name);
                         if (f.exists()) f.delete();
                         if (part.renameTo(f)) {
+                            // O mesmo pedaço no outro lugar (celular/cartão) sai
+                            for (File where : Storage.all(getContext(), SUB)) {
+                                File o = new File(where, name);
+                                if (!o.equals(f) && o.exists()) o.delete();
+                            }
                             j.put("done", true);
+                            j.put("size", f.length());
                             ok++;
                         } else failed++;
                     } else if (status == DownloadManager.STATUS_FAILED) {
@@ -284,7 +300,7 @@ public class RoutesPlugin extends Plugin {
                 ActivityManager am = (ActivityManager) getContext().getSystemService(Context.ACTIVITY_SERVICE);
                 int mem = am != null ? am.getMemoryClass() : 64;
                 long t0 = System.currentTimeMillis();
-                OfflineRouter.Result res = OfflineRouter.route(segments(), profiles(), profile, fLat, fLon, tLat, tLon, mem, 90000);
+                OfflineRouter.Result res = OfflineRouter.route(segmentsFor(fLat, fLon, tLat, tLon), profiles(), profile, fLat, fLon, tLat, tLon, mem, 90000);
                 JSObject r = new JSObject();
                 JSArray coords = new JSArray();
                 for (double v : res.coords) coords.put(v);

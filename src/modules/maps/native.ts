@@ -15,6 +15,8 @@ export interface MapFile {
   id: string;
   size: number;
   updated?: number;
+  /** No cartão microSD. */
+  card?: boolean;
 }
 
 export interface MapInfo {
@@ -26,6 +28,27 @@ export interface MapInfo {
   download?: DownloadState;
   /** Mapas no aparelho (Android e PC). Sem esta lista (versão antiga), é o de Goiás. */
   maps?: MapFile[];
+  /** Android: celular ou cartão microSD. */
+  storage?: StorageInfo;
+  /** Android: vários mapas baixando juntos (ex.: Brasil completo). */
+  bulk?: BulkState;
+}
+
+export interface StorageInfo {
+  hasCard: boolean;
+  card: boolean;
+  phoneFree: number;
+  cardFree?: number;
+}
+
+export interface BulkState {
+  id: string;
+  status: 'baixando' | 'pausado' | 'ok' | 'erro';
+  done: number;
+  total: number;
+  count: number;
+  finished: number;
+  failed?: number;
 }
 
 export interface Fix {
@@ -43,6 +66,10 @@ export interface MapsPlugin {
   remove(opts?: { id?: string }): Promise<{ removed: boolean }>;
   download(opts: { url: string; id?: string; mobileData?: boolean }): Promise<{ id: number }>;
   cancelDownload(): Promise<void>;
+  /** Só Android. */
+  downloadMany?(opts: { id: string; items: { id: string; url: string }[]; mobileData?: boolean }): Promise<void>;
+  cancelMany?(): Promise<void>;
+  setStorage?(opts: { card: boolean }): Promise<StorageInfo>;
   pickFile(): Promise<{ size: number; id?: string }>;
   read(opts: { offset: number; length: number; id?: string }): Promise<{ data: string }>;
   startLocation(): Promise<{ gps: boolean; network: boolean }>;
