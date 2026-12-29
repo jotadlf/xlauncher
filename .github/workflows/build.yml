@@ -3,6 +3,7 @@ name: Build APK
 on:
   push:
     branches: [ main ]
+  pull_request:
   workflow_dispatch:
 
 permissions:
@@ -13,6 +14,7 @@ jobs:
     runs-on: ubuntu-latest
     env:
       ESTOA_VERSION_CODE: ${{ github.run_number }}
+      SYNCTHING_VERSION: v2.2.0
     steps:
       - uses: actions/checkout@v5
 
@@ -25,6 +27,23 @@ jobs:
         with:
           distribution: temurin
           java-version: '21'
+
+      # Arquivos: motor do Syncthing compilado para Android (arm64)
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.26'
+          cache: false
+
+      - name: Cache do Syncthing
+        id: stcache
+        uses: actions/cache@v4
+        with:
+          path: android/app/src/main/jniLibs
+          key: syncthing-${{ env.SYNCTHING_VERSION }}-android-arm64-${{ hashFiles('scripts/build-syncthing.sh') }}
+
+      - name: Syncthing (Android arm64)
+        if: steps.stcache.outputs.cache-hit != 'true'
+        run: bash scripts/build-syncthing.sh
 
       - name: Interface (React)
         run: |
@@ -69,7 +88,10 @@ jobs:
           ./gradlew assembleRelease --no-daemon --stacktrace 2>&1 | tee ../build.log
 
       - name: Renomear APK
-        run: cp android/app/build/outputs/apk/release/app-release.apk Estoa.apk
+        run: |
+          cp android/app/build/outputs/apk/release/app-release.apk Estoa.apk
+          # o motor do Syncthing tem que estar dentro do APK
+          unzip -l Estoa.apk | grep 'lib/arm64-v8a/libsyncthing.so'
 
       - uses: actions/upload-artifact@v4
         with:
@@ -77,6 +99,7 @@ jobs:
           path: Estoa.apk
 
       - uses: softprops/action-gh-release@v2
+        if: github.ref == 'refs/heads/main'
         with:
           tag_name: v0.1.${{ github.run_number }}
           name: Estoa 0.1.${{ github.run_number }}

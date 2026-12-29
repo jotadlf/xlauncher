@@ -9,3 +9,6 @@ dist/
 *.p12
 keystore.properties
 signing/
+
+# Syncthing compilado no CI (scripts/build-syncthing.sh)
+android/app/src/main/jniLibs/

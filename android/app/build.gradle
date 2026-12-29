@@ -25,6 +25,12 @@ android {
     }
     // A chave de assinatura NUNCA fica no repositório.
     // Ela vem de variáveis de ambiente (no CI, de um Secret do GitHub).
+    // libsyncthing.so é um executável: precisa ser extraído para nativeLibraryDir
+    packaging {
+        jniLibs {
+            useLegacyPackaging = true
+        }
+    }
     signingConfigs {
         release {
             def ks = System.getenv("ESTOA_KEYSTORE")
@@ -53,6 +59,9 @@ dependencies {
     implementation "androidx.coordinatorlayout:coordinatorlayout:$androidxCoordinatorLayoutVersion"
     implementation "androidx.core:core-splashscreen:$coreSplashScreenVersion"
     implementation project(':capacitor-android')
+    // Arquivos: gerar e ler QR do ID do aparelho
+    implementation "com.google.zxing:core:3.5.3"
+    implementation("com.journeyapps:zxing-android-embedded:4.3.0") { transitive = false }
     testImplementation "junit:junit:$junitVersion"
     androidTestImplementation "androidx.test.ext:junit:$androidxJunitVersion"
     androidTestImplementation "androidx.test.espresso:espresso-core:$androidxEspressoCoreVersion"
