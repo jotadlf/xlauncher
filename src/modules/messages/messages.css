@@ -37,3 +37,5 @@
 .msg-ok { color: #6fdc8c; font-weight: 600; }
 .msg-left { align-self: flex-start; text-align: left; }
 .msg-chev { color: var(--dimmer); font-size: 22px; }
+.msg-log { max-height: 50vh; overflow: auto; background: var(--card); border-radius: 12px; padding: 10px; font-size: 11px; white-space: pre-wrap; word-break: break-word; user-select: text; }
+.msg-banner { background: #3a2a10; color: #ffcf7c; border-radius: 12px; padding: 10px 14px; text-align: left; font-size: 13px; }

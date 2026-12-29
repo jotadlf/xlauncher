@@ -11,9 +11,9 @@ import android.util.Base64;
 import androidx.core.app.NotificationCompat;
 import androidx.core.content.ContextCompat;
 
+import com.atx.estoa.CrashLog;
 import com.atx.estoa.EstoaApp;
 import com.atx.estoa.MainActivity;
-import com.atx.estoa.R;
 import com.getcapacitor.JSArray;
 import com.getcapacitor.JSObject;
 
@@ -135,10 +135,19 @@ public final class MessagesEngine implements EventListener {
 
 	public <T> void async(Result<T> r, Callback<T> cb) {
 		worker.execute(() -> {
+			T v;
 			try {
-				cb.done(r.run(), null);
-			} catch (Exception e) {
+				v = r.run();
+			} catch (Throwable e) {
+				// Throwable, não só Exception: um Error aqui derrubava o app inteiro
+				CrashLog.log("Mensagens: " + CrashLog.stack(e));
 				cb.done(null, e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage());
+				return;
+			}
+			try {
+				cb.done(v, null);
+			} catch (Throwable e) {
+				CrashLog.log("Mensagens (resposta): " + CrashLog.stack(e));
 			}
 		});
 	}
@@ -315,6 +324,27 @@ public final class MessagesEngine implements EventListener {
 		Collections.sort(hs, (a, b) -> Long.compare(a.getTimestamp(), b.getTimestamp()));
 		JSArray list = new JSArray();
 		for (ConversationMessageHeader h : hs) {
+			try {
+				list.put(header(h));
+			} catch (Throwable t) {
+				CrashLog.log("Mensagem que não abriu: " + CrashLog.stack(t));
+				JSObject o = new JSObject();
+				o.put("id", Base64.encodeToString(h.getId().getBytes(), Base64.NO_WRAP | Base64.URL_SAFE));
+				o.put("time", h.getTimestamp());
+				o.put("local", h.isLocal());
+				o.put("sent", h.isSent());
+				o.put("seen", h.isSeen());
+				o.put("kind", "other");
+				list.put(o);
+			}
+		}
+		JSObject r = new JSObject();
+		r.put("messages", list);
+		return r;
+	}
+
+	private JSObject header(ConversationMessageHeader h) throws Exception {
+		{
 			JSObject o = new JSObject();
 			o.put("id", Base64.encodeToString(h.getId().getBytes(), Base64.NO_WRAP | Base64.URL_SAFE));
 			o.put("time", h.getTimestamp());
@@ -331,14 +361,12 @@ public final class MessagesEngine implements EventListener {
 			}
 			if (!h.isLocal() && !h.isRead())
 				c.conversationManager().setReadFlag(h.getGroupId(), h.getId(), true);
-			list.put(o);
+			return o;
 		}
-		JSObject r = new JSObject();
-		r.put("messages", list);
-		return r;
 	}
 
 	public void send(int id, String text) throws Exception {
+		CrashLog.log("Mensagens: enviando para o contato " + id + " (" + text.length() + " letras)");
 		ContactId cid = new ContactId(id);
 		Contact ct = c.contactManager().getContact(cid);
 		GroupId g = c.messagingManager().getContactGroup(ct).getId();
@@ -411,10 +439,20 @@ public final class MessagesEngine implements EventListener {
 
 	@Override
 	public void eventOccurred(Event e) {
+		// Roda na thread da tela: nenhum erro aqui pode escapar
+		try {
+			onEvent(e);
+		} catch (Throwable t) {
+			CrashLog.log("Mensagens (evento " + e.getClass().getSimpleName() + "): " + CrashLog.stack(t));
+		}
+	}
+
+	private void onEvent(Event e) {
 		if (e instanceof ConversationMessageReceivedEvent) {
 			ConversationMessageReceivedEvent<?> m = (ConversationMessageReceivedEvent<?>) e;
 			JSObject o = new JSObject();
 			o.put("contactId", m.getContactId().getInt());
+			CrashLog.log("Mensagens: chegou mensagem do contato " + m.getContactId().getInt());
 			changed("message", o);
 			if (m.getContactId().getInt() != openContact) notifyMessage(m.getContactId());
 		} else if (e instanceof ContactAddedEvent || e instanceof ContactRemovedEvent
@@ -437,7 +475,11 @@ public final class MessagesEngine implements EventListener {
 
 	private void changed(String what, JSObject data) {
 		Listener l = listener;
-		if (l != null) l.onChanged(what, data);
+		try {
+			if (l != null) l.onChanged(what, data);
+		} catch (Throwable t) {
+			CrashLog.log("Mensagens (aviso à tela): " + t);
+		}
 	}
 
 	// ---------- Notificações ----------
@@ -470,7 +512,7 @@ public final class MessagesEngine implements EventListener {
 				name = "contato";
 			}
 			NotificationCompat.Builder b = new NotificationCompat.Builder(app, CHANNEL_MSG)
-					.setSmallIcon(R.mipmap.ic_launcher)
+					.setSmallIcon(android.R.drawable.stat_notify_chat)
 					.setContentTitle("Mensagem nova")
 					.setContentText("De " + name)
 					.setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
@@ -479,8 +521,9 @@ public final class MessagesEngine implements EventListener {
 			NotificationManager nm = app.getSystemService(NotificationManager.class);
 			try {
 				if (nm != null) nm.notify(1000 + cid.getInt(), b.build());
-			} catch (SecurityException ignored) {
-				// sem permissão de notificação
+			} catch (Throwable t) {
+				// sem permissão de notificação, ou o sistema recusou
+				CrashLog.log("Notificação recusada: " + t);
 			}
 		});
 	}

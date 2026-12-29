@@ -1,8 +1,14 @@
 import type { EstoaModule } from '../modules/types';
+import { ErrorBoundary } from './ErrorBoundary';
 
 /** Abre o módulo; enquanto a etapa não chega, mostra o que está planejado. */
 export function ModuleScreen({ mod, onClose }: { mod: EstoaModule; onClose: () => void }) {
-  if (mod.Screen) return <mod.Screen onClose={onClose} />;
+  if (mod.Screen)
+    return (
+      <ErrorBoundary name={mod.title} onClose={onClose}>
+        <mod.Screen onClose={onClose} />
+      </ErrorBoundary>
+    );
   const Icon = mod.icon;
   return (
     <div className="panel">

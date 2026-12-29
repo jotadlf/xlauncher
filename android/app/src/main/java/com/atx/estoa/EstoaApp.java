@@ -26,6 +26,7 @@ public class EstoaApp extends Application implements BrambleApplication {
     @Override
     public void onCreate() {
         super.onCreate();
+        CrashLog.install(this);
         // Se o núcleo das Mensagens falhar, o launcher continua funcionando.
         try {
             MessagesComponent c = DaggerMessagesComponent.builder()
@@ -38,6 +39,7 @@ public class EstoaApp extends Application implements BrambleApplication {
             messages = c;
         } catch (Throwable t) {
             messagesError = t.toString();
+            CrashLog.saveCrash("Núcleo das Mensagens não montou\n" + CrashLog.stack(t));
             Log.e("Estoa", "Mensagens indisponíveis", t);
         }
     }
