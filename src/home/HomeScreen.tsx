@@ -139,17 +139,20 @@ export function HomeScreen(p: Props) {
         )}
       </div>
 
-      {dragFav && (
-        <div className="drop-zone drop-zone-bottom" data-drop-zone="drawer">
-          Solte aqui para descer para a gaveta
-        </div>
-      )}
-      <nav className="dock">
-        {!p.desktop && <IconButton icon={<AppIcon spec={systemIcons.games} />} label="Jogos" onClick={p.onGames} />}
-        {!p.desktop && <IconButton icon={<AppIcon spec={systemIcons.apps} />} label="Apps" onClick={p.onAllApps} />}
-        <IconButton icon={<AppIcon spec={systemIcons.settings} />} label="Opções" onClick={p.onSettings} />
-        {!p.desktop && <IconButton icon={<AppIcon spec={systemIcons.panic} />} label="Pânico" onClick={() => setPanic(true)} />}
-      </nav>
+      {/* Ao arrastar um favorito, a área de descer para a gaveta aparece por cima da dock. */}
+      <div className="dock-wrap">
+        <nav className="dock">
+          {!p.desktop && <IconButton icon={<AppIcon spec={systemIcons.games} />} label="Jogos" onClick={p.onGames} />}
+          {!p.desktop && <IconButton icon={<AppIcon spec={systemIcons.apps} />} label="Apps" onClick={p.onAllApps} />}
+          <IconButton icon={<AppIcon spec={systemIcons.settings} />} label="Opções" onClick={p.onSettings} />
+          {!p.desktop && <IconButton icon={<AppIcon spec={systemIcons.panic} />} label="Pânico" onClick={() => setPanic(true)} />}
+        </nav>
+        {dragFav && (
+          <div className="drop-zone drop-zone-dock" data-drop-zone="drawer">
+            Solte aqui para descer para a gaveta
+          </div>
+        )}
+      </div>
       {panic && <PanicSheet onClose={() => setPanic(false)} />}
     </div>
   );
