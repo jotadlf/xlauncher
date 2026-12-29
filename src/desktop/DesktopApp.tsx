@@ -49,7 +49,7 @@ export default function DesktopApp() {
     <div className="shell-home desk">
       <HomeScreen
         desktop
-        favorites={[]}
+        apps={new Map()}
         loading={false}
         onOpenApp={() => {}}
         onAppMenu={() => {}}

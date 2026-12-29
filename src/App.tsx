@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { App as CapApp } from '@capacitor/app';
 import { Launcher, type AppEntry } from './native/launcher';
-import { loadPrefs, pushRecent, savePrefs, toggleIn, type Prefs } from './store';
+import { loadPrefs, pushRecent, savePrefs, type Prefs } from './store';
 import { modules } from './modules/registry';
 import type { EstoaModule } from './modules/types';
 import { moveFocus } from './nav';
@@ -9,7 +9,9 @@ import { AllApps, drawerKey } from './components/AllApps';
 import { applyOrder } from './components/sortable';
 import { Sheet, SheetItem } from './components/Sheet';
 import { ModuleScreen } from './components/ModuleScreen';
-import { HomeScreen } from './home/HomeScreen';
+import { HomeScreen, estoaItem } from './home/HomeScreen';
+import { addToHome, getLayout, sendToDrawer, withLayout, type HomeLayout } from './home/layout';
+import { PanicSheet } from './components/PanicSheet';
 import { GamesFolder } from './home/GamesFolder';
 import './home/home.css';
 
@@ -19,6 +21,7 @@ type Overlay =
   | { kind: 'games' }
   | { kind: 'menu'; app: AppEntry }
   | { kind: 'settings' }
+  | { kind: 'panic' }
   | { kind: 'module'; mod: EstoaModule };
 
 export default function App() {
@@ -89,7 +92,10 @@ export default function App() {
   // Gaveta: ordem que ele arrumou; apps novos entram no fim, em ordem alfabética.
   const drawerApps = useMemo(() => applyOrder(apps, drawerKey, prefs.drawerOrder), [apps, prefs.drawerOrder]);
 
-  const favApps = prefs.favorites.map((id) => byPkg.get(id)).filter((a): a is AppEntry => !!a);
+  // Tela inicial: todo ícone (Bunker, Jogos, Apps, Opções, Pânico, apps) num layout só.
+  const moduleIds = useMemo(() => modules.map((m) => m.id), []);
+  const layout = useMemo(() => getLayout(prefs, moduleIds), [prefs, moduleIds]);
+  const setLayout = useCallback((l: HomeLayout) => update((p) => withLayout(p, l)), [update]);
 
   const open = (a: AppEntry) => {
     update((p) => ({ ...p, recent: pushRecent(p.recent, a.packageName) }));
@@ -116,7 +122,7 @@ export default function App() {
   return (
     <div className="shell-home">
       <HomeScreen
-        favorites={favApps}
+        apps={byPkg}
         loading={loading}
         onOpenApp={open}
         onAppMenu={menu}
@@ -124,13 +130,8 @@ export default function App() {
         onGames={() => setOverlay({ kind: 'games' })}
         onAllApps={() => setOverlay({ kind: 'all' })}
         onSettings={() => setOverlay({ kind: 'settings' })}
-        bunkerOrder={prefs.bunkerOrder}
-        onBunkerOrder={(ids) => update((p) => ({ ...p, bunkerOrder: ids }))}
-        onFavoritesOrder={(pkgs) =>
-          // Mantém no fim os favoritos de apps que não estão instalados agora.
-          update((p) => ({ ...p, favorites: [...pkgs, ...p.favorites.filter((x) => !pkgs.includes(x))] }))
-        }
-        onRemoveFavorite={(pkg) => update((p) => ({ ...p, favorites: p.favorites.filter((x) => x !== pkg) }))}
+        layout={layout}
+        onLayout={setLayout}
       />
 
       {overlay.kind === 'all' && (
@@ -141,9 +142,22 @@ export default function App() {
           onMenu={menu}
           onClose={close}
           onOrder={(keys) => update((p) => ({ ...p, drawerOrder: keys }))}
-          onToHome={(a) =>
-            update((p) => (p.favorites.includes(a.packageName) ? p : { ...p, favorites: [...p.favorites, a.packageName] }))
-          }
+          onToHome={(id) => setLayout(addToHome(layout, id))}
+          extras={layout.off.map((id) => {
+            const it = estoaItem(id)!;
+            const run: Record<string, () => void> = {
+              's:games': () => setOverlay({ kind: 'games' }),
+              's:apps': close,
+              's:settings': () => setOverlay({ kind: 'settings' }),
+              's:panic': () => setOverlay({ kind: 'panic' }),
+            };
+            return {
+              id,
+              label: it?.label ?? id,
+              icon: it?.icon,
+              onOpen: it?.mod ? () => setOverlay({ kind: 'module', mod: it.mod! }) : run[id] ?? close,
+            };
+          }).filter((x) => x.icon)}
         />
       )}
 
@@ -161,7 +175,12 @@ export default function App() {
             return (
               <>
                 <SheetItem onClick={() => open(a)}>Abrir</SheetItem>
-                <SheetItem onClick={() => { update((p) => ({ ...p, favorites: toggleIn(p.favorites, pkg) })); close(); }}>
+                <SheetItem
+                  onClick={() => {
+                    setLayout(favorites.has(pkg) ? sendToDrawer(layout, 'a:' + pkg) : addToHome(layout, 'a:' + pkg));
+                    close();
+                  }}
+                >
                   {favorites.has(pkg) ? 'Tirar da tela inicial' : 'Favoritar (tela inicial)'}
                 </SheetItem>
                 <SheetItem
@@ -185,6 +204,8 @@ export default function App() {
           })()}
         </Sheet>
       )}
+
+      {overlay.kind === 'panic' && <PanicSheet onClose={close} />}
 
       {overlay.kind === 'settings' && (
         <Sheet title="Opções" onClose={close}>

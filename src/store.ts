@@ -10,6 +10,8 @@ export interface Prefs {
   lastTab?: string;
   bunkerOrder?: string[]; // ordem dos ícones do Bunker (ids dos módulos)
   drawerOrder?: string[]; // ordem da gaveta (pacote/atividade); vazio = alfabética
+  /** Arrumação da tela inicial (ver home/layout.ts). Sem ela, monta a partir de bunkerOrder e favorites. */
+  home?: { top: string[]; dock: string[]; off: string[] };
 }
 
 const empty: Prefs = { favorites: [], pinned: [], forceGame: [], forceApp: [], recent: [] };

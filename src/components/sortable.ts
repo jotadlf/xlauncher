@@ -23,6 +23,8 @@ export function sortBusy() {
 export interface SortHandlers {
   /** Arrastou `id` por cima de `overId` (mesmo grupo). */
   onMove?: (id: string, overId: string) => void;
+  /** Arrastou `id` para uma parte vazia de uma lista [data-sort-list] do mesmo grupo. */
+  onEnterList?: (id: string, list: string) => void;
   /** Soltou `id` numa área [data-drop-zone]. */
   onDrop?: (id: string, zone: string) => void;
   /** Segurou e soltou sem arrastar. */
@@ -51,6 +53,8 @@ export interface SortBind {
   'data-sort-group': string;
   onPointerDown: (e: React.PointerEvent<HTMLElement>) => void;
   onClickCapture: (e: React.MouseEvent) => void;
+  /** Presente no ícone que está sendo arrastado (fica apagado no lugar). */
+  'data-dragging'?: string;
 }
 
 export function useSortable(group: string, h: SortHandlers, enabled = true): (id: string) => SortBind {
@@ -65,6 +69,7 @@ export function useSortable(group: string, h: SortHandlers, enabled = true): (id
   return (id: string) => ({
     'data-sort-id': id,
     'data-sort-group': group,
+    'data-dragging': a.draggingId() === id ? '' : undefined,
     onPointerDown: (e: React.PointerEvent<HTMLElement>) => {
       if (enabled && e.button === 0) a.down(id, e);
     },
@@ -98,6 +103,7 @@ function makeSorter(hr: { current: SortHandlers }, gr: { current: string }) {
     gy: number;
     scroller: HTMLElement | null;
     raf: number;
+    touch: boolean;
   } | null } = { current: null };
 
   const end = (cancel: boolean) => {
@@ -110,11 +116,13 @@ function makeSorter(hr: { current: SortHandlers }, gr: { current: string }) {
     window.removeEventListener('pointerup', onPointerUp);
     window.removeEventListener('pointercancel', onPointerCancel);
     window.removeEventListener('touchmove', blockTouch);
+    s.el.removeEventListener('touchmove', onElTouchMove);
+    s.el.removeEventListener('touchend', onElTouchEnd);
+    s.el.removeEventListener('touchcancel', onElTouchCancel);
     pressing = false;
     if (!s.dragging) return;
     busyUntil = Date.now() + 400;
     s.ghost?.remove();
-    s.el.classList.remove('sorting');
     document.body.classList.remove('sorting-active');
     const hh = hr.current;
     if (!cancel) {
@@ -159,7 +167,6 @@ function makeSorter(hr: { current: SortHandlers }, gr: { current: string }) {
     s.gy = r.top - s.y0;
     document.body.appendChild(g);
     s.ghost = g;
-    s.el.classList.add('sorting');
     document.body.classList.add('sorting-active');
     s.scroller = scrollParent(s.el.parentElement);
     hr.current.onDragChange?.(s.id);
@@ -180,10 +187,14 @@ function makeSorter(hr: { current: SortHandlers }, gr: { current: string }) {
   };
 
   const onPointerMove = (e: PointerEvent) => {
+    if (st.current && e.pointerId === st.current.pid) moveTo(e.clientX, e.clientY);
+  };
+
+  const moveTo = (x: number, y: number) => {
     const s = st.current;
-    if (!s || e.pointerId !== s.pid) return;
-    s.x = e.clientX;
-    s.y = e.clientY;
+    if (!s) return;
+    s.x = x;
+    s.y = y;
     if (!s.dragging) {
       if (Math.hypot(s.x - s.x0, s.y - s.y0) > SLOP) end(true); // é rolagem, não segurar
       return;
@@ -193,13 +204,21 @@ function makeSorter(hr: { current: SortHandlers }, gr: { current: string }) {
     const zone = zoneAt(s.x, s.y);
     document.querySelectorAll('.drop-zone').forEach((z) => z.classList.toggle('over', z === zone));
     if (zone) return;
-    const over = (document.elementFromPoint(s.x, s.y) as HTMLElement | null)?.closest<HTMLElement>(
-      `[data-sort-group="${gr.current}"]`,
-    );
+    const under = document.elementFromPoint(s.x, s.y) as HTMLElement | null;
+    const g = gr.current;
+    const over = under?.closest<HTMLElement>(`[data-sort-id][data-sort-group="${g}"]`);
     const overId = over?.dataset.sortId;
-    if (overId && overId !== s.id) {
+    if (overId) {
+      if (overId !== s.id) {
+        s.changed = true;
+        hr.current.onMove?.(s.id, overId);
+      }
+      return;
+    }
+    const list = under?.closest<HTMLElement>(`[data-sort-list][data-sort-group="${g}"]`)?.dataset.sortList;
+    if (list && hr.current.onEnterList) {
       s.changed = true;
-      hr.current.onMove?.(s.id, overId);
+      hr.current.onEnterList(s.id, list);
     }
   };
 
@@ -207,8 +226,24 @@ function makeSorter(hr: { current: SortHandlers }, gr: { current: string }) {
     if (st.current && e.pointerId === st.current.pid) end(false);
   };
   const onPointerCancel = (e: PointerEvent) => {
-    if (st.current && e.pointerId === st.current.pid) end(true);
+    const s = st.current;
+    if (!s || e.pointerId !== s.pid) return;
+    // No toque, quando o ícone troca de lista o elemento é recriado e o navegador
+    // cancela o ponteiro; os eventos de toque continuam no elemento antigo.
+    if (s.touch && s.dragging) return;
+    end(true);
   };
+  // Eventos de toque ficam presos ao elemento onde o dedo encostou, mesmo se ele
+  // sair da tela (troca de lista). Por eles o arraste continua até soltar.
+  const onElTouchMove = (e: TouchEvent) => {
+    const s = st.current;
+    if (!s) return;
+    if (s.dragging) e.preventDefault();
+    const t = e.touches[0];
+    if (t) moveTo(t.clientX, t.clientY);
+  };
+  const onElTouchEnd = () => end(false);
+  const onElTouchCancel = () => end(true);
   // Durante o arraste, o dedo não rola a tela.
   const blockTouch = (e: TouchEvent) => {
     if (st.current?.dragging) e.preventDefault();
@@ -232,15 +267,24 @@ function makeSorter(hr: { current: SortHandlers }, gr: { current: string }) {
       gy: 0,
       scroller: null,
       raf: 0,
+      touch: e.pointerType === 'touch',
     };
     if (e.pointerType !== 'mouse') pressing = true;
+    if (e.pointerType === 'touch') {
+      const el = e.currentTarget;
+      el.addEventListener('touchmove', onElTouchMove, { passive: false });
+      el.addEventListener('touchend', onElTouchEnd);
+      el.addEventListener('touchcancel', onElTouchCancel);
+    }
     window.addEventListener('pointermove', onPointerMove);
     window.addEventListener('pointerup', onPointerUp);
     window.addEventListener('pointercancel', onPointerCancel);
     window.addEventListener('touchmove', blockTouch, { passive: false });
   };
 
-  return { down, end };
+  const draggingId = () => (st.current?.dragging ? st.current.id : null);
+
+  return { down, end, draggingId };
 }
 
 /** Move `id` para a posição de `overId` numa lista de ids. */

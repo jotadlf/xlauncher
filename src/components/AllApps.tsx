@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useMemo, useState, type ReactNode } from 'react';
 import type { AppEntry } from '../native/launcher';
 import { AppTile } from './AppTile';
 import { moveInList, useSortable } from './sortable';
@@ -14,14 +14,16 @@ interface Props {
   onClose: () => void;
   /** Nova ordem da gaveta (chaves drawerKey), ao arrastar. */
   onOrder?: (keys: string[]) => void;
-  /** App arrastado para a área "Tela inicial". */
-  onToHome?: (a: AppEntry) => void;
+  /** Item arrastado para a área "Tela inicial" ("a:<pacote>" ou id de um extra). */
+  onToHome?: (id: string) => void;
+  /** Módulos e botões do Estoa que estão na gaveta (vêm primeiro). */
+  extras?: { id: string; label: string; icon: ReactNode; onOpen: () => void }[];
 }
 
 const norm = (s: string) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
 
 /** Gaveta com todos os apps e busca. */
-export function AllApps({ apps, favorites, onOpen, onMenu, onClose, onOrder, onToHome }: Props) {
+export function AllApps({ apps, favorites, onOpen, onMenu, onClose, onOrder, onToHome, extras = [] }: Props) {
   const [q, setQ] = useState('');
   const [drag, setDrag] = useState<string | null>(null);
   const list = useMemo(() => {
@@ -37,7 +39,7 @@ export function AllApps({ apps, favorites, onOpen, onMenu, onClose, onOrder, onT
       onMove: (id, over) => !searching && onOrder?.(moveInList(apps.map(drawerKey), id, over)),
       onDrop: (id, zone) => {
         const a = byKey.get(id);
-        if (a && zone === 'home') onToHome?.(a);
+        if (a && zone === 'home') onToHome?.('a:' + a.packageName);
       },
       onLongPress: (id) => {
         const a = byKey.get(id);
@@ -47,12 +49,26 @@ export function AllApps({ apps, favorites, onOpen, onMenu, onClose, onOrder, onT
     },
     !!onOrder,
   );
+  // Módulos e botões do Estoa na gaveta: só sobem (não entram na ordem dos apps).
+  const xSort = useSortable(
+    'drawer-x',
+    {
+      onDrop: (id, zone) => zone === 'home' && onToHome?.(id),
+      onDragChange: setDrag,
+    },
+    !!onToHome,
+  );
+  const xList = useMemo(() => {
+    const n = norm(q.trim());
+    return n ? extras.filter((x) => norm(x.label).includes(n)) : extras;
+  }, [extras, q]);
   const dragApp = drag ? byKey.get(drag) : undefined;
+  const dragExtra = drag ? extras.find((x) => x.id === drag) : undefined;
   return (
     <div className="panel">
-      {dragApp && (
+      {(dragApp || dragExtra) && (
         <div className="drop-zone drop-zone-top" data-drop-zone="home">
-          {favorites.has(dragApp.packageName) ? 'Já está na tela inicial' : 'Solte aqui para subir para a tela inicial'}
+          {dragApp && favorites.has(dragApp.packageName) ? 'Já está na tela inicial' : 'Solte aqui para subir para a tela inicial'}
         </div>
       )}
       <div className="panel-head">
@@ -72,6 +88,12 @@ export function AllApps({ apps, favorites, onOpen, onMenu, onClose, onOrder, onT
         </button>
       </div>
       <div className="grid">
+        {xList.map((x) => (
+          <button key={x.id} className="tile tile-estoa" data-nav {...(onToHome ? xSort(x.id) : {})} onClick={x.onOpen} onContextMenu={(e) => e.preventDefault()}>
+            <span className="tile-icon">{x.icon}</span>
+            <span className="tile-label">{x.label}</span>
+          </button>
+        ))}
         {list.map((a) => (
           <AppTile
             key={a.packageName + a.activity}
@@ -82,7 +104,7 @@ export function AllApps({ apps, favorites, onOpen, onMenu, onClose, onOrder, onT
             sort={onOrder ? sort(drawerKey(a)) : undefined}
           />
         ))}
-        {!list.length && <div className="empty">Nenhum app com esse nome.</div>}
+        {!list.length && !xList.length && <div className="empty">Nenhum app com esse nome.</div>}
       </div>
     </div>
   );
