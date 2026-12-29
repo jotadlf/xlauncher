@@ -1,5 +1,5 @@
 diff --git a/briar-headless/src/main/java/org/briarproject/briar/headless/Router.kt b/briar-headless/src/main/java/org/briarproject/briar/headless/Router.kt
-index 579552d..34b4de1 100644
+index 579552d..3a0d803 100644
 --- a/briar-headless/src/main/java/org/briarproject/briar/headless/Router.kt
 +++ b/briar-headless/src/main/java/org/briarproject/briar/headless/Router.kt
 @@ -16,6 +16,7 @@ import io.javalin.http.NotFoundResponse
@@ -20,21 +20,12 @@ index 579552d..34b4de1 100644
  ) {
  
      private val logger = getLogger(Router::javaClass.name)
-@@ -99,6 +101,18 @@ constructor(
+@@ -99,6 +101,9 @@ constructor(
                  path("/messages/:contactId/all") {
                      delete { ctx -> messagingController.deleteAllMessages(ctx) }
                  }
-+                path("/estoa") {
-+                    path("/messages/:contactId") {
-+                        get { ctx -> estoaController.list(ctx) }
-+                        post { ctx -> estoaController.send(ctx) }
-+                    }
-+                    path("/messages/:contactId/delete") {
-+                        post { ctx -> estoaController.delete(ctx) }
-+                    }
-+                    path("/attachment") {
-+                        get { ctx -> estoaController.attachment(ctx) }
-+                    }
++                path("/estoa/call") {
++                    post { ctx -> estoaController.call(ctx) }
 +                }
                  path("/forums") {
                      get { ctx -> forumController.list(ctx) }
