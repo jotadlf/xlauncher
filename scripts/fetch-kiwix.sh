@@ -4,13 +4,16 @@
 # Kiwix e coloca como sidecar do Tauri:
 # src-tauri/binaries/estoa-kiwix-x86_64-unknown-linux-gnu
 set -euo pipefail
-VERSION="${KIWIX_TOOLS_VERSION:-3.7.0}"
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 OUT="$ROOT/src-tauri/binaries/estoa-kiwix-x86_64-unknown-linux-gnu"
 [ -x "$OUT" ] && { echo "leitor já presente: $OUT"; exit 0; }
 WORK="$(mktemp -d)"
-TGZ="kiwix-tools_linux-x86_64-$VERSION.tar.gz"
 BASE="https://download.kiwix.org/release/kiwix-tools"
+# Versão: a fixada em KIWIX_TOOLS_VERSION ou a mais nova publicada.
+VERSION="${KIWIX_TOOLS_VERSION:-$(curl -fsSL "$BASE/" | grep -oE 'kiwix-tools_linux-x86_64-[0-9]+\.[0-9]+\.[0-9]+\.tar\.gz' | sed -E 's/.*-([0-9.]+)\.tar\.gz/\1/' | sort -uV | tail -1)}"
+[ -n "$VERSION" ] || { echo "não achei a versão do kiwix-tools"; exit 1; }
+echo "kiwix-tools $VERSION"
+TGZ="kiwix-tools_linux-x86_64-$VERSION.tar.gz"
 curl -fsSL -o "$WORK/$TGZ" "$BASE/$TGZ"
 curl -fsSL -o "$WORK/$TGZ.sha256" "$BASE/$TGZ.sha256"
 ( cd "$WORK" && sha256sum -c "$TGZ.sha256" )
