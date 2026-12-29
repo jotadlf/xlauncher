@@ -460,6 +460,47 @@ public class EstoaAtaqueTest extends BriarIntegrationTest<BriarIntegrationTestCo
 		assertEquals(1, d);
 	}
 
+	// ---------- Forense: o que fica no disco ----------
+
+	private static int hits(File f, byte[] needle) throws Exception {
+		if (f.isDirectory()) {
+			int n = 0;
+			File[] kids = f.listFiles();
+			if (kids != null) for (File k : kids) n += hits(k, needle);
+			return n;
+		}
+		byte[] data = java.nio.file.Files.readAllBytes(f.toPath());
+		int n = 0;
+		outer:
+		for (int i = 0; i + needle.length <= data.length; i++) {
+			for (int j = 0; j < needle.length; j++) if (data[i + j] != needle[j]) continue outer;
+			n++;
+		}
+		return n;
+	}
+
+	@Test
+	public void forenseNoBanco() throws Exception {
+		String marca = "MARCADOR-FORENSE-7Q9X";
+		PrivateMessage m = send(c1, contactId0From1, marca + " mensagem secreta");
+		syncMessage(c1, c0, contactId0From1, 1, true);
+		// Controle: o scanner acha a marca num arquivo sem cifra
+		File controle = new File(testDir, "controle.txt");
+		java.nio.file.Files.write(controle.toPath(), (marca + " em texto puro").getBytes(StandardCharsets.UTF_8));
+		assertEquals(1, hits(controle, marca.getBytes(StandardCharsets.UTF_8)));
+		byte[] u8 = marca.getBytes(StandardCharsets.UTF_8);
+		byte[] u16 = marca.getBytes(StandardCharsets.UTF_16BE);
+		int antes = hits(t0Dir, u8) + hits(t0Dir, u16);
+		ev("Perícia na pasta do banco da vítima com a mensagem guardada: " + antes + " ocorrência(s) da marca (o scanner acha a marca num arquivo comum)");
+		assertEquals(0, antes);
+		c0.getConversationManager().deleteMessages(contactId1From0, Collections.singletonList(m.getMessage().getId()));
+		c0.getLifecycleManager().stopServices();
+		c0.getLifecycleManager().waitForShutdown();
+		int depois = hits(t0Dir, u8) + hits(t0Dir, u16);
+		ev("Depois de apagar a mensagem e fechar o banco (SHUTDOWN COMPACT): " + depois + " ocorrência(s); páginas livres só têm dados cifrados");
+		assertEquals(0, depois);
+	}
+
 	// ---------- 7. Acesso físico: senha, chip e preferências ----------
 
 	@Test
