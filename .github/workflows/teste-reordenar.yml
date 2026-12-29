@@ -1,0 +1,78 @@
+name: Teste reordenar ícones (emulador)
+
+# Build de depuração (nunca publicado) num emulador: arrastar ícones da tela
+# inicial e da gaveta. Prints e resultado no ramo teste-reordenar.
+on:
+  push:
+    branches: [ estoa-reordenar-2 ]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  teste:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      SYNCTHING_VERSION: v2.2.0
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          submodules: true
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '24'
+          cache: npm
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.26'
+          cache: false
+      - name: Cache do Syncthing
+        id: stcache
+        uses: actions/cache@v4
+        with:
+          path: android/app/src/main/jniLibs
+          key: syncthing-${{ env.SYNCTHING_VERSION }}-android-arm64-${{ hashFiles('scripts/build-syncthing.sh') }}
+      - name: Syncthing (Android arm64)
+        if: steps.stcache.outputs.cache-hit != 'true'
+        run: bash scripts/build-syncthing.sh
+      - name: Interface e APK de depuração
+        run: |
+          npm ci
+          npm run build
+          npx cap sync android
+          cd android && chmod +x gradlew && ./gradlew assembleDebug --no-daemon
+          cp app/build/outputs/apk/debug/app-debug.apk ../app-debug.apk
+      - name: KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          target: google_apis
+          arch: x86_64
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
+          script: bash scripts/teste-reordenar.sh app-debug.apk
+      - name: Resultado
+        if: always()
+        shell: bash
+        env:
+          B: teste-reordenar-2
+        run: |
+          cat teste/reordenar.txt 2>/dev/null || echo "sem resultado"
+          mkdir -p /tmp/res && cp teste/*.txt teste/*.png /tmp/res/ 2>/dev/null || true
+          git config user.name ci
+          git config user.email ci@users.noreply.github.com
+          git checkout --orphan "$B"
+          git rm -rf --cached . > /dev/null
+          rm -rf res && cp -r /tmp/res res
+          git add -f res
+          git commit -m "teste reordenar ${{ github.sha }}"
+          git push -f origin "$B"
