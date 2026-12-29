@@ -14,8 +14,8 @@ android {
         applicationId "com.atx.estoa"
         minSdkVersion rootProject.ext.minSdkVersion
         // CI define o número do build; local fica 1
-        versionCode (System.getenv("ESTOA_VERSION_CODE") ?: "1").toInteger()
-        versionName "0.1." + (System.getenv("ESTOA_VERSION_CODE") ?: "0")
+        versionCode = Integer.parseInt(System.getenv("ESTOA_VERSION_CODE") ?: "1")
+        versionName = "0.1." + (System.getenv("ESTOA_VERSION_CODE") ?: "0")
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         aaptOptions {
              // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.
@@ -29,17 +29,17 @@ android {
         release {
             def ks = System.getenv("ESTOA_KEYSTORE")
             if (ks != null && file(ks).exists()) {
-                storeFile file(ks)
-                storePassword System.getenv("ESTOA_KEYSTORE_PASSWORD")
-                keyAlias System.getenv("ESTOA_KEY_ALIAS") ?: "estoa"
-                keyPassword System.getenv("ESTOA_KEY_PASSWORD") ?: System.getenv("ESTOA_KEYSTORE_PASSWORD")
+                storeFile = file(ks)
+                storePassword = System.getenv("ESTOA_KEYSTORE_PASSWORD")
+                keyAlias = System.getenv("ESTOA_KEY_ALIAS") ?: "estoa"
+                keyPassword = System.getenv("ESTOA_KEY_PASSWORD") ?: System.getenv("ESTOA_KEYSTORE_PASSWORD")
             }
         }
     }
     buildTypes {
         release {
             if (System.getenv("ESTOA_KEYSTORE") != null) {
-                signingConfig signingConfigs.release
+                signingConfig = signingConfigs.release
             }
             minifyEnabled true
             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
