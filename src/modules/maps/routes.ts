@@ -68,6 +68,7 @@ export const pacotesRotas: PacoteRotas[] = [
     id: 'rotas-goias',
     nome: 'Rotas de Goiás e DF',
     pedacos: ['W55_S20', 'W50_S20', 'W55_S15', 'W50_S15'],
+    size: 41067967,
     nota: 'Carro, a pé e bicicleta. Cobre também partes de MT, MS, MG, TO e BA.',
   },
 ];
