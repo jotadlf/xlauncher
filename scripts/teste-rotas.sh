@@ -65,6 +65,9 @@ done
 log "  fim do download: $S"
 log "  arquivos: $(adb shell ls -l /sdcard/Android/data/$PKG/files/routing/segments/ | tr '\n' ' ')"
 
+log "== 1b. Senha do Estoa (o Bunker, onde fica o Mapa, só abre com ela)"
+log "  $(cdp "await P('Messages','createAccount',{name:'Teste rotas',password:'ab12!@'}); for (let i=0;i<120;i++){const s=await P('Messages','status'); if(s.state==='running') return 'perfil pronto em '+i+' s'; await new Promise(r=>setTimeout(r,1000));} return JSON.stringify(await P('Messages','status'))")"
+
 log "== 2. Desligar a internet do emulador"
 adb shell svc wifi disable; adb shell svc data disable
 adb shell cmd connectivity airplane-mode enable 2>/dev/null || adb shell settings put global airplane_mode_on 1
