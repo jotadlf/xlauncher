@@ -1,16 +1,47 @@
 /* Estoque */
 .st .panel-head .text-btn { padding: 10px 4px; }
-.st-tabs { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; margin: 14px -20px 0; padding: 0 20px 4px; }
-.st-tab { flex: none; padding: 8px 14px; border-radius: 999px; background: var(--card); color: var(--dim); font-size: 14px; font-weight: 500; }
-.st-tab.on { background: var(--accent); color: #06121d; }
+.st-tabs { display: flex; gap: 4px; margin-top: 14px; padding: 4px; background: var(--card); border-radius: 999px; }
+.st-tab { flex: 1; padding: 9px 14px; border-radius: 999px; color: var(--dim); font-size: 14px; font-weight: 500; }
+.st-tab.on { background: var(--card-hi); color: var(--text); font-weight: 600; }
 .st-body { flex: 1; overflow-y: auto; scrollbar-width: none; padding: 12px 0 28px; }
 
 .st-section { margin-top: 22px; }
 .st-section h2 { display: flex; justify-content: space-between; align-items: center; font-size: 12px; font-weight: 600; letter-spacing: 1.4px; text-transform: uppercase; color: var(--dim); margin: 0 0 10px 2px; }
 
-.st-house { display: block; width: 100%; text-align: left; background: var(--card); border-radius: var(--radius); padding: 14px 16px; margin-top: 6px; }
-.st-house span { color: var(--dim); }
-.st-house small { display: block; color: var(--dimmer); font-size: 12px; margin-top: 4px; }
+.st-house { display: flex; align-items: center; gap: 6px; width: 100%; text-align: left; color: var(--dim); font-size: 14px; padding: 8px 2px; margin-top: 2px; }
+.st-house i { font-style: normal; color: var(--dimmer); font-size: 18px; margin-left: auto; }
+
+.st-areas { display: flex; flex-direction: column; gap: 10px; margin-top: 6px; }
+.st-area { display: flex; flex-direction: column; gap: 12px; width: 100%; text-align: left; background: var(--card); border-radius: var(--radius); padding: 18px 16px; }
+.st-area:active, .st-area:focus-visible { background: var(--card-hi); }
+.st-area-head { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; }
+.st-area-head b { font-size: 17px; font-weight: 600; }
+.st-area-head span { font-size: 14px; color: var(--dim); white-space: nowrap; }
+.st-area-head span.miss { color: #e8a33c; }
+.st-area-head span.ok { color: #4cd964; }
+.st-alert-line { color: #ffcc66; font-size: 13px; margin: 14px 2px 0; }
+.st-links { display: flex; justify-content: center; gap: 22px; margin-top: 26px; }
+.st-links .text-btn { color: var(--dim); font-size: 14px; }
+
+.st-ready { display: flex; flex-direction: column; gap: 6px; background: var(--card); border-radius: var(--radius); padding: 18px 16px; margin-top: 6px; }
+.st-ready b { font-size: 40px; font-weight: 600; line-height: 1; }
+.st-ready span { color: var(--dim); font-size: 14px; margin-bottom: 8px; }
+.st-chart { display: flex; flex-direction: column; gap: 14px; background: var(--card); border-radius: var(--radius); padding: 16px; }
+.st-chart-row { display: flex; flex-direction: column; gap: 6px; width: 100%; text-align: left; }
+.st-chart-row:disabled { opacity: 1; }
+.st-chart-label { display: flex; justify-content: space-between; gap: 10px; font-size: 14px; }
+.st-chart-label span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.st-chart-label b { font-weight: 600; color: var(--dim); }
+.st-chart-track { height: 10px; border-radius: 5px; background: #262830; overflow: hidden; }
+.st-chart-fill { height: 100%; border-radius: 5px; background: #e8c23c; }
+.st-chart-fill.half { background: #e8a33c; }
+.st-chart-fill.all { background: #ff7a7a; }
+.st-chart-row small { color: var(--dimmer); font-size: 12px; }
+
+.st-fold { margin-top: 14px; }
+.st-fold-head { display: flex; justify-content: space-between; align-items: center; width: 100%; padding: 12px 14px; border-radius: 14px; background: var(--card); color: var(--dim); font-size: 14px; text-align: left; }
+.st-fold-head i { font-style: normal; font-size: 18px; color: var(--dimmer); }
+.st-fold-body { padding-top: 10px; }
 
 .st-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; margin-top: 10px; }
 .st-card, .st-goal { display: flex; flex-direction: column; gap: 8px; text-align: left; background: var(--card); border-radius: var(--radius); padding: 14px; min-width: 0; }
