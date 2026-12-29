@@ -2,7 +2,7 @@ name: Build PC (Linux)
 
 on:
   push:
-    branches: [ main, estoa-pc-biblioteca ]
+    branches: [ main, estoa-pc-mensagens ]
   workflow_dispatch:
 
 permissions:
@@ -37,6 +37,9 @@ jobs:
 
       - name: Leitor de ZIM (kiwix-serve oficial, SHA-256 conferido)
         run: bash scripts/fetch-kiwix.sh
+
+      - name: Núcleo das Mensagens (briar-headless + Java mínimo, SHA-256 conferido)
+        run: bash scripts/fetch-briar.sh
 
       - name: Build
         run: |

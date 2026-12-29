@@ -110,6 +110,7 @@ public final class MessagesEngine implements EventListener {
 
 	static final String CHANNEL_MSG = "estoa_messages";
 	static final String CHANNEL_SERVICE = "estoa_messages_service";
+	static final String CHANNEL_LOC = "estoa_location";
 
 	private static MessagesEngine instance;
 
@@ -130,9 +131,12 @@ public final class MessagesEngine implements EventListener {
 	private MailboxPairingTask pairing;
 	private final Consumer<MailboxPairingState> pairingObserver = this::onPairing;
 
+	final LocationShare location;
+
 	private MessagesEngine(Context app) {
 		this.app = app;
 		this.c = ((EstoaApp) app).getMessagesComponent();
+		this.location = new LocationShare(app, this, c.taskScheduler());
 		c.eventBus().addListener(this);
 		createChannels();
 	}
@@ -236,6 +240,7 @@ public final class MessagesEngine implements EventListener {
 			} catch (InterruptedException e) {
 				Thread.currentThread().interrupt();
 			}
+			if (c.lifecycleManager().getLifecycleState() == LifecycleState.RUNNING) location.resume();
 		} else {
 			error = "Falha ao ligar: " + r.name();
 		}
@@ -279,6 +284,9 @@ public final class MessagesEngine implements EventListener {
 			o.put("unread", gc.getUnreadCount());
 			o.put("count", gc.getMsgCount());
 			o.put("last", gc.getLatestMsgTime());
+			o.put("sharing", location.isSharing(ct.getId().getInt()));
+			org.json.JSONObject loc = location.lastFrom(ct.getId().getInt());
+			if (loc != null) o.put("loc", JSObject.fromJSONObject(loc));
 			rows.add(o);
 		}
 		Collections.sort(rows, (a, b) -> Long.compare(b.optLong("last"), a.optLong("last")));
@@ -324,6 +332,7 @@ public final class MessagesEngine implements EventListener {
 	}
 
 	public void removeContact(int id) throws Exception {
+		location.forget(id);
 		c.contactManager().removeContact(new ContactId(id));
 	}
 
@@ -341,7 +350,10 @@ public final class MessagesEngine implements EventListener {
 		JSArray list = new JSArray();
 		for (ConversationMessageHeader h : hs) {
 			try {
-				list.put(header(h));
+				JSObject o = header(h);
+				// As posições do compartilhamento de localização não aparecem na conversa
+				if (LocationShare.isLocationText(o.optString("text", null))) continue;
+				list.put(o);
 			} catch (Throwable t) {
 				CrashLog.log("Mensagem que não abriu: " + CrashLog.stack(t));
 				JSObject o = new JSObject();
@@ -394,12 +406,12 @@ public final class MessagesEngine implements EventListener {
 		sendWith(id, text, emptyList());
 	}
 
-	private void sendWith(int id, @Nullable String text, List<AttachmentHeader> headers) throws Exception {
+	private MessageId sendWith(int id, @Nullable String text, List<AttachmentHeader> headers) throws Exception {
 		CrashLog.log("Mensagens: enviando para o contato " + id + " (" + text.length() + " letras)");
 		ContactId cid = new ContactId(id);
 		Contact ct = c.contactManager().getContact(cid);
 		GroupId g = c.messagingManager().getContactGroup(ct).getId();
-		c.transactionManager().transaction(false, txn -> {
+		return c.transactionManager().transactionWithResult(false, txn -> {
 			PrivateMessageFormat f = c.messagingManager().getContactMessageFormat(txn, cid);
 			long ts = c.conversationManager().getTimestampForOutgoingMessage(txn, cid);
 			PrivateMessage m;
@@ -418,7 +430,60 @@ public final class MessagesEngine implements EventListener {
 				throw new AssertionError(e);
 			}
 			c.messagingManager().addLocalMessage(txn, m);
+			return m.getMessage().getId();
 		});
+	}
+
+	// ---------- Localização ----------
+
+	/** Manda a posição (ou o aviso de parada) como mensagem do Briar e apaga a anterior. */
+	void sendLocationText(int id, String text) throws Exception {
+		MessageId m = sendWith(id, text, emptyList());
+		keepOnlyLatestLocation(new ContactId(id), "out", m);
+	}
+
+	private final Object locLock = new Object();
+
+	/** Só a última posição de cada lado fica no banco; as antigas são apagadas. */
+	private void keepOnlyLatestLocation(ContactId cid, String side, MessageId latest) {
+		android.content.SharedPreferences p = app.getSharedPreferences("estoa_location", Context.MODE_PRIVATE);
+		String key = "msg_" + side + "_" + cid.getInt();
+		synchronized (locLock) {
+			String old = p.getString(key, null);
+			p.edit().putString(key, b64(latest.getBytes())).apply();
+			if (old == null) return;
+			try {
+				c.conversationManager().deleteMessages(cid, Collections.singletonList(new MessageId(unb64(old))));
+			} catch (Throwable t) {
+				CrashLog.log("Localização: não apagou a anterior: " + t);
+			}
+		}
+	}
+
+	public void startSharing(int id) throws Exception {
+		Contact ct = c.contactManager().getContact(new ContactId(id));
+		location.rememberName(id, ct.getAlias() != null ? ct.getAlias() : ct.getAuthor().getName());
+		location.start(id);
+		changed("contacts");
+	}
+
+	public void stopSharing(int id) {
+		location.stop(id, true);
+		changed("contacts");
+	}
+
+	public void stopAllSharing() {
+		location.stopAll();
+		changed("contacts");
+	}
+
+	/** Nomes de com quem estou compartilhando, para a notificação (sem ler o banco). */
+	public List<String> sharingNames() {
+		return location.names();
+	}
+
+	public boolean locationPermission() {
+		return location.hasPermission();
 	}
 
 	// ---------- Imagens (anexos do próprio Briar) ----------
@@ -589,9 +654,27 @@ public final class MessagesEngine implements EventListener {
 			ConversationMessageReceivedEvent<?> m = (ConversationMessageReceivedEvent<?>) e;
 			JSObject o = new JSObject();
 			o.put("contactId", m.getContactId().getInt());
-			CrashLog.log("Mensagens: chegou mensagem do contato " + m.getContactId().getInt());
-			changed("message", o);
-			if (m.getContactId().getInt() != openContact) notifyMessage(m.getContactId());
+			ConversationMessageHeader mh = m.getMessageHeader();
+			ContactId from = m.getContactId();
+			worker.execute(() -> {
+				try {
+					if (mh instanceof PrivateMessageHeader && ((PrivateMessageHeader) mh).hasText()) {
+						String text = c.messagingManager().getMessageText(mh.getId());
+						if (LocationShare.isLocationText(text)) {
+							location.received(from.getInt(), text, mh.getTimestamp());
+							c.conversationManager().setReadFlag(mh.getGroupId(), mh.getId(), true);
+							keepOnlyLatestLocation(from, "in", mh.getId());
+							changed("contacts");
+							return;
+						}
+					}
+				} catch (Throwable t) {
+					CrashLog.log("Mensagens: leitura da recebida: " + t);
+				}
+				CrashLog.log("Mensagens: chegou mensagem do contato " + from.getInt());
+				changed("message", o);
+				if (from.getInt() != openContact) notifyMessage(from);
+			});
 		} else if (e instanceof ContactAddedEvent || e instanceof ContactRemovedEvent
 				|| e instanceof PendingContactAddedEvent || e instanceof PendingContactRemovedEvent
 				|| e instanceof PendingContactStateChangedEvent
@@ -633,6 +716,10 @@ public final class MessagesEngine implements EventListener {
 				NotificationManager.IMPORTANCE_MIN);
 		svc.setShowBadge(false);
 		nm.createNotificationChannel(svc);
+		NotificationChannel loc = new NotificationChannel(CHANNEL_LOC, "Compartilhando localização",
+				NotificationManager.IMPORTANCE_LOW);
+		loc.setShowBadge(false);
+		nm.createNotificationChannel(loc);
 	}
 
 	PendingIntent openApp() {

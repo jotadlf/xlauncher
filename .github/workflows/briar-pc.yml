@@ -1,0 +1,58 @@
+name: Motor das Mensagens (PC)
+
+# Gera o núcleo do Briar para o PC (briar-headless, GPLv3, do submódulo
+# android/briar) com um Java mínimo (jlink) e publica no release
+# "motor-mensagens-pc". O build do PC baixa daqui (scripts/fetch-briar.sh).
+on:
+  workflow_dispatch:
+  push:
+    branches: [ estoa-pc-mensagens ]
+    paths: [ '.github/workflows/briar-pc.yml' ]
+
+permissions:
+  contents: write
+
+jobs:
+  briar:
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          submodules: true
+
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: briar-headless (Linux x86_64, com Tor)
+        working-directory: android/briar
+        run: ./gradlew --no-daemon :briar-headless:x86LinuxJar
+
+      - name: Java mínimo (jlink)
+        run: |
+          set -e
+          JAR=$(ls android/briar/briar-headless/build/libs/*linux-x86_64.jar | grep -v unsorted | head -1)
+          echo "jar: $JAR"
+          MODS=$(jdeps --ignore-missing-deps --multi-release 21 --print-module-deps "$JAR" 2>/dev/null || true)
+          MODS="${MODS:+$MODS,}java.base,java.logging,java.sql,java.naming,java.management,java.xml,java.desktop,jdk.unsupported,jdk.crypto.ec,java.net.http,jdk.zipfs,jdk.localedata"
+          echo "módulos: $MODS"
+          mkdir -p out/estoa-briar
+          jlink --add-modules "$MODS" --strip-debug --no-header-files --no-man-pages --compress=zip-9 --output out/estoa-briar/jre
+          cp "$JAR" out/estoa-briar/briar-headless.jar
+          out/estoa-briar/jre/bin/java -jar out/estoa-briar/briar-headless.jar --help | head -5
+          git -C android/briar rev-parse HEAD > out/estoa-briar/BRIAR_COMMIT
+          tar -C out -czf estoa-briar-pc.tar.gz estoa-briar
+          sha256sum estoa-briar-pc.tar.gz | tee estoa-briar-pc.tar.gz.sha256
+          ls -la estoa-briar-pc.tar.gz
+
+      - uses: softprops/action-gh-release@v2
+        with:
+          tag_name: motor-mensagens-pc
+          name: Motor das Mensagens (PC)
+          prerelease: true
+          make_latest: false
+          body: "Núcleo do Briar (briar-headless, GPLv3) com Java mínimo, para o Estoa no PC. Usado por scripts/fetch-briar.sh."
+          files: |
+            estoa-briar-pc.tar.gz
+            estoa-briar-pc.tar.gz.sha256

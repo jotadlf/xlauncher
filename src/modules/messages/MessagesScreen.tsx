@@ -265,7 +265,11 @@ function ContactList(p: { status: MsgStatus; tick: number; onOpen: (c: Contact) 
           </span>
           <span className="msg-row-name">
             {c.name}
-            <span className="msg-dim msg-small">{c.connected ? 'Conectado agora' : 'Desligado · as mensagens ficam guardadas'}</span>
+            <span className="msg-dim msg-small">
+              {c.connected ? 'Conectado agora' : 'Desligado · as mensagens ficam guardadas'}
+              {c.loc ? ' · 📍 compartilha com você' : ''}
+              {c.sharing ? ' · você compartilha' : ''}
+            </span>
           </span>
           {c.unread > 0 && <span className="msg-badge">{c.unread}</span>}
           <span className="msg-dim">{when(c.last)}</span>
@@ -453,6 +457,7 @@ function Chat({ contact, tick, onBack }: { contact: Contact; tick: number; onBac
       });
   };
   const [live, setLive] = useState(contact);
+  const [locOpen, setLocOpen] = useState(false);
   useEffect(() => {
     Messages.contacts().then((r) => { const c = r.contacts.find((x) => x.id === contact.id); if (c) setLive(c); }).catch(() => {});
   }, [contact.id, tick]);
@@ -465,7 +470,9 @@ function Chat({ contact, tick, onBack }: { contact: Contact; tick: number; onBac
           <span className="chat-name">{live.name}</span>
           <span className={'chat-status' + (live.connected ? ' on' : '')}>{live.connected ? 'conectado' : 'desligado · a mensagem espera'}</span>
         </span>
+        <button className={'chat-loc-btn' + (live.sharing || live.loc ? ' on' : '')} data-nav aria-label="Localização" onClick={() => setLocOpen((v) => !v)}>📍</button>
       </div>
+      {locOpen && <LocationCard contact={live} onError={setErr} />}
       <div className="chat-body" ref={box}>
         {shown.length === 0 && <p className="chat-empty">Nenhuma mensagem ainda. Mesmo com a pessoa desligada, a mensagem fica guardada e sai quando ela ligar.</p>}
         {shown.map((m, i) => {
@@ -713,4 +720,60 @@ function Img({ im, tick, onOpen }: { im: { g: string; id: string; type: string }
   }, [im, url, tick]);
   if (!url) return <div className="msg-img wait">Imagem chegando…</div>;
   return <img className="msg-img" src={url} alt="Imagem" onClick={() => onOpen(url)} />;
+}
+
+function ago(t: number) {
+  const m = Math.round((Date.now() - t) / 60000);
+  if (m < 1) return 'agora';
+  if (m < 60) return `há ${m} min`;
+  const h = Math.round(m / 60);
+  return h < 24 ? `há ${h} h` : `há ${Math.round(h / 24)} d`;
+}
+
+/** Ver no mapa: abre o módulo Mapas centrado na pessoa. */
+export function openOnMap(name: string, loc: { lat: number; lon: number; time: number }) {
+  sessionStorage.setItem('estoa.maps.focus', JSON.stringify({ name, ...loc }));
+  window.dispatchEvent(new CustomEvent('estoaopen', { detail: { module: 'maps' } }));
+}
+
+/** Compartilhar localização (validação): liga ou para, e mostra a da outra pessoa. */
+function LocationCard({ contact, onError }: { contact: Contact; onError: (m: string) => void }) {
+  const [busy, setBusy] = useState(false);
+  const toggle = async () => {
+    setBusy(true);
+    onError('');
+    try {
+      if (contact.sharing) await Messages.stopSharing({ id: contact.id });
+      else await Messages.startSharing({ id: contact.id });
+    } catch (e) {
+      onError(errMsg(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <div className="loc-card">
+      {contact.loc ? (
+        <div className="loc-row">
+          <span>
+            📍 <b>{contact.name}</b> compartilha com você · {ago(contact.loc.time)}
+            {contact.loc.acc ? ` · ±${contact.loc.acc} m` : ''}
+          </span>
+          <button className="text-btn" data-nav onClick={() => openOnMap(contact.name, contact.loc!)}>Ver no mapa</button>
+        </div>
+      ) : (
+        <p className="msg-dim msg-small">{contact.name} não está compartilhando a localização com você.</p>
+      )}
+      <div className="loc-row">
+        <span className="msg-dim msg-small">
+          {contact.sharing
+            ? 'Você está mandando sua localização a cada 30 min. Fica um aviso fixo nas notificações enquanto estiver ligado.'
+            : `Mandar sua localização para ${contact.name} a cada 30 min, pelo mesmo caminho criptografado das mensagens.`}
+        </span>
+        <button className={'msg-btn' + (contact.sharing ? ' ghost' : '')} data-nav disabled={busy} onClick={toggle}>
+          {contact.sharing ? 'Parar' : 'Compartilhar'}
+        </button>
+      </div>
+    </div>
+  );
 }

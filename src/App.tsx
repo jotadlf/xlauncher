@@ -64,9 +64,17 @@ export default function App() {
     ];
     const onHome = () => setOverlay({ kind: 'none' });
     window.addEventListener('estoahome', onHome);
+    // Um módulo pede para abrir outro (ex.: Mensagens → Mapas, "Ver no mapa")
+    const onOpen = (e: Event) => {
+      const id = (e as CustomEvent<{ module: string }>).detail?.module;
+      const mod = modules.find((m) => m.id === id);
+      if (mod) setOverlay({ kind: 'module', mod });
+    };
+    window.addEventListener('estoaopen', onOpen);
     return () => {
       subs.forEach((s) => s.then((h) => h.remove()));
       window.removeEventListener('estoahome', onHome);
+      window.removeEventListener('estoaopen', onOpen);
     };
   }, [refresh]);
 
