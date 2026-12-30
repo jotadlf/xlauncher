@@ -14,7 +14,7 @@ import './desktop.css';
 
 /**
  * Estoa no PC: a mesma tela inicial e o mesmo Bunker do celular.
- * Só não tem os apps do Android (Favoritos, Jogos e Apps).
+ * Só não tem os apps do Android.
  */
 export default function DesktopApp() {
   const [mod, setMod] = useState<EstoaModule | null>(null);
@@ -73,7 +73,6 @@ export default function DesktopApp() {
         onOpenApp={() => {}}
         onAppMenu={() => {}}
         onOpenModule={setMod}
-        onGames={() => {}}
         onAllApps={() => setDrawer(true)}
         onSettings={() => setSettings(true)}
         layout={layout}
@@ -89,7 +88,6 @@ export default function DesktopApp() {
           emptyText="A gaveta está vazia. Segure um ícone da tela inicial e solte no topo para guardar aqui."
           onToHome={(id) => setLayout(addToHome(layout, id))}
           extras={layout.off
-            .filter((id) => id !== 's:games')
             .map((id) => {
               const it = estoaItem(id);
               const run: Record<string, () => void> = {

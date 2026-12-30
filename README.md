@@ -4,7 +4,7 @@ Tela inicial Android, offline e tudo em um. Substitui o XLauncher.
 
 O código antigo do XLauncher continua no histórico (último commit: `36f6188`, versão 4.3).
 
-Tela inicial com cara de celular: relógio, ícones do **Bunker** (Mensagens, Mapas, Biblioteca, Arquivos), favoritos e uma dock com **Jogos**, **Apps** e **Opções**. O Bunker reúne os módulos que funcionam sem internet e sem depender de grandes empresas.
+Tela inicial com cara de celular: relógio, ícones do **Bunker** (Mensagens, Mapas, Biblioteca, Arquivos), favoritos e uma dock com **Apps**, **Opções** e **Pânico**. O Bunker reúne os módulos que funcionam sem internet e sem depender de grandes empresas.
 
 Stack: React + Vite + Capacitor 9. Plugins nativos em Java, em `android/app/src/main/java/com/atx/estoa/`.
 
@@ -39,9 +39,8 @@ notificação (aviso fixo do serviço) e, de preferência, sair da economia de b
 ## Usar
 
 - Toque: abre o app ou o módulo do Bunker.
-- Segurar: menu (favoritar na tela inicial, mover para Jogos, informações).
+- Segurar: menu (favoritar na tela inicial, informações).
 - Deslizar para cima ou **Apps**: todos os apps, com busca.
-- **Jogos**: pasta com os jogos.
 - **Opções**: usar o Estoa como tela inicial.
 - Controle ou teclado: setas movem o foco, Enter abre, `m` abre o menu.
 
@@ -68,7 +67,7 @@ Depois: Configurações > Apps > Apps padrão > Tela inicial > Estoa (ou engrena
 
 Mesmo código React do celular, empacotado com Tauri (`src-tauri/`). Regra: o PC copia o que o Android já tem.
 
-- Mesma tela inicial e mesmo Bunker. Sem Favoritos, Jogos e Apps (são apps do Android). Ícones e botões (Pânico, Opções, Gaveta) mudam de lugar segurando e arrastando com o mouse; a área no topo manda para a gaveta (botão Gaveta ou roda do mouse para baixo).
+- Mesma tela inicial e mesmo Bunker. Sem Favoritos e apps do Android. Ícones e botões (Pânico, Opções, Gaveta) mudam de lugar segurando e arrastando com o mouse; a área no topo manda para a gaveta (botão Gaveta ou roda do mouse para baixo).
 - **Senha do Estoa**: a mesma do celular (2 números, 2 letras, 2 símbolos). Tranca o Bunker a cada 24 h e quando o Estoa reabre; 3 tentativas livres, depois espera que dobra (até 1 h). Pânico na tela inicial apaga só as Mensagens. Desinstalar o `.deb` também apaga só as Mensagens (`src-tauri/deb/postrm.sh`); Arquivos, Biblioteca, Mapas e Estoque ficam.
 - **Arquivos**: motor de sincronização embutido no pacote (`/usr/bin/estoa-sync`, Syncthing v2.2.0 oficial, MPL-2.0, baixado e conferido por `scripts/fetch-sync-engine.sh`). Não usa nem lê nenhum Syncthing do sistema. Roda enquanto o Estoa está aberto. Configuração, ID e banco em `~/.local/share/com.atx.estoa/sync`. API só local em 127.0.0.1:8385; sincroniza pela porta 22001.
 - **Mapas**: mesmo catálogo do celular (mundo leve por baixo, Brasil completo, estados, países), vários mapas juntos, ou um `.pmtiles` escolhido. Guarda em `~/.local/share/com.atx.estoa/maps` ou numa pasta escolhida (`estoa-mapas`, ex.: HD externo). Rotas offline com o BRouter (mesmo do celular, `pc/rotas/Cli.java` no jar `estoa-rotas.jar` do núcleo). PC sem GPS: botão direito › Estou aqui marca a posição deste PC (fica só nele) e vale como partida das rotas.

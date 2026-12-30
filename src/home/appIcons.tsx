@@ -63,17 +63,6 @@ export const bunkerIcons: Record<string, AppIconSpec> = {
 
 /** Ícones do sistema do Estoa (dock). */
 export const systemIcons = {
-  games: {
-    bg: 'linear-gradient(160deg, #a78bfa, #6d4ae0)',
-    glyph: (
-      <svg viewBox="0 0 24 24" {...g}>
-        <path d="M7 8h10a4 4 0 0 1 3.9 4.8l-.8 3.6a2.2 2.2 0 0 1-3.8.9L14.5 15h-5l-1.8 2.3a2.2 2.2 0 0 1-3.8-.9l-.8-3.6A4 4 0 0 1 7 8z" fill="#fff" stroke="none" />
-        <path d="M8 10.5v3M6.5 12h3" stroke="#6d4ae0" />
-        <circle cx="16" cy="11" r=".9" fill="#6d4ae0" stroke="none" />
-        <circle cx="17.5" cy="13" r=".9" fill="#6d4ae0" stroke="none" />
-      </svg>
-    ),
-  },
   apps: {
     bg: 'linear-gradient(160deg, #3a3d46, #24262d)',
     glyph: (
