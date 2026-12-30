@@ -154,11 +154,40 @@ public final class MessagesEngine implements EventListener {
 	private final Consumer<MailboxPairingState> pairingObserver = this::onPairing;
 
 	final LocationShare location;
+	final OneInvite oneInvite;
 
 	private MessagesEngine(Context app) {
 		this.app = app;
 		this.c = ((EstoaApp) app).getMessagesComponent();
 		this.location = new LocationShare(app, this, c.taskScheduler());
+		this.oneInvite = new OneInvite(c, new OneInvite.Host() {
+			@Override
+			public void addFromInvite(String link, String name) throws Exception {
+				addInvited(link, name);
+			}
+
+			@Override
+			public String myLink() throws Exception {
+				return c.contactManager().getHandshakeLink();
+			}
+
+			@Override
+			public String myName() {
+				try {
+					return c.identityManager().getLocalAuthor().getName();
+				} catch (Throwable t) {
+					return "";
+				}
+			}
+
+			@Override
+			public void inviteChanged(@Nullable String used) {
+				JSObject d = new JSObject();
+				if (used != null) d.put("used", used);
+				changed("invite", d);
+				changed("contacts");
+			}
+		});
 		c.eventBus().addListener(this);
 		createChannels();
 	}
@@ -316,6 +345,7 @@ public final class MessagesEngine implements EventListener {
 	 */
 	public void panic(boolean everything) {
 		CrashLog.log("Pânico");
+		try { oneInvite.shutdown(); } catch (Throwable ignored) { }
 		try {
 			location.stopAllQuietly();
 		} catch (Throwable ignored) {
@@ -403,6 +433,7 @@ public final class MessagesEngine implements EventListener {
 
 	/** Desliga tudo. O Briar não religa no mesmo processo, então o Estoa reinicia. */
 	public void shutdown() {
+		try { oneInvite.shutdown(); } catch (Throwable ignored) { }
 		worker.execute(() -> {
 			app.stopService(new Intent(app, MessagesService.class));
 			c.lifecycleManager().stopServices();
@@ -467,6 +498,8 @@ public final class MessagesEngine implements EventListener {
 			o.put("alias", p.getFirst().getAlias());
 			o.put("state", p.getSecond().name());
 			o.put("time", p.getFirst().getTimestamp());
+			String inv = oneInvite.stateFor(o.getString("id"));
+			if (inv != null) o.put("invite", inv);
 			pending.put(o);
 		}
 		JSObject r = new JSObject();
@@ -475,13 +508,49 @@ public final class MessagesEngine implements EventListener {
 		return r;
 	}
 
+	/** O QR do convite único que vale agora (o meu). */
+	public JSObject invite() throws Exception {
+		return JSObject.fromJSONObject(oneInvite.current());
+	}
+
+	/** Quem leu o meu convite único: o código já conferiu. Se já é contato, tudo bem. */
+	private void addInvited(String link, String name) throws Exception {
+		String a = EstoaRules.cleanName(name);
+		if (a.length() > 50) a = a.substring(0, 50);
+		if (a.isEmpty()) a = "Contato";
+		if (link == null || !link.trim().toLowerCase().startsWith("briar://")) throw new Exception("Link inválido");
+		try {
+			addContact(link, a);
+		} catch (Exception e) {
+			String m = e.getMessage();
+			if ("Essa pessoa já é contato".equals(m) || "Esse link já está esperando".equals(m)) return;
+			throw e;
+		}
+		changed("contacts");
+	}
+
 	public void addContact(String link, String alias) throws Exception {
 		String own = c.contactManager().getHandshakeLink();
+		OneInvite.Parsed inv = null;
+		if (OneInvite.isInvite(link)) {
+			inv = OneInvite.parse(link);
+			link = inv.link;
+		}
 		if (link.trim().equals(own)) throw new Exception("Esse é o seu próprio link");
 		try {
 			String a = EstoaRules.cleanName(alias);
 			if (a.isEmpty()) throw new Exception("Dê um nome");
-			c.contactManager().addPendingContact(link.trim(), a);
+			PendingContact pc;
+			try {
+				pc = c.contactManager().addPendingContact(link.trim(), a);
+			} catch (PendingContactExistsException e) {
+				if (inv == null) throw e;
+				pc = e.getPendingContact(); // leu de novo: manda de volta de novo
+			}
+			if (inv != null) {
+				String key = Base64.encodeToString(pc.getId().getBytes(), Base64.NO_WRAP | Base64.URL_SAFE);
+				oneInvite.sendBack(inv, key);
+			}
 		} catch (UnsupportedVersionException e) {
 			throw new Exception("Link de uma versão que o Estoa não conhece");
 		} catch (FormatException e) {
@@ -496,6 +565,7 @@ public final class MessagesEngine implements EventListener {
 	}
 
 	public void removePending(String id) throws Exception {
+		oneInvite.forget(id);
 		byte[] b = Base64.decode(id, Base64.NO_WRAP | Base64.URL_SAFE);
 		c.contactManager().removePendingContact(new PendingContactId(b));
 	}

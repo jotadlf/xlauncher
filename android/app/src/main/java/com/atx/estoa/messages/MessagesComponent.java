@@ -83,6 +83,8 @@ public interface MessagesComponent extends BrambleCoreEagerSingletons,
 
 	PluginManager pluginManager();
 
+	javax.net.SocketFactory torSocketFactory();
+
 	EventBus eventBus();
 
 	Clock clock();

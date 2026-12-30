@@ -57,6 +57,12 @@ adb install -r Estoa.apk
 
 Depois: Configurações > Apps > Apps padrão > Tela inicial > Estoa (ou engrenagem do Estoa > Usar como tela inicial).
 
+## Mensagens: convite único e tela (Android)
+
+- **Convite único** (`OneInvite.java`): o QR leva o link do Briar, um endereço `.onion` temporário e um código de uso único. Quem lê adiciona o link e manda o seu de volta pelo Tor para esse endereço; com o código certo, o outro lado adiciona sozinho. Vale 15 min, serve uma vez, 5 códigos errados fecham. Sem Tor conectado, a tela volta ao QR de dois lados. O texto `briar://` continua servindo para o app Briar. PC ainda lê o convite só como link (os dois lados leem).
+- **Sem print**: `FLAG_SECURE` no Estoa inteiro (tela inicial, módulos, gravação de tela, miniatura nos Recentes). Apps abertos por cima não são afetados.
+- **Papel de parede** das conversas na engrenagem (só CSS, fica no aparelho).
+
 ## Rotas offline (Mapa, Android)
 
 - Motor: BRouter (MIT), submódulo `android/brouter` fixado num commit; o módulo Gradle `:brouter` (`android/brouter-lib`) compila só o roteamento. Perfis (carro `car-vario`, a pé `hiking-mountain`, bicicleta `trekking`) em `android/app/src/main/assets/brouter`.
