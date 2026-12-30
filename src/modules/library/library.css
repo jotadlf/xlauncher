@@ -62,8 +62,10 @@
 .lib-bar-title span { font-weight: 600; font-size: 15px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .lib-bar-title small { color: var(--dimmer); font-size: 11px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .lib-frame { flex: 1; width: 100%; border: 0; background: #fff; }
-.lib-progress { height: 2px; background: linear-gradient(90deg, transparent, var(--accent), transparent); background-size: 50% 100%; background-repeat: no-repeat; animation: lib-load 1s linear infinite; }
-@keyframes lib-load { from { background-position: -50% 0; } to { background-position: 150% 0; } }
+/* Só transform: anima na GPU sem redesenhar a página a cada quadro (bateria). */
+.lib-progress { height: 2px; overflow: hidden; position: relative; }
+.lib-progress::after { content: ''; position: absolute; inset: 0; width: 50%; background: linear-gradient(90deg, transparent, var(--accent), transparent); animation: lib-load 1s linear infinite; will-change: transform; }
+@keyframes lib-load { from { transform: translateX(-100%); } to { transform: translateX(200%); } }
 
 .lib-search-scrim { align-items: flex-start; }
 .lib-search-box { width: 100%; max-width: 640px; max-height: 80vh; display: flex; flex-direction: column; background: var(--bg); border-radius: 0 0 20px 20px;

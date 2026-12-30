@@ -24,6 +24,7 @@ import org.briarproject.bramble.api.identity.IdentityManager;
 import org.briarproject.bramble.api.lifecycle.LifecycleManager;
 import org.briarproject.bramble.api.mailbox.MailboxManager;
 import org.briarproject.bramble.api.plugin.PluginManager;
+import org.briarproject.bramble.api.settings.SettingsManager;
 import org.briarproject.bramble.api.system.Clock;
 import org.briarproject.bramble.api.system.TaskScheduler;
 import org.briarproject.bramble.mailbox.ModularMailboxModule;
@@ -58,6 +59,8 @@ public interface MessagesComponent extends BrambleCoreEagerSingletons,
 		BrambleAppComponent {
 
 	AccountManager accountManager();
+
+	SettingsManager settingsManager();
 
 	LifecycleManager lifecycleManager();
 

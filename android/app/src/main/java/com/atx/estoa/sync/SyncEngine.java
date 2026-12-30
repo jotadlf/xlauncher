@@ -53,6 +53,11 @@ public final class SyncEngine {
         return prefs(c).getBoolean("wifiOnly", false);
     }
 
+    /** Só carregando: fora da tomada as conexões ficam pausadas (bateria). */
+    public static boolean chargingOnly(Context c) {
+        return prefs(c).getBoolean("chargingOnly", false);
+    }
+
     /** Chave da API: criada uma vez, fica só no aparelho. */
     public static synchronized String apiKey(Context c) {
         SharedPreferences p = prefs(c);

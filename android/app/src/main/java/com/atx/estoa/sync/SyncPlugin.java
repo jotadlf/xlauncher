@@ -70,6 +70,8 @@ public class SyncPlugin extends Plugin {
         o.put("running", SyncService.running);
         o.put("wifiOnly", SyncEngine.wifiOnly(c));
         o.put("pausedNoWifi", SyncService.pausedNoWifi);
+        o.put("chargingOnly", SyncEngine.chargingOnly(c));
+        o.put("pausedNoCharge", SyncService.pausedNoCharge);
         o.put("storage", hasStorage());
         PowerManager pm = (PowerManager) c.getSystemService(Context.POWER_SERVICE);
         o.put("battery", pm != null && pm.isIgnoringBatteryOptimizations(c.getPackageName()));
@@ -162,6 +164,14 @@ public class SyncPlugin extends Plugin {
     public void setWifiOnly(PluginCall call) {
         boolean v = Boolean.TRUE.equals(call.getBoolean("value", false));
         SyncEngine.prefs(ctx()).edit().putBoolean("wifiOnly", v).apply();
+        SyncService.conditionsChanged(ctx());
+        call.resolve();
+    }
+
+    @PluginMethod
+    public void setChargingOnly(PluginCall call) {
+        boolean v = Boolean.TRUE.equals(call.getBoolean("value", false));
+        SyncEngine.prefs(ctx()).edit().putBoolean("chargingOnly", v).apply();
         SyncService.conditionsChanged(ctx());
         call.resolve();
     }

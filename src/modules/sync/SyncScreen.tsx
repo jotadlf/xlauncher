@@ -59,7 +59,7 @@ export function SyncScreen({ onClose }: { onClose: () => void }) {
       <div className="card">
         <Toggle
           label="Sincronização"
-          sub={!on ? 'Desligada' : info?.pausedNoWifi ? 'Pausada: sem Wi-Fi' : s.ready ? 'Ligada' : 'Ligando…'}
+          sub={!on ? 'Desligada' : info?.pausedNoWifi ? 'Pausada: sem Wi-Fi' : info?.pausedNoCharge ? 'Pausada: fora da tomada' : s.ready ? 'Ligada' : 'Ligando…'}
           value={on}
           onChange={async (v) => {
             await Sync.setEnabled({ value: v });
@@ -73,6 +73,15 @@ export function SyncScreen({ onClose }: { onClose: () => void }) {
           value={!!info?.wifiOnly}
           onChange={async (v) => {
             await Sync.setWifiOnly({ value: v });
+            sync.refresh();
+          }}
+        />}
+        {!isDesktop && <Toggle
+          label="Só na tomada"
+          sub="Fora da tomada as conexões ficam pausadas (economiza bateria)"
+          value={!!info?.chargingOnly}
+          onChange={async (v) => {
+            await Sync.setChargingOnly({ value: v });
             sync.refresh();
           }}
         />}

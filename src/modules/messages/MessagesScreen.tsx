@@ -1,7 +1,7 @@
 import { Fragment, useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { isDesktop } from '../../platform';
 import { readErrors, clearErrors } from '../../components/errorlog';
-import { Messages, errMsg, type Contact, type Group, type GroupInvite, type GroupMember, type GroupMsg, type ImageRef, type Mailbox, type Message, type MsgStatus, type Pending } from '../../native/messages';
+import { Messages, errMsg, type Contact, type Group, type GroupInvite, type GroupMember, type GroupMsg, type ImageRef, type Mailbox, type Message, type MsgStatus, type Pending, type TorPower } from '../../native/messages';
 import { imgCache, loadImage } from './images';
 import { WALLS, setWall, useWall } from './wallpaper';
 import './messages.css';
@@ -39,10 +39,12 @@ const INVITE_TEXT: Record<NonNullable<Pending['invite']>, string> = {
   failed: 'Seus dados não chegaram. Peça para a outra pessoa ler o seu QR',
 };
 
-function torText(s?: string) {
+function torText(s?: string, reasons?: number) {
   if (s === 'ACTIVE') return 'Tor conectado';
   if (s === 'ENABLING') return 'Tor ligando…';
   if (s === 'INACTIVE') return 'Tor sem internet';
+  if (s === 'DISABLED' && reasons && reasons & 2) return 'Tor em pausa: fora da tomada';
+  if (s === 'DISABLED' && reasons && reasons & 4) return 'Tor em pausa: sem Wi-Fi';
   if (s === 'DISABLED') return 'Tor desligado';
   return 'Tor…';
 }
@@ -313,7 +315,7 @@ function ContactList(p: { status: MsgStatus; tick: number; onOpen: (c: Contact) 
     <div className="msg-body">
       <div className="msg-top">
         <div className="msg-net">
-          <span className={'msg-dot' + (p.status.tor === 'ACTIVE' ? ' on' : '')} /> {torText(p.status.tor)}
+          <span className={'msg-dot' + (p.status.tor === 'ACTIVE' ? ' on' : '')} /> {torText(p.status.tor, p.status.torReasons)}
           {p.status.wifi === 'ACTIVE' && <span className="msg-dim"> · Wi-Fi local</span>}
         </div>
         <div className="msg-icons">
@@ -1490,6 +1492,7 @@ function More() {
           <button className="msg-btn ghost" data-nav onClick={() => Messages.askBattery()}>Não economizar bateria</button>
         </>
       )}
+      {!isDesktop && <TorPowerSection />}
       {isDesktop && <TpmSection />}
       <LogSection />
       <div className="msg-section">Trancar</div>
@@ -1497,6 +1500,38 @@ function More() {
       <button className="msg-btn ghost" data-nav onClick={() => Messages.shutdown()}>Desligar e trancar</button>
       <p className="msg-dim">O botão de pânico fica na tela inicial.</p>
     </div>
+  );
+}
+
+/**
+ * Bateria: com o Tor ligado o celular não dorme. As duas opções são as mesmas
+ * do app Briar. O Wi-Fi local continua valendo com o Tor em pausa.
+ */
+function TorPowerSection() {
+  const [p, setP] = useState<TorPower | null>(null);
+  const [err, setErr] = useState('');
+  useEffect(() => {
+    Messages.torPower().then(setP).catch(() => {});
+  }, []);
+  if (!p) return null;
+  const set = (o: { mobile?: boolean; onlyCharging?: boolean }) => {
+    setErr('');
+    Messages.setTorPower(o).then(setP).catch((e) => setErr(errMsg(e)));
+  };
+  return (
+    <>
+      <div className="msg-section">Bateria</div>
+      <p className="msg-dim msg-small">Com o Tor ligado o celular não dorme: é o que mais gasta bateria no Estoa. Com o Tor em pausa, o Wi-Fi local continua e o que mandarem pela internet espera no celular de quem mandou até o Tor voltar.</p>
+      <label className="msg-check">
+        <input type="checkbox" checked={p.mobile} onChange={(e) => set({ mobile: e.target.checked })} />
+        <span>Tor nos dados móveis<span className="msg-dim msg-small"> · desligado: pela internet só no Wi-Fi</span></span>
+      </label>
+      <label className="msg-check">
+        <input type="checkbox" checked={p.onlyCharging} onChange={(e) => set({ onlyCharging: e.target.checked })} />
+        <span>Tor só na tomada<span className="msg-dim msg-small"> · bom para o celular que fica em casa carregando</span></span>
+      </label>
+      {err && <p className="msg-err">{err}</p>}
+    </>
   );
 }
 

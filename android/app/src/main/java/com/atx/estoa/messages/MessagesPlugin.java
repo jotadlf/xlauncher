@@ -264,6 +264,22 @@ public class MessagesPlugin extends Plugin {
         call.resolve(o);
     }
 
+    /** Bateria: quando o Tor fica ligado (dados móveis, só na tomada). */
+    @PluginMethod
+    public void torPower(PluginCall call) {
+        run(call, () -> engine.torPower());
+    }
+
+    @PluginMethod
+    public void setTorPower(PluginCall call) {
+        Boolean mobile = call.getBoolean("mobile");
+        Boolean onlyCharging = call.getBoolean("onlyCharging");
+        run(call, () -> {
+            engine.setTorPower(mobile, onlyCharging);
+            return engine.torPower();
+        });
+    }
+
     /** Abre o pedido do sistema para não economizar bateria no Estoa (o Tor fica de pé). */
     @PluginMethod
     public void askBattery(PluginCall call) {

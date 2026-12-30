@@ -29,6 +29,7 @@ export const desktopSync: SyncPlugin = {
   info: () => invoke('sync_info'),
   setEnabled: (o) => invoke('sync_set_enabled', { value: o.value }),
   setWifiOnly: noop, // no PC não se aplica
+  setChargingOnly: noop,
   api: (o) => invoke('sync_api', { o: { method: o.method, path: o.path, body: o.body ?? null, timeout: o.timeout ?? null } }),
   qr: async (o) => ({ dataUrl: await invoke<string>('sync_qr', { text: o.text }) }),
   scan: () => scanQr('Ler o QR do outro aparelho'),
@@ -166,6 +167,8 @@ function makeDesktopMessages(): MessagesPlugin {
     unpairMailbox: noop,
     askNotifications: noop,
     batteryInfo: async () => ({ ignoring: true }),
+    torPower: async () => ({ mobile: true, onlyCharging: false, charging: true }),
+    setTorPower: async () => ({ mobile: true, onlyCharging: false, charging: true }), // no PC não se aplica
     askBattery: noop,
     openBriar: unsupported('Abrir o app Briar só no celular'),
     qr: async (o) => ({ dataUrl: await invoke<string>('sync_qr', { text: o.text }) }),

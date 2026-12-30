@@ -8,6 +8,9 @@ export interface SyncInfo {
   running: boolean;       // processo de pé
   wifiOnly: boolean;
   pausedNoWifi: boolean;
+  /** Só carregando (bateria); versões antigas não têm */
+  chargingOnly?: boolean;
+  pausedNoCharge?: boolean;
   storage: boolean;       // acesso a todos os arquivos
   battery: boolean;       // fora da otimização de bateria
   notifications: boolean;
@@ -20,6 +23,7 @@ export interface SyncPlugin {
   info(): Promise<SyncInfo>;
   setEnabled(o: { value: boolean }): Promise<void>;
   setWifiOnly(o: { value: boolean }): Promise<void>;
+  setChargingOnly(o: { value: boolean }): Promise<void>;
   api(o: { method: string; path: string; body?: string; timeout?: number }): Promise<{ status: number; data: string }>;
   qr(o: { text: string }): Promise<{ dataUrl: string }>;
   scan(): Promise<{ text: string | null }>;
@@ -51,6 +55,7 @@ const webMock: SyncPlugin = {
   },
   async setEnabled(o) { mockEnabled = o.value; },
   async setWifiOnly(o) { mockWifi = o.value; },
+  async setChargingOnly() {},
   async api(o) {
     if (!env.VITE_ST_KEY) return { status: 0, data: 'sem motor no navegador' };
     const r = await fetch('/st' + o.path, {

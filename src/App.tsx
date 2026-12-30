@@ -12,6 +12,7 @@ import { ModuleScreen } from './components/ModuleScreen';
 import { HomeScreen, estoaItem } from './home/HomeScreen';
 import { addToHome, getLayout, sendToDrawer, withLayout, type HomeLayout } from './home/layout';
 import { PanicSheet } from './components/PanicSheet';
+import { EnergySheet } from './components/EnergySheet';
 import './home/home.css';
 
 type Overlay =
@@ -20,6 +21,7 @@ type Overlay =
   | { kind: 'menu'; app: AppEntry }
   | { kind: 'settings' }
   | { kind: 'panic' }
+  | { kind: 'energy' }
   | { kind: 'module'; mod: EstoaModule };
 
 export default function App() {
@@ -182,6 +184,7 @@ export default function App() {
       )}
 
       {overlay.kind === 'panic' && <PanicSheet onClose={close} />}
+      {overlay.kind === 'energy' && <EnergySheet onClose={close} />}
 
       {overlay.kind === 'settings' && (
         <Sheet title="Opções" onClose={close}>
@@ -189,6 +192,7 @@ export default function App() {
             {isHome ? 'Estoa já é a tela inicial' : 'Usar o Estoa como tela inicial'}
           </SheetItem>
           <SheetItem onClick={() => { refresh(); close(); }}>Reler apps</SheetItem>
+          <SheetItem onClick={() => setOverlay({ kind: 'energy' })}>Bateria e calor</SheetItem>
           {!!prefs.drawerOrder?.length && (
             <SheetItem muted onClick={() => { update((p) => ({ ...p, drawerOrder: [] })); close(); }}>
               Gaveta em ordem alfabética

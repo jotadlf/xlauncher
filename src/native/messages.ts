@@ -13,12 +13,22 @@ export interface MsgStatus {
   /** Estado do Tor e do Wi-Fi local: ACTIVE, ENABLING, INACTIVE, DISABLED... */
   tor?: string;
   wifi?: string;
+  /** Tor em pausa pelas opções de bateria: 2 = fora da tomada, 4 = sem Wi-Fi (dados móveis) */
+  torReasons?: number;
   /** Errou a senha várias vezes: ms até poder tentar de novo */
   waitMs?: number;
   /** PC: chave presa ao TPM (on), dá para prender (available) ou por que não dá */
   tpm?: 'on' | 'available' | 'no_tools' | 'no_access' | 'absent';
   /** PC: ele pediu o TPM; vale quando digitar a senha de novo */
   tpmWanted?: boolean;
+}
+
+export interface TorPower {
+  /** Usar o Tor nos dados móveis (padrão: sim) */
+  mobile: boolean;
+  /** Tor só com o celular na tomada (padrão: não) */
+  onlyCharging: boolean;
+  charging: boolean;
 }
 
 export interface Contact {
@@ -143,6 +153,9 @@ export interface MessagesPlugin {
   unpairMailbox(): Promise<void>;
   askNotifications(): Promise<void>;
   batteryInfo(): Promise<{ ignoring: boolean }>;
+  /** Bateria: quando o Tor fica ligado. Só no celular. */
+  torPower(): Promise<TorPower>;
+  setTorPower(o: { mobile?: boolean; onlyCharging?: boolean }): Promise<TorPower>;
   askBattery(): Promise<void>;
   openBriar(): Promise<void>;
   qr(o: { text: string }): Promise<{ dataUrl: string }>;
@@ -195,6 +208,7 @@ function makeMock(): MessagesPlugin {
   const groups: { id: string; name: string; last: number; msgs: GroupMsg[] }[] = [];
   const listeners: ((ev: { what: string }) => void)[] = [];
   const fire = (what: string) => listeners.forEach((l) => l({ what }));
+  const mockPower: TorPower = { mobile: true, onlyCharging: false, charging: false };
   return {
     async status() {
       return { state, tor: state === 'running' ? 'ACTIVE' : undefined, wifi: 'INACTIVE' };
@@ -234,6 +248,8 @@ function makeMock(): MessagesPlugin {
     async unpairMailbox() {},
     async askNotifications() {},
     async batteryInfo() { return { ignoring: false }; },
+    async torPower() { return { ...mockPower }; },
+    async setTorPower(o) { Object.assign(mockPower, o); return { ...mockPower }; },
     async askBattery() {},
     async openBriar() { throw new Error('Briar não instalado'); },
     async qr() {

@@ -11,12 +11,26 @@ export interface AppEntry {
   icon?: string | null;
 }
 
+export interface EnergySnap {
+  tempC?: number;
+  charging?: boolean;
+  level?: number;
+  /** ms desde que o celular ligou */
+  at: number;
+  hz?: number;
+  tela60: boolean;
+  procs: { pid: number; name: string; ms: number }[];
+}
+
 export interface LauncherPlugin {
   listApps(opts?: { icons?: boolean }): Promise<{ apps: AppEntry[] }>;
   launch(opts: { packageName: string; activity?: string }): Promise<void>;
   appDetails(opts: { packageName: string }): Promise<void>;
   openHomeSettings(): Promise<void>;
   isDefaultHome(): Promise<{ value: boolean }>;
+  /** Bateria e calor (só Android; versões antigas não têm). */
+  energy?(): Promise<EnergySnap>;
+  setTela60?(o: { value: boolean }): Promise<void>;
   addListener(
     event: 'appsChanged',
     fn: (ev: { action: string; packageName: string | null }) => void,

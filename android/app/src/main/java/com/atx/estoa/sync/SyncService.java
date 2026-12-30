@@ -5,13 +5,16 @@ import android.app.NotificationChannel;
 import android.app.NotificationManager;
 import android.app.PendingIntent;
 import android.app.Service;
+import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
+import android.content.IntentFilter;
 import android.content.pm.ServiceInfo;
 import android.net.ConnectivityManager;
 import android.net.Network;
 import android.net.NetworkCapabilities;
 import android.net.wifi.WifiManager;
+import android.os.BatteryManager;
 import android.os.Build;
 import android.os.IBinder;
 import android.util.Log;
@@ -40,6 +43,8 @@ public class SyncService extends Service {
     public static volatile boolean running = false;
     /** Lido pela interface: conexões pausadas por falta de Wi-Fi. */
     public static volatile boolean pausedNoWifi = false;
+    /** Lido pela interface: conexões pausadas porque está fora da tomada. */
+    public static volatile boolean pausedNoCharge = false;
 
     private volatile boolean wanted = false;
     private volatile Process proc;
@@ -47,6 +52,8 @@ public class SyncService extends Service {
     private ConnectivityManager.NetworkCallback netCb;
     private WifiManager.MulticastLock mcast;
     private volatile boolean onWifi = true;
+    private volatile boolean charging = true;
+    private BroadcastReceiver powerRx;
     private volatile Boolean lastAllowed = null;
 
     public static void start(Context c) {
@@ -89,12 +96,8 @@ public class SyncService extends Service {
             wanted = true;
             isWanted = true;
             if (netCb == null) watchNetwork();
-            WifiManager wm = (WifiManager) getApplicationContext().getSystemService(Context.WIFI_SERVICE);
-            if (wm != null && (mcast == null || !mcast.isHeld())) {
-                mcast = wm.createMulticastLock("estoa-sync");
-                mcast.setReferenceCounted(false);
-                mcast.acquire(); // descoberta local na rede (outros aparelhos na mesma Wi-Fi)
-            }
+            if (powerRx == null) watchPower();
+            setMulticast(onWifi);
             loop = new Thread(this::runLoop, "estoa-syncthing");
             loop.start();
         }
@@ -189,8 +192,16 @@ public class SyncService extends Service {
             }
             netCb = null;
         }
-        if (mcast != null && mcast.isHeld()) mcast.release();
+        if (powerRx != null) {
+            try {
+                unregisterReceiver(powerRx);
+            } catch (Exception ignored) {
+            }
+            powerRx = null;
+        }
+        setMulticast(false);
         pausedNoWifi = false;
+        pausedNoCharge = false;
     }
 
     @Override
@@ -219,12 +230,56 @@ public class SyncService extends Service {
         cm.registerDefaultNetworkCallback(netCb);
     }
 
-    /** Só no Wi-Fi: pausa ou retoma todos os aparelhos pela API. */
+    /**
+     * Bateria: a trava de multicast faz o Wi-Fi do celular acordar para todo
+     * pacote de grupo da rede. Antes ficava presa o tempo todo, até no 4G ou
+     * pausado. Agora só no Wi-Fi e com a sincronização valendo.
+     */
+    private synchronized void setMulticast(boolean want) {
+        if (want) {
+            WifiManager wm = (WifiManager) getApplicationContext().getSystemService(Context.WIFI_SERVICE);
+            if (wm == null) return;
+            if (mcast == null) {
+                mcast = wm.createMulticastLock("estoa-sync");
+                mcast.setReferenceCounted(false);
+            }
+            if (!mcast.isHeld()) mcast.acquire(); // descoberta local (outros aparelhos na mesma Wi-Fi)
+        } else if (mcast != null && mcast.isHeld()) {
+            mcast.release();
+        }
+    }
+
+    /** Só carregando: acompanha tomada ligada e desligada. */
+    private void watchPower() {
+        Intent b = registerReceiver(null, new IntentFilter(Intent.ACTION_BATTERY_CHANGED));
+        charging = b == null || b.getIntExtra(BatteryManager.EXTRA_PLUGGED, 0) != 0;
+        powerRx = new BroadcastReceiver() {
+            @Override
+            public void onReceive(Context c, Intent i) {
+                charging = Intent.ACTION_POWER_CONNECTED.equals(i.getAction());
+                applyConditions(false);
+            }
+        };
+        IntentFilter f = new IntentFilter();
+        f.addAction(Intent.ACTION_POWER_CONNECTED);
+        f.addAction(Intent.ACTION_POWER_DISCONNECTED);
+        registerReceiver(powerRx, f);
+    }
+
+    /** Só no Wi-Fi e Só carregando: pausa ou retoma todos os aparelhos pela API. */
     private void applyConditions(boolean force) {
-        boolean allowed = !SyncEngine.wifiOnly(this) || onWifi;
-        if (!force && lastAllowed != null && lastAllowed == allowed) return;
+        boolean wifiOk = !SyncEngine.wifiOnly(this) || onWifi;
+        boolean powerOk = !SyncEngine.chargingOnly(this) || charging;
+        boolean allowed = wifiOk && powerOk;
+        setMulticast(allowed && onWifi);
+        pausedNoWifi = !wifiOk;
+        pausedNoCharge = wifiOk && !powerOk;
+        if (!force && lastAllowed != null && lastAllowed == allowed) {
+            // a rede avisa mudanças a toda hora (sinal): só mexe no aviso se o texto mudou
+            if (!text().equals(lastText)) goForeground(text());
+            return;
+        }
         lastAllowed = allowed;
-        pausedNoWifi = !allowed;
         new Thread(() -> {
             if (!running) return;
             // Só mexe se a opção estiver ligada, ou para desfazer uma pausa nossa.
@@ -241,10 +296,15 @@ public class SyncService extends Service {
     }
 
     private String text() {
-        return pausedNoWifi ? "Pausado: sem Wi-Fi" : "Sincronização ligada";
+        if (pausedNoWifi) return "Pausado: sem Wi-Fi";
+        if (pausedNoCharge) return "Pausado: fora da tomada";
+        return "Sincronização ligada";
     }
 
+    private volatile String lastText = null;
+
     private void goForeground(String text) {
+        lastText = text;
         NotificationManager nm = (NotificationManager) getSystemService(NOTIFICATION_SERVICE);
         if (nm.getNotificationChannel(CHANNEL) == null) {
             NotificationChannel ch = new NotificationChannel(CHANNEL, "Sincronização", NotificationManager.IMPORTANCE_LOW);
