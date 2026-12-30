@@ -34,7 +34,7 @@ export interface LauncherPlugin {
   /** Bloquear print no Estoa (o Chat Seguro bloqueia sempre). */
   printOptions?(o?: { block?: boolean }): Promise<{ block: boolean }>;
   /** Papel de parede da galeria: cópia reduzida guardada no app. */
-  pickWallpaper?(o: { target: 'home' | 'chat' }): Promise<{ path?: string; t?: number; cancelled?: boolean }>;
+  pickWallpaper?(o: { target: 'home' | 'chat' }): Promise<{ path?: string; blurPath?: string; t?: number; cancelled?: boolean }>;
   removeWallpaper?(o: { target: 'home' | 'chat' }): Promise<void>;
   addListener(
     event: 'appsChanged',

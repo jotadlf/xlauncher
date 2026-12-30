@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { FolderTile, type Folder } from './FolderUI';
 import { useWall, wallProps } from '../modules/messages/wallpaper';
 import { PanicSheet } from '../components/PanicSheet';
 import type { AppEntry } from '../native/launcher';
@@ -25,9 +26,14 @@ interface Props {
   /** Arrumação salva. Sem onLayout, a tela é fixa. */
   layout?: HomeLayout;
   onLayout?: (l: HomeLayout) => void;
+  /** Pastas (0.2.1). */
+  folders?: Record<string, Folder>;
+  onOpenFolder?: (fid: string) => void;
+  /** Efeito vidro (barra translúcida sem desfoque ao vivo). */
+  glass?: boolean;
 }
 
-const sysLabel: Record<string, string> = { apps: 'Apps', settings: 'Opções', panic: 'Pânico' };
+const sysLabel: Record<string, string> = { apps: 'Apps', settings: 'Ajustes', panic: 'Pânico' };
 
 /** Botão de ícone com nome embaixo, como na tela de um celular. */
 export function IconButton({ icon, label, onClick, dim, sort }: { icon: ReactNode; label: string; onClick: () => void; dim?: boolean; sort?: SortBind }) {
@@ -128,6 +134,11 @@ export function HomeScreen(p: Props) {
   const render = (id: string) => {
     if (hidden(id)) return null;
     const bind = canDrag ? sort(id) : undefined;
+    if (id.startsWith('f:')) {
+      const f = p.folders?.[id];
+      if (!f) return null;
+      return <FolderTile key={id} folder={f} apps={p.apps} onOpen={() => p.onOpenFolder?.(id)} sort={bind} />;
+    }
     if (id.startsWith('a:')) {
       const a = p.apps.get(id.slice(2));
       if (!a) return null; // desinstalado (ou ainda carregando)
@@ -146,7 +157,7 @@ export function HomeScreen(p: Props) {
 
   return (
     <div
-      className={'home ' + wall.className + (dragging ? ' home-dragging' : '')}
+      className={'home ' + wall.className + (p.glass ? ' glass' : '') + (dragging ? ' home-dragging' : '')}
       style={wall.style}
       onTouchStart={(e) => (touch.current = { y: e.touches[0].clientY, t: Date.now() })}
       onTouchEnd={(e) => {

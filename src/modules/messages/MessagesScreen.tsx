@@ -1,4 +1,5 @@
 import { Fragment, useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
+import { takeSection } from '../../settingsLink';
 import { isDesktop } from '../../platform';
 import { readErrors, clearErrors } from '../../components/errorlog';
 import { Messages, errMsg, type Contact, type Group, type GroupInvite, type GroupMember, type GroupMsg, type ImageRef, type Mailbox, type Message, type MsgStatus, type Pending, type TorPower } from '../../native/messages';
@@ -60,7 +61,7 @@ function when(t: number) {
 
 export function MessagesScreen({ onClose }: { onClose: () => void }) {
   const [status, setStatus] = useState<MsgStatus | null>(null);
-  const [view, setView] = useState<View>({ kind: 'list' });
+  const [view, setView] = useState<View>(() => (takeSection('messages') ? { kind: 'more' } : { kind: 'list' }));
   const [tick, setTick] = useState(0);
   const [crashed, setCrashed] = useState(false);
   useEffect(() => {

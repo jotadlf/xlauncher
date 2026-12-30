@@ -207,8 +207,11 @@ public class LauncherPlugin extends Plugin {
             try {
                 java.io.File f = wallFile(getContext(), target);
                 saveWall(uri, f);
+                java.io.File blur = new java.io.File(f.getParentFile(), f.getName().replace(".jpg", "-vidro.jpg"));
+                saveBlur(f, blur);
                 JSObject o = new JSObject();
                 o.put("path", f.getAbsolutePath());
+                o.put("blurPath", blur.getAbsolutePath());
                 o.put("t", f.lastModified());
                 call.resolve(o);
             } catch (Throwable e) {
@@ -247,10 +250,28 @@ public class LauncherPlugin extends Plugin {
         if (!tmp.renameTo(out)) throw new Exception("gravar");
     }
 
+    /**
+     * Cópia desfocada para o vidro fosco, feita uma vez: reduz muito e amplia de
+     * novo com filtro (fica liso como vidro fosco). Na tela é só uma imagem:
+     * nenhum desfoque por quadro, nada a mais de bateria.
+     */
+    private static void saveBlur(java.io.File src, java.io.File out) throws Exception {
+        Bitmap b = android.graphics.BitmapFactory.decodeFile(src.getAbsolutePath());
+        if (b == null) throw new Exception("imagem");
+        int w = Math.max(8, b.getWidth() / 24), h = Math.max(8, b.getHeight() / 24);
+        Bitmap s = Bitmap.createScaledBitmap(b, w, h, true);
+        Bitmap m = Bitmap.createScaledBitmap(s, w * 3, h * 3, true);
+        Bitmap big = Bitmap.createScaledBitmap(m, Math.max(1, b.getWidth() / 3), Math.max(1, b.getHeight() / 3), true);
+        try (java.io.FileOutputStream fo = new java.io.FileOutputStream(out)) { big.compress(Bitmap.CompressFormat.JPEG, 80, fo); }
+    }
+
     @PluginMethod
     public void removeWallpaper(PluginCall call) {
+        java.io.File f = wallFile(getContext(), call.getString("target", "home"));
         //noinspection ResultOfMethodCallIgnored
-        wallFile(getContext(), call.getString("target", "home")).delete();
+        f.delete();
+        //noinspection ResultOfMethodCallIgnored
+        new java.io.File(f.getParentFile(), f.getName().replace(".jpg", "-vidro.jpg")).delete();
         call.resolve();
     }
 

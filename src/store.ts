@@ -12,6 +12,10 @@ export interface Prefs {
   drawerOrder?: string[]; // ordem da gaveta (pacote/atividade); vazio = alfabética
   /** Arrumação da tela inicial (ver home/layout.ts). Sem ela, monta a partir de bunkerOrder e favorites. */
   home?: { top: string[]; dock: string[]; off: string[] };
+  /** Pastas (0.2.1): id "f:<n>" -> nome e itens; valem na tela inicial e na grade simples. */
+  folders?: Record<string, { name: string; items: string[] }>;
+  /** Ordem da grade simples (quando o Estoa não é a tela inicial padrão). */
+  grid?: string[];
 }
 
 const empty: Prefs = { favorites: [], pinned: [], forceGame: [], forceApp: [], recent: [] };

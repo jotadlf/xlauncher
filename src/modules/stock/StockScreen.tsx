@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { takeSection } from '../../settingsLink';
 import {
   FOOD_IDEAS, FOOD_TIPS, GROUPS, MED_NOTE, PERIODS, SOURCES, WATER, WATER_TIPS, sourceIndex,
 } from './data';
@@ -106,7 +107,7 @@ export function StockScreen({ onClose }: { onClose: () => void }) {
   const st = useStock();
   const { house } = st;
   const [tab, setTab] = useState<Tab>('estoque');
-  const [view, setView] = useState<View | null>(null);
+  const [view, setView] = useState<View | null>(() => (takeSection('stock') ? 'casa' : null));
 
   useEffect(() => {
     const onBack = (e: Event) => {

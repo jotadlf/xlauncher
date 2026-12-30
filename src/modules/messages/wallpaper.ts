@@ -27,6 +27,8 @@ export interface Wall {
   id: WallId;
   /** Foto da galeria: endereço da cópia guardada no app. */
   url?: string;
+  /** Cópia desfocada (feita uma vez, ao escolher): fundo do vidro fosco sem custo por quadro. */
+  blurUrl?: string;
 }
 
 export function getWall(target: WallTarget = 'chat'): Wall {
@@ -35,8 +37,8 @@ export function getWall(target: WallTarget = 'chat'): Wall {
     if (v === 'foto') {
       const f = localStorage.getItem(FOTO[target]);
       if (f) {
-        const { path, t } = JSON.parse(f) as { path: string; t: number };
-        return { id: 'foto', url: Capacitor.convertFileSrc(path) + '?t=' + t };
+        const { path, t, blur } = JSON.parse(f) as { path: string; t: number; blur?: string };
+        return { id: 'foto', url: Capacitor.convertFileSrc(path) + '?t=' + t, blurUrl: blur ? Capacitor.convertFileSrc(blur) + '?t=' + t : undefined };
       }
     }
     if (v && WALLS.some((w) => w.id === v)) return { id: v as WallId };
@@ -65,17 +67,50 @@ export const canPickPhoto = () => Capacitor.isNativePlatform() && !!Launcher.pic
 export async function pickPhoto(target: WallTarget): Promise<boolean> {
   const r = await Launcher.pickWallpaper!({ target });
   if (r.cancelled || !r.path) return false;
-  localStorage.setItem(FOTO[target], JSON.stringify({ path: r.path, t: r.t ?? Date.now() }));
+  localStorage.setItem(FOTO[target], JSON.stringify({ path: r.path, t: r.t ?? Date.now(), blur: r.blurPath }));
   localStorage.setItem(KEY[target], 'foto');
   window.dispatchEvent(new Event(EV));
   return true;
 }
 
 /** Classe e estilo para o fundo. */
-export function wallProps(w: Wall): { className: string; style?: Record<string, string> } {
-  return w.id === 'foto' && w.url
-    ? { className: 'wall wall-foto', style: { '--wall-img': `url("${w.url}")` } }
-    : { className: 'wall wall-' + (w.id === 'foto' ? 'estoa' : w.id) };
+export function wallProps(w: Wall, o?: { blur?: boolean }): { className: string; style?: Record<string, string> } {
+  if (w.id === 'foto' && w.url) {
+    const blur = o?.blur ? w.blurUrl ?? w.url : undefined;
+    return {
+      className: 'wall wall-foto' + (o?.blur ? ' wall-blur' : ''),
+      style: { '--wall-img': `url("${blur ?? w.url}")`, ...(w.blurUrl ? { '--wall-blur': `url("${w.blurUrl}")` } : {}) },
+    };
+  }
+  return { className: 'wall wall-' + (w.id === 'foto' ? 'estoa' : w.id) + (o?.blur ? ' wall-blur' : '') };
+}
+
+// ---------- Efeito vidro (0.2.1): painéis translúcidos, sem desfoque ao vivo ----------
+const GLASS = 'estoa.vidro';
+const GEV = 'estoavidro';
+export function getGlass(): boolean {
+  try {
+    return localStorage.getItem(GLASS) !== '0';
+  } catch {
+    return true;
+  }
+}
+export function setGlass(on: boolean) {
+  try {
+    localStorage.setItem(GLASS, on ? '1' : '0');
+  } catch {
+    /* sem armazenamento */
+  }
+  window.dispatchEvent(new Event(GEV));
+}
+export function useGlass(): boolean {
+  const [g, setG] = useState(getGlass);
+  useEffect(() => {
+    const on = () => setG(getGlass());
+    window.addEventListener(GEV, on);
+    return () => window.removeEventListener(GEV, on);
+  }, []);
+  return g;
 }
 
 export function useWall(target: WallTarget = 'chat'): Wall {

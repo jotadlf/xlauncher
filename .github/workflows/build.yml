@@ -206,9 +206,9 @@ jobs:
   # DEPURAÇÃO feito aqui (DevTools do WebView), nunca publicado. Resultado no ramo
   # teste-<ramo do PR>.
   trava:
-    if: github.event_name == 'pull_request' && github.head_ref == 'estoa-trava'
+    if: github.event_name == 'pull_request' && (github.head_ref == 'estoa-trava' || github.head_ref == 'estoa-021')
     runs-on: ubuntu-latest
-    timeout-minutes: 75
+    timeout-minutes: 90
     env:
       SYNCTHING_VERSION: v2.2.0
     steps:
@@ -254,7 +254,9 @@ jobs:
           arch: x86_64
           disable-animations: true
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
-          script: bash scripts/teste-trava.sh trava.apk
+          script: |
+            bash scripts/teste-trava.sh trava.apk
+            if [ "${{ github.head_ref }}" = "estoa-021" ]; then bash scripts/teste-021.sh trava.apk; fi
       - name: Guardar resultado
         if: always()
         shell: bash

@@ -326,7 +326,7 @@ public final class MessagesEngine implements EventListener {
 	}
 
 	public void setRelockOnLeave(boolean v) {
-		lockPrefs().edit().putBoolean("relock_leave", v).apply();
+		lockPrefs().edit().putBoolean("relock_leave", v).commit();
 	}
 
 	public void onLeave() {
@@ -396,6 +396,7 @@ public final class MessagesEngine implements EventListener {
 		EstoaKeyStrengthener.destroy();
 		// papel de parede do Chat Seguro tirado da galeria
 		deleteTree(new java.io.File(new java.io.File(app.getFilesDir(), "papel"), "chat.jpg"));
+		deleteTree(new java.io.File(new java.io.File(app.getFilesDir(), "papel"), "chat-vidro.jpg"));
 		// 2. o arquivo com a chave do banco e o banco
 		try {
 			c.accountManager().deleteAccount();

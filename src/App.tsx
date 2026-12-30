@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { App as CapApp } from '@capacitor/app';
 import { Launcher, type AppEntry } from './native/launcher';
 import { loadPrefs, pushRecent, savePrefs, type Prefs } from './store';
@@ -14,7 +14,12 @@ import { addToHome, getLayout, sendToDrawer, withLayout, type HomeLayout } from 
 import { PanicSheet } from './components/PanicSheet';
 import { EnergySheet } from './components/EnergySheet';
 import { WallPicker } from './modules/messages/MessagesScreen';
-import { Messages } from './native/messages';
+import { useGlass } from './modules/messages/wallpaper';
+import { GridHome } from './home/GridHome';
+import { FolderView } from './home/FolderUI';
+import { dissolve, folderOf, inFolders, putInFolder, renameFolder, takeOut } from './home/folders';
+import { Ajustes } from './components/Ajustes';
+import { isDesktop } from './platform';
 import './home/home.css';
 
 type Overlay =
@@ -23,6 +28,8 @@ type Overlay =
   | { kind: 'menu'; app: AppEntry }
   | { kind: 'settings' }
   | { kind: 'wall' }
+  | { kind: 'folder'; fid: string }
+  | { kind: 'putFolder'; id: string }
   | { kind: 'panic' }
   | { kind: 'energy' }
   | { kind: 'module'; mod: EstoaModule };
@@ -37,6 +44,13 @@ export default function App() {
   });
   const [overlay, setOverlay] = useState<Overlay>({ kind: 'none' });
   const [isHome, setIsHome] = useState<boolean | null>(null);
+  // Não é a tela inicial padrão: grade simples, sem relógio nem barra (detecta sozinho)
+  // (estoa.modo = "grade" ou "inicio" força um dos dois: usado no teste do emulador)
+  const forced = typeof localStorage !== 'undefined' ? localStorage.getItem('estoa.modo') : null;
+  const simple = forced ? forced === 'grade' : isHome === false && !isDesktop;
+  const simpleRef = useRef(simple);
+  simpleRef.current = simple;
+  const glass = useGlass();
 
   const update = useCallback((fn: (p: Prefs) => Prefs) => {
     setPrefs((p) => {
@@ -66,7 +80,11 @@ export default function App() {
       CapApp.addListener('backButton', () => {
         // Um módulo pode segurar o Voltar para sair de uma subtela (preventDefault).
         if (!window.dispatchEvent(new Event('estoaback', { cancelable: true }))) return;
-        setOverlay({ kind: 'none' });
+        // Grade simples (não é a tela inicial): Voltar sem nada aberto sai do Estoa, como um app
+        setOverlay((o) => {
+          if (o.kind === 'none' && simpleRef.current) CapApp.minimizeApp().catch(() => {});
+          return { kind: 'none' };
+        });
       }),
     ];
     const onHome = () => setOverlay({ kind: 'none' });
@@ -96,6 +114,36 @@ export default function App() {
   const layout = useMemo(() => getLayout(prefs, moduleIds), [prefs, moduleIds]);
   const setLayout = useCallback((l: HomeLayout) => update((p) => withLayout(p, l)), [update]);
 
+  // Grade simples: tudo numa grade (módulos, Ajustes, Pânico, pastas, apps), ordem salva à parte.
+  const gridOrder = useMemo(() => {
+    const inF = inFolders(prefs);
+    const fids = Object.keys(prefs.folders ?? {});
+    const universe = new Set<string>([
+      ...moduleIds.map((m) => 'm:' + m),
+      's:settings',
+      's:panic',
+      ...fids,
+      ...apps.map((a) => 'a:' + a.packageName),
+    ]);
+    const seed = [...layout.top, ...layout.dock, ...layout.off, ...fids, ...drawerApps.map((a) => 'a:' + a.packageName)];
+    const out: string[] = [];
+    for (const id of [...(prefs.grid ?? []), ...seed]) if (universe.has(id) && !inF.has(id) && !out.includes(id)) out.push(id);
+    return out;
+  }, [prefs, moduleIds, apps, layout, drawerApps]);
+
+  const runItem = (id: string) => {
+    if (id.startsWith('a:')) {
+      const a = byPkg.get(id.slice(2));
+      if (a) open(a);
+      return;
+    }
+    const it = estoaItem(id);
+    if (it?.mod) return setOverlay({ kind: 'module', mod: it.mod });
+    if (id === 's:settings') return setOverlay({ kind: 'settings' });
+    if (id === 's:panic') return setOverlay({ kind: 'panic' });
+    if (id === 's:apps') return setOverlay({ kind: 'all' });
+  };
+
   const open = (a: AppEntry) => {
     update((p) => ({ ...p, recent: pushRecent(p.recent, a.packageName) }));
     setOverlay({ kind: 'none' });
@@ -120,17 +168,64 @@ export default function App() {
 
   return (
     <div className="shell-home">
-      <HomeScreen
-        apps={byPkg}
-        loading={loading}
-        onOpenApp={open}
-        onAppMenu={menu}
-        onOpenModule={(mod) => setOverlay({ kind: 'module', mod })}
-        onAllApps={() => setOverlay({ kind: 'all' })}
-        onSettings={() => setOverlay({ kind: 'settings' })}
-        layout={layout}
-        onLayout={setLayout}
-      />
+      {simple ? (
+        <GridHome
+          order={gridOrder}
+          apps={byPkg}
+          folders={prefs.folders ?? {}}
+          loading={loading}
+          glass={glass}
+          onOrder={(ids) => update((p) => ({ ...p, grid: ids }))}
+          onOpenApp={open}
+          onAppMenu={menu}
+          onOpenModule={(mod) => setOverlay({ kind: 'module', mod })}
+          onOpenFolder={(fid) => setOverlay({ kind: 'folder', fid })}
+          onSettings={() => setOverlay({ kind: 'settings' })}
+        />
+      ) : (
+        <HomeScreen
+          apps={byPkg}
+          loading={loading}
+          onOpenApp={open}
+          onAppMenu={menu}
+          onOpenModule={(mod) => setOverlay({ kind: 'module', mod })}
+          onAllApps={() => setOverlay({ kind: 'all' })}
+          onSettings={() => setOverlay({ kind: 'settings' })}
+          layout={layout}
+          onLayout={setLayout}
+          folders={prefs.folders}
+          onOpenFolder={(fid) => setOverlay({ kind: 'folder', fid })}
+          glass={glass}
+        />
+      )}
+
+      {overlay.kind === 'folder' && prefs.folders?.[overlay.fid] && (
+        <FolderView
+          folder={prefs.folders[overlay.fid]}
+          apps={byPkg}
+          candidates={[...moduleIds.map((m) => 'm:' + m), 's:settings', 's:panic', ...drawerApps.map((a) => 'a:' + a.packageName)]}
+          onOpenItem={runItem}
+          onAppMenu={menu}
+          onRename={(name) => update((p) => renameFolder(p, overlay.fid, name))}
+          onRemove={(id) => update((p) => takeOut({ ...withLayout(p, layout), grid: p.grid ?? gridOrder }, overlay.fid, id))}
+          onAdd={(ids) => update((p) => ids.reduce<Prefs>((acc, id) => putInFolder(acc, id, { fid: overlay.fid }), { ...withLayout(p, layout), grid: p.grid ?? gridOrder }))}
+          onDissolve={() => { update((p) => dissolve({ ...withLayout(p, layout), grid: p.grid ?? gridOrder }, overlay.fid)); close(); }}
+          onClose={close}
+        />
+      )}
+
+      {overlay.kind === 'putFolder' && (
+        <PutInFolder
+          name={estoaItem(overlay.id)?.label ?? byPkg.get(overlay.id.slice(2))?.label ?? ''}
+          folders={prefs.folders ?? {}}
+          onPick={(target) => {
+            // Guarda a grade e a tela inicial como estão antes de mexer, para a pasta entrar no lugar certo
+            update((p) => putInFolder({ ...withLayout(p, layout), grid: p.grid ?? gridOrder }, overlay.id, target));
+            close();
+          }}
+          onClose={close}
+        />
+      )}
 
       {overlay.kind === 'all' && (
         <AllApps
@@ -169,6 +264,9 @@ export default function App() {
             return (
               <>
                 <SheetItem onClick={() => open(a)}>Abrir</SheetItem>
+                <SheetItem onClick={() => setOverlay({ kind: 'putFolder', id: 'a:' + pkg })}>
+                  {folderOf(prefs, 'a:' + pkg) ? 'Mudar de pasta' : 'Pôr numa pasta'}
+                </SheetItem>
                 <SheetItem
                   onClick={() => {
                     setLayout(favorites.has(pkg) ? sendToDrawer(layout, 'a:' + pkg) : addToHome(layout, 'a:' + pkg));
@@ -198,48 +296,35 @@ export default function App() {
       )}
 
       {overlay.kind === 'settings' && (
-        <Sheet title="Opções" onClose={close}>
-          <SheetItem onClick={() => Launcher.openHomeSettings()}>
-            {isHome ? 'Estoa já é a tela inicial' : 'Usar o Estoa como tela inicial'}
-          </SheetItem>
-          <SheetItem onClick={() => { refresh(); close(); }}>Reler apps</SheetItem>
-          <SheetItem onClick={() => setOverlay({ kind: 'wall' })}>Papel de parede</SheetItem>
-          <SheetItem onClick={() => setOverlay({ kind: 'energy' })}>Bateria e calor</SheetItem>
-          <SecurityItems />
-          {!!prefs.drawerOrder?.length && (
-            <SheetItem muted onClick={() => { update((p) => ({ ...p, drawerOrder: [] })); close(); }}>
-              Gaveta em ordem alfabética
-            </SheetItem>
-          )}
-          <div className="sheet-foot">Estoa 0.2 · GPLv3 · {apps.length} apps</div>
-        </Sheet>
+        <Ajustes
+          isHome={isHome}
+          apps={apps.length}
+          customDrawer={!!prefs.drawerOrder?.length}
+          onClose={close}
+          onWall={() => setOverlay({ kind: 'wall' })}
+          onEnergy={() => setOverlay({ kind: 'energy' })}
+          onPanic={() => setOverlay({ kind: 'panic' })}
+          onReload={() => { refresh(); close(); }}
+          onDrawerAlpha={() => { update((p) => ({ ...p, drawerOrder: [] })); close(); }}
+          onOpenModule={(mod) => setOverlay({ kind: 'module', mod })}
+        />
       )}
     </div>
   );
 }
 
-/** Opções de segurança do Estoa (celular): print e senha ao voltar. */
-function SecurityItems() {
-  const [print, setPrint] = useState<boolean | null>(null);
-  const [relock, setRelock] = useState<boolean | null>(null);
-  useEffect(() => {
-    Launcher.printOptions?.().then((r) => setPrint(r.block)).catch(() => {});
-    Messages.lockOptions?.().then((r) => setRelock(r.relockOnLeave)).catch(() => {});
-  }, []);
+/** Escolher a pasta de um item: uma existente ou uma nova, com nome. */
+function PutInFolder({ name, folders, onPick, onClose }: { name: string; folders: Record<string, { name: string; items: string[] }>; onPick: (t: { fid: string } | { name: string }) => void; onClose: () => void }) {
+  const [novo, setNovo] = useState('');
   return (
-    <>
-      {print !== null && (
-        <SheetItem onClick={() => Launcher.printOptions!({ block: !print }).then((r) => setPrint(r.block)).catch(() => {})}>
-          Bloquear print no Estoa: {print ? 'ligado' : 'desligado'}
-          <span className="sheet-sub">O Chat Seguro bloqueia sempre.</span>
-        </SheetItem>
-      )}
-      {relock !== null && (
-        <SheetItem onClick={() => Messages.lockOptions!({ relockOnLeave: !relock }).then((r) => setRelock(r.relockOnLeave)).catch(() => {})}>
-          Pedir a senha ao voltar ao Estoa: {relock ? 'ligado' : 'desligado'}
-          <span className="sheet-sub">Depois de 1 minuto fora, os módulos do Bunker pedem a senha. O Chat Seguro continua recebendo.</span>
-        </SheetItem>
-      )}
-    </>
+    <Sheet title={`Pôr ${name} numa pasta`} onClose={onClose}>
+      {Object.entries(folders).map(([fid, f]) => (
+        <SheetItem key={fid} onClick={() => onPick({ fid })}>{f.name}<span className="sheet-sub">{f.items.length} itens</span></SheetItem>
+      ))}
+      <div className="sheet-pad put-new">
+        <input className="search" data-nav placeholder="Nova pasta: nome" value={novo} maxLength={30} onChange={(e) => setNovo(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && novo.trim() && onPick({ name: novo.trim() })} />
+        <button className="msg-btn" data-nav disabled={!novo.trim()} onClick={() => onPick({ name: novo.trim() })}>Criar</button>
+      </div>
+    </Sheet>
   );
 }
