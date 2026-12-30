@@ -7,6 +7,7 @@ import { AppTile } from '../components/AppTile';
 import { Clock } from '../components/Clock';
 import { AppIcon, bunkerIcons, systemIcons } from './appIcons';
 import { sortBusy, useSortable, type SortBind } from '../components/sortable';
+import { isDesktop } from '../platform';
 import { SYS, moveOver, moveToList, sendToDrawer, type HomeLayout, type ListName } from './layout';
 
 interface Props {
@@ -21,7 +22,7 @@ interface Props {
   onSettings: () => void;
   /** PC: sem apps do Android (sem Jogos e Apps). */
   desktop?: boolean;
-  /** Arrumação salva. Sem onLayout, a tela é fixa (PC por enquanto). */
+  /** Arrumação salva. Sem onLayout, a tela é fixa. */
   layout?: HomeLayout;
   onLayout?: (l: HomeLayout) => void;
 }
@@ -48,7 +49,9 @@ export function IconButton({ icon, label, onClick, dim, sort }: { icon: ReactNod
 export function estoaItem(id: string): { label: string; icon: ReactNode; mod?: EstoaModule } | null {
   if (id.startsWith('s:')) {
     const k = id.slice(2) as keyof typeof systemIcons;
-    return systemIcons[k] ? { label: sysLabel[k], icon: <AppIcon spec={systemIcons[k]} /> } : null;
+    // No PC não tem apps do Android: o botão Apps abre a gaveta só com os itens do Estoa
+    const label = isDesktop && k === 'apps' ? 'Gaveta' : sysLabel[k];
+    return systemIcons[k] ? { label, icon: <AppIcon spec={systemIcons[k]} /> } : null;
   }
   if (id.startsWith('m:')) {
     const m = modules.find((x) => x.id === id.slice(2));
@@ -91,7 +94,7 @@ export function HomeScreen(p: Props) {
 
   const hidden = (id: string) =>
     !!p.desktop &&
-    (id === 's:games' || id === 's:apps' || id.startsWith('a:') || (id.startsWith('m:') && !!modules.find((m) => m.id === id.slice(2))?.androidOnly));
+    (id === 's:games' || id.startsWith('a:') || (id.startsWith('m:') && !!modules.find((m) => m.id === id.slice(2))?.androidOnly));
   const layout: HomeLayout = p.layout ?? {
     top: modules.map((m) => 'm:' + m.id),
     dock: SYS.map((s) => 's:' + s),
@@ -151,6 +154,8 @@ export function HomeScreen(p: Props) {
         const dy = s.y - e.changedTouches[0].clientY;
         if (dy > 90 && Date.now() - s.t < 600) p.onAllApps();
       }}
+      // PC: rolar a roda do mouse para baixo abre a gaveta (no celular é deslizar para cima)
+      onWheel={p.desktop ? (e) => { if (e.deltaY > 40 && !sortBusy()) p.onAllApps(); } : undefined}
     >
       <Clock />
       {dragging && (
@@ -170,7 +175,7 @@ export function HomeScreen(p: Props) {
         className="dock home-list"
         data-sort-list="dock"
         data-sort-group="home"
-        style={p.desktop ? undefined : { gridTemplateColumns: `repeat(${Math.max(4, dock.length)}, 1fr)` }}
+        style={p.desktop ? { gridTemplateColumns: `repeat(${Math.max(1, dock.length)}, 96px)` } : { gridTemplateColumns: `repeat(${Math.max(4, dock.length)}, 1fr)` }}
       >
         {dock}
       </nav>

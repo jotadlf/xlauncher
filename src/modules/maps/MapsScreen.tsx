@@ -6,7 +6,7 @@ import { loadImage } from '../messages/images';
 import { Messages } from '../../native/messages';
 import './maps.css';
 import { Sheet, SheetItem } from '../../components/Sheet';
-import { isNative, Maps, mapsOf, watchLocation, type BulkState, type DownloadState, type Fix, type MapFile, type MapInfo, type StorageInfo } from './native';
+import { getHere, isNative, Maps, mapsOf, setHere, watchLocation, type BulkState, type DownloadState, type Fix, type MapFile, type MapInfo, type StorageInfo } from './native';
 import { buildStyle, transformRequest, registerLocalMaps } from './mapSource';
 import catalogo, { urlDoMapa, type MapaCatalogo } from './catalogo';
 import { loadPoints, loadView, savePoints, saveView, type SavedPoint } from './storage';
@@ -643,6 +643,7 @@ function MapView({ ids, file }: { ids: string[]; file?: File }) {
       stopGps.current = await watchLocation(
         (f) => {
           setGps('on');
+          setGpsMsg(null);
           setFix(f);
         },
         (m) => setGpsMsg(m),
@@ -699,9 +700,11 @@ function MapView({ ids, file }: { ids: string[]; file?: File }) {
     setRouteErr(null);
     setRoute(null);
     setDest(p);
-    // No PC não tem GPS: a partida é um ponto no mapa
-    if (isDesktop && origin === 'gps') setPickOrigin(true);
-    else if (origin === 'gps' && !fixRef.current) startGps(false);
+    // No PC não tem GPS: sai do "Estou aqui" marcado; sem ele, a partida é um ponto no mapa
+    if (origin === 'gps' && !fixRef.current) {
+      if (isDesktop && !getHere()) setPickOrigin(true);
+      else startGps(false);
+    }
   };
   const closeRoute = () => {
     setDest(null);
@@ -878,10 +881,10 @@ function MapView({ ids, file }: { ids: string[]; file?: File }) {
             <div className="row-sub">{gpsMsg ?? 'Procurando o GPS para saber de onde sair…'}</div>
           ) : null}
           <div className="row-sub">
-            De: {origin === 'gps' ? (isDesktop ? 'escolha no mapa' : 'Minha posição') : origin.name} · Para: {dest.name}
+            De: {origin === 'gps' ? (isDesktop && !getHere() ? 'escolha no mapa' : 'Minha posição') : origin.name} · Para: {dest.name}
           </div>
           <div className="btns">
-            {isDesktop ? (
+            {isDesktop && !getHere() ? (
               <button className="text-btn" data-nav onClick={() => setPickOrigin(true)}>Mudar a partida</button>
             ) : origin === 'gps' ? (
               <button className="text-btn" data-nav onClick={() => setPickOrigin(true)}>Sair de outro ponto</button>
@@ -897,6 +900,9 @@ function MapView({ ids, file }: { ids: string[]; file?: File }) {
         <Sheet title={`Ponto · ${pending.lat.toFixed(5)}, ${pending.lon.toFixed(5)}`} onClose={() => setPending(null)}>
           <div className="pad-sheet field">
             <button className="btn" data-nav autoFocus onClick={() => { routeTo({ lat: pending.lat, lon: pending.lon, name: name.trim() || 'Ponto no mapa' }); setPending(null); setName(''); }}>Rota até aqui</button>
+            {isDesktop && (
+              <button className="btn ghost" data-nav onClick={() => { setHere(pending); startGps(false); setPending(null); setName(''); }}>Estou aqui (minha posição neste PC)</button>
+            )}
             <input className="input" data-nav placeholder="Nome para salvar (ex.: casa, água, ponto de encontro)" value={name} onChange={(e) => setName(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && savePending()} />
             <div className="btns">
               <button className="btn ghost" data-nav onClick={savePending}>Salvar ponto</button>

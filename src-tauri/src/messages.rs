@@ -485,12 +485,27 @@ const MAX_IMAGE: usize = 32 * 1024 - 100;
 /// caber em ~32 KB. Gravar de novo em JPEG tira os metadados (GPS, aparelho, data).
 /// square: recorta o centro em quadrado e começa em 512 px (foto de perfil, igual ao Android).
 fn compress(path: &std::path::Path, square: bool) -> Result<Vec<u8>, String> {
-    use image::{DynamicImage, ImageDecoder, ImageReader};
+    use image::ImageReader;
     let meta = fs::metadata(path).map_err(|e| e.to_string())?;
     if meta.len() > 60 * 1024 * 1024 {
         return Err("Imagem grande demais.".into());
     }
     let reader = ImageReader::open(path).and_then(|r| r.with_guessed_format()).map_err(|_| "Não deu para abrir a imagem".to_string())?;
+    compress_reader(reader, square)
+}
+
+/// Mesmo que compress, para a foto da webcam (fica só na memória, nunca no disco).
+fn compress_bytes(bytes: &[u8], square: bool) -> Result<Vec<u8>, String> {
+    use image::ImageReader;
+    if bytes.len() > 20 * 1024 * 1024 {
+        return Err("Imagem grande demais.".into());
+    }
+    let reader = ImageReader::new(std::io::Cursor::new(bytes)).with_guessed_format().map_err(|_| "Não deu para abrir a imagem".to_string())?;
+    compress_reader(reader, square)
+}
+
+fn compress_reader<R: std::io::BufRead + std::io::Seek>(reader: image::ImageReader<R>, square: bool) -> Result<Vec<u8>, String> {
+    use image::{DynamicImage, ImageDecoder};
     let mut dec = reader.into_decoder().map_err(|_| "Não é uma imagem".to_string())?;
     let orient = dec.orientation().ok();
     let mut img = DynamicImage::from_decoder(dec).map_err(|_| "Não deu para abrir a imagem".to_string())?;
@@ -545,6 +560,24 @@ pub async fn msg_send_image(app: AppHandle, id: i64, text: Option<String>, avata
     blocking!(app, {
         let jpeg = compress(&path, avatar)?;
         let b64 = base64::engine::general_purpose::STANDARD.encode(&jpeg);
+        if avatar {
+            return engine(&app, "setAvatar", serde_json::json!({ "jpeg": b64 }));
+        }
+        let t = text.map(|t| t.trim().to_string()).filter(|t| !t.is_empty());
+        engine(&app, "sendImage", serde_json::json!({ "id": id, "text": t, "jpeg": b64 }))?;
+        Ok(serde_json::json!({}))
+    })
+}
+
+/// PC: foto tirada na webcam (JPEG em base64). Com avatar, vira a foto de perfil.
+#[tauri::command]
+pub async fn msg_send_photo(app: AppHandle, id: i64, text: Option<String>, avatar: Option<bool>, jpeg: String) -> Result<serde_json::Value, String> {
+    use base64::Engine;
+    let avatar = avatar.unwrap_or(false);
+    blocking!(app, {
+        let raw = base64::engine::general_purpose::STANDARD.decode(jpeg).map_err(|_| "Foto inválida".to_string())?;
+        let small = compress_bytes(&raw, avatar)?;
+        let b64 = base64::engine::general_purpose::STANDARD.encode(&small);
         if avatar {
             return engine(&app, "setAvatar", serde_json::json!({ "jpeg": b64 }));
         }

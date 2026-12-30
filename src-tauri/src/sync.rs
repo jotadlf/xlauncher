@@ -300,6 +300,28 @@ pub fn sync_export(app: AppHandle, path: String) -> Result<String, String> {
 }
 
 /// PC sem câmera: lê o QR de uma imagem (ex.: print da tela do celular).
+/// QR num quadro da webcam (tons de cinza, largura x altura). Não grava nada.
+#[tauri::command]
+pub async fn qr_decode_frame(w: u32, h: u32, luma: String) -> Result<Option<String>, String> {
+    use base64::Engine;
+    tauri::async_runtime::spawn_blocking(move || {
+        let data = base64::engine::general_purpose::STANDARD.decode(luma).map_err(|e| e.to_string())?;
+        if w == 0 || h == 0 || w > 4096 || h > 4096 || data.len() != (w * h) as usize {
+            return Err("Quadro inválido".to_string());
+        }
+        let img = image::GrayImage::from_raw(w, h, data).ok_or("Quadro inválido")?;
+        let mut prep = rqrr::PreparedImage::prepare(img);
+        for g in prep.detect_grids() {
+            if let Ok((_, text)) = g.decode() {
+                return Ok(Some(text));
+            }
+        }
+        Ok(None)
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
 #[tauri::command]
 pub async fn qr_scan_image(app: AppHandle) -> Result<Option<String>, String> {
     use tauri_plugin_dialog::DialogExt;

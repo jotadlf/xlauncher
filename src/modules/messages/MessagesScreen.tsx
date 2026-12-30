@@ -479,7 +479,7 @@ function AddContact({ onDone }: { onDone: () => void }) {
       <p className="msg-dim msg-small">Peça para a outra pessoa ler este QR nas Mensagens do Estoa dela.</p>
       <div className="msg-section">2. QR da outra pessoa</div>
       {!link ? (
-        <button className="msg-btn" data-nav onClick={scan}>{isDesktop ? 'Abrir uma foto do QR da outra pessoa' : 'Ler o QR da outra pessoa'}</button>
+        <button className="msg-btn" data-nav onClick={scan}>Ler o QR da outra pessoa</button>
       ) : (
         <>
           <p className="msg-ok">QR lido ✓</p>
@@ -507,7 +507,20 @@ function AddContact({ onDone }: { onDone: () => void }) {
   );
 }
 
+/** PC: tem webcam? (no celular sempre tem câmera) */
+function useWebcam() {
+  const [has, setHas] = useState(false);
+  useEffect(() => {
+    if (!isDesktop) return;
+    let live = true;
+    import('../../desktop/webcam').then((m) => m.hasWebcam()).then((v) => live && setHas(v)).catch(() => {});
+    return () => { live = false; };
+  }, []);
+  return has;
+}
+
 function Chat({ contact, tick, onBack }: { contact: Contact; tick: number; onBack: () => void }) {
+  const webcam = useWebcam();
   const [list, setList] = useState<Message[]>([]);
   const [outbox, setOutbox] = useState<Message[]>([]);
   const [text, setText] = useState('');
@@ -674,7 +687,7 @@ function Chat({ contact, tick, onBack }: { contact: Contact; tick: number; onBac
         {clip && (
           <div className="chat-clip">
             <button className="chat-opt" data-nav onClick={() => { setClip(false); sendImage('gallery'); }}>🖼️ Foto</button>
-            {!isDesktop && <button className="chat-opt" data-nav onClick={() => { setClip(false); sendImage('camera'); }}>📷 Câmera</button>}
+            {(!isDesktop || webcam) && <button className="chat-opt" data-nav onClick={() => { setClip(false); sendImage('camera'); }}>📷 Câmera</button>}
           </div>
         )}
         <div className="chat-compose">
@@ -1107,7 +1120,7 @@ function JoinGroup({ onDone }: { onDone: () => void }) {
   return (
     <div className="msg-body msg-form">
       <p className="msg-dim">Peça para quem criou o grupo abrir o grupo › ⋮ › Convidar por QR ou link.</p>
-      <button className="msg-btn" data-nav disabled={busy} onClick={scan}>{isDesktop ? 'Abrir uma foto do QR do grupo' : 'Ler o QR do grupo'}</button>
+      <button className="msg-btn" data-nav disabled={busy} onClick={scan}>Ler o QR do grupo</button>
       <div className="msg-section">Ou cole o link</div>
       <div className="msg-inline">
         <input className="search" data-nav placeholder="estoa-grupo:…" value={code} onChange={(e) => setCode(e.target.value)} />
@@ -1345,6 +1358,7 @@ function MailboxView({ tick }: { tick: number }) {
 }
 
 function More() {
+  const webcam = useWebcam();
   const [battery, setBattery] = useState<boolean | null>(null);
   const [me, setMe] = useState('');
   const [avatar, setAvatar] = useState<ImageRef | undefined>();
@@ -1374,7 +1388,7 @@ function More() {
       </div>
       <div className="msg-actions">
         <button className="msg-btn ghost" data-nav disabled={busy} onClick={() => pickPhoto('gallery')}>{avatar ? 'Trocar foto' : 'Escolher foto'}</button>
-        {!isDesktop && <button className="msg-btn ghost" data-nav disabled={busy} onClick={() => pickPhoto('camera')}>Tirar foto</button>}
+        {(!isDesktop || webcam) && <button className="msg-btn ghost" data-nav disabled={busy} onClick={() => pickPhoto('camera')}>Tirar foto</button>}
       </div>
       {busy && <p className="msg-dim msg-small">Preparando a foto…</p>}
       {err && <p className="msg-err">{err}</p>}

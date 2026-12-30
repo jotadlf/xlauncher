@@ -2,13 +2,14 @@ name: Motor das Mensagens (PC)
 
 # Gera o núcleo do Briar para o PC (briar-headless, GPLv3, do submódulo
 # android/briar) com um Java mínimo (jlink) e publica no release
-# "motor-mensagens-pc-3". O build do PC baixa daqui (scripts/fetch-briar.sh).
+# "motor-mensagens-pc-4". O build do PC baixa daqui (scripts/fetch-briar.sh).
 # Leva a extensão do Estoa (pc/briar-estoa): conversa com imagens e apagar
-# mensagens, que a API padrão do briar-headless não tem.
+# mensagens, que a API padrão do briar-headless não tem, e a chave presa ao TPM
+# do PC (EstoaTpm, opcional).
 on:
   workflow_dispatch:
   push:
-    branches: [ estoa-pc-06 ]
+    branches: [ estoa-pc-07 ]
     paths: [ '.github/workflows/briar-pc.yml', 'pc/**', 'android/app/src/main/java/com/atx/estoa/messages/EstoaRules.java', 'android/app/src/main/java/com/atx/estoa/routing/OfflineRouter.java' ]
 
 permissions:
@@ -31,10 +32,14 @@ jobs:
         run: |
           set -e
           mkdir -p android/briar/briar-headless/src/main/java/org/briarproject/briar/headless/estoa
-          cp pc/briar-estoa/EstoaController.java pc/briar-estoa/EstoaEngine.java android/briar/briar-headless/src/main/java/org/briarproject/briar/headless/estoa/
+          cp pc/briar-estoa/EstoaController.java pc/briar-estoa/EstoaEngine.java pc/briar-estoa/EstoaTpm.java android/briar/briar-headless/src/main/java/org/briarproject/briar/headless/estoa/
           mkdir -p android/briar/briar-headless/src/main/java/com/atx/estoa/messages
           cp android/app/src/main/java/com/atx/estoa/messages/EstoaRules.java android/briar/briar-headless/src/main/java/com/atx/estoa/messages/
           git -C android/briar apply "$GITHUB_WORKSPACE/pc/briar-estoa/router.patch"
+          # TPM: a conta usa o EstoaTpm quando o Estoa liga (ESTOA_TPM=1) ou já está presa ao TPM
+          CFG=android/briar/briar-headless/src/main/java/org/briarproject/briar/headless/HeadlessDatabaseConfig.kt
+          sed -i 's|override fun getKeyStrengthener(): KeyStrengthener? = null|override fun getKeyStrengthener(): KeyStrengthener? = org.briarproject.briar.headless.estoa.EstoaTpm.from(keyDir)|' "$CFG"
+          grep -q 'EstoaTpm.from(keyDir)' "$CFG"
 
       - name: briar-headless (Linux x86_64, com Tor)
         working-directory: android/briar
@@ -63,7 +68,7 @@ jobs:
           mkdir -p out/estoa-briar/brouter
           cp android/app/src/main/assets/brouter/lookups.dat android/app/src/main/assets/brouter/*.brf out/estoa-briar/brouter/
           git -C android/brouter rev-parse HEAD > out/estoa-briar/BROUTER_COMMIT
-          echo 3 > out/estoa-briar/ESTOA_API
+          echo 4 > out/estoa-briar/ESTOA_API
           out/estoa-briar/jre/bin/java -jar out/estoa-briar/briar-headless.jar --help | head -5
           git -C android/briar rev-parse HEAD > out/estoa-briar/BRIAR_COMMIT
           tar -C out -czf estoa-briar-pc.tar.gz estoa-briar
@@ -72,7 +77,7 @@ jobs:
 
       - uses: softprops/action-gh-release@v2
         with:
-          tag_name: motor-mensagens-pc-3
+          tag_name: motor-mensagens-pc-4
           name: Motor das Mensagens (PC) 3
           prerelease: true
           make_latest: false

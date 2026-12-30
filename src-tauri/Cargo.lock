@@ -928,6 +928,7 @@ dependencies = [
  "tauri-plugin-single-instance",
  "tiny_http",
  "ureq",
+ "webkit2gtk",
 ]
 
 [[package]]
