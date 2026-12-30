@@ -1,0 +1,888 @@
+Battery History (0% used, 4264 used of 4096KB, 30 strings using 740):
+                    0 (14) RESET:TIME: 2026-12-30-18-54-39
+                    0 (2) 100 status=charging health=good plug=none temp=250 volt=5000 charge=10 modemRailChargemAh=0 wifiRailChargemAh=0 +running +wake_lock +sensor +gps +wifi_radio +screen data_conn=hspa phone_signal_strength=good brightness=medium +wifi wifi_signal_strength=4 wifi_suppl=completed +ble_scan gps_signal_quality=good fg=u0a194:"com.atx.estoa"
+                    0 (2) 100 top=u0a194:"com.atx.estoa"
+                    0 (2) 100 user=0:"0"
+                    0 (2) 100 userfg=0:"0"
+                +13ms (2) 100 stats=0:"reset"
+             +2s512ms (2) 100 -screen
+             +2s512ms (2) 100 -wake_lock=-1:"screen"
+             +2s524ms (2) 100 stats=0:"screen-state"
+             +2s591ms (2) 100 +wake_lock=1000:"ActivityManager-Sleep"
+             +2s599ms (1) 100 -gps
+             +2s629ms (1) 100 +wifi_scan
+             +2s774ms (2) 100 +tmpwhitelist=u0a120:"f145f07 com.google.android.apps.wellbeing.action.SCREEN_TURNING_OFF/u0"
+             +3s412ms (1) 100 -wifi_scan
+             +4s636ms (2) 100 -sensor
+             +4s637ms (2) 100 -wake_lock=u0a131:"GCoreFlp"
+             +5s487ms (1) 100 -wifi_radio
+             +5s488ms (2) 100 stats=0:"wifi-data: inactive"
+             +7s768ms (2) 100 +wake_lock=u0a131:"*walarm*:CMAlarm"
+             +7s780ms (2) 100 -wake_lock=u0a131:"CMWakeLock"
+            +12s517ms (2) 100 +wake_lock=u0a194:"com.atx.estoa"
+            +12s518ms (2) 100 -wake_lock=u0a194:"com.atx.estoa"
+            +21s469ms (1) 100 +wifi_radio
+            +21s470ms (2) 100 stats=0:"wifi-data: active"
+            +23s225ms (2) 100 phone_signal_strength=great
+            +27s778ms (2) 100 -tmpwhitelist=u0a120:"f145f07 com.google.android.apps.wellbeing.action.SCREEN_TURNING_OFF/u0"
+            +36s711ms (1) 100 -wifi_radio
+            +36s712ms (2) 100 stats=0:"wifi-data: inactive"
+            +58s421ms (2) 100 +wake_lock=u0a194:"com.atx.estoa"
+            +58s422ms (2) 100 -wake_lock=u0a194:"com.atx.estoa"
+          +1m02s592ms (2) 100 stats=0:"wakelock-change"
+          +1m02s599ms (2) 100 stats=0:"procstate-change"
+          +1m02s763ms (2) 100 +wake_lock=u0a194:"com.atx.estoa"
+          +1m02s766ms (2) 100 -wake_lock=u0a194:"com.atx.estoa"
+          +1m15s821ms (2) 100 +wake_lock=u0a131:"Icing"
+          +1m15s937ms (2) 100 -wake_lock=u0a131:"Icing"
+          +1m15s947ms (2) 100 +wake_lock=u0a131:"Icing"
+          +1m15s948ms (2) 100 -wake_lock=u0a131:"Icing"
+          +1m19s659ms (2) 100 +wake_lock=u0a132:"Icing"
+          +1m19s672ms (2) 100 -wake_lock=u0a131:"Icing"
+          +1m58s423ms (2) 100 +wake_lock=u0a194:"com.atx.estoa"
+          +1m58s425ms (2) 100 -wake_lock=u0a194:"com.atx.estoa"
+          +2m02s764ms (2) 100 stats=0:"wakelock-change"
+          +2m03s227ms (2) 100 phone_signal_strength=good
+          +2m33s227ms (2) 100 phone_signal_strength=great
+          +2m43s123ms (1) 100 +wifi_radio
+          +2m43s124ms (2) 100 stats=0:"wifi-data: active"
+          +2m54s060ms (2) 100 +wake_lock=1000:"*alarm*:TIME_TICK"
+          +2m54s060ms (2) 100 -wake_lock=1000:"*alarm*:TIME_TICK"
+          +2m54s060ms (2) 100 +wake_lock=1000:"*alarm*"
+          +2m54s066ms (2) 100 +sensor
+          +2m57s487ms (2) 100 -sensor
+          +2m57s497ms (2) 100 -wake_lock=u0a131:"NlpWakeLock"
+          +2m58s426ms (2) 100 +wake_lock=u0a194:"com.atx.estoa"
+          +2m58s428ms (2) 100 -wake_lock=u0a194:"com.atx.estoa"
+          +3m02s498ms (2) 100 +wake_lock=1000:"*walarm*:com.google.android.location.ALARM_WAKEUP_ACTIVITY_DETECTION"
+          +3m02s502ms (2) 100 +sensor
+          +3m05s923ms (2) 100 -sensor
+          +3m05s942ms (2) 100 -wake_lock=u0a131:"NlpWakeLock"
+          +3m06s436ms (2) 100 +wake_lock=u0a131:"Wakeful StateMachine: GeofencerStateMachine"
+          +3m06s437ms (2) 100 -wake_lock=u0a131:"Wakeful StateMachine: GeofencerStateMachine"
+          +3m29s255ms (1) 100 -wifi_radio
+          +3m29s256ms (2) 100 stats=0:"wifi-data: inactive"
+          +3m49s998ms (1) 100 +wifi_radio
+          +3m49s998ms (2) 100 stats=0:"wifi-data: active"
+          +3m54s062ms (2) 100 stats=0:"wakelock-change"
+          +3m58s429ms (2) 100 +wake_lock=u0a194:"com.atx.estoa"
+          +3m58s430ms (2) 100 -wake_lock=u0a194:"com.atx.estoa"
+          +4m05s095ms (1) 100 -wifi_radio
+          +4m05s096ms (2) 100 stats=0:"wifi-data: inactive"
+          +4m13s228ms (2) 100 phone_signal_strength=good
+          +4m30s503ms (1) 100 +wifi_radio
+          +4m30s504ms (2) 100 stats=0:"wifi-data: active"
+          +4m43s228ms (2) 100 phone_signal_strength=great
+          +4m45s543ms (1) 100 -wifi_radio
+          +4m45s543ms (2) 100 stats=0:"wifi-data: inactive"
+          +4m58s431ms (2) 100 +wake_lock=u0a194:"com.atx.estoa"
+          +4m58s433ms (2) 100 -wake_lock=u0a194:"com.atx.estoa"
+          +5m02s738ms (2) 100 +wake_lock=1000:"*alarm*:TIME_TICK"
+          +5m02s753ms (1) 100 device_idle=light
+          +5m02s753ms (2) 100 -wake_lock=1000:"deviceidle_going_idle"
+          +5m02s754ms (2) 100 +wake_lock=u0a130:"*job*/com.google.android.apps.messaging/androidx.work.impl.background.systemjob.SystemJobService#1009"
+          +5m02s797ms (2) 100 wakeupap=u0a130:""
+          +5m02s797ms (1) 100 +wifi_radio
+          +5m02s798ms (2) 100 stats=0:"wifi-data: active"
+          +5m02s801ms (2) 100 +job=u0a130:"com.google.android.apps.messaging/androidx.work.impl.background.systemjob.SystemJobService"
+          +5m02s960ms (2) 100 +sensor
+          +5m02s990ms (2) 100 -sensor
+          +5m03s646ms (2) 100 -job=u0a130:"com.google.android.apps.messaging/androidx.work.impl.background.systemjob.SystemJobService"
+          +5m03s646ms (2) 100 -wake_lock=u0a130:"*job*/com.google.android.apps.messaging/androidx.work.impl.background.systemjob.SystemJobService#1009"
+          +5m18s823ms (1) 100 -wifi_radio
+          +5m18s823ms (2) 100 stats=0:"wifi-data: inactive"
+          +5m20s444ms (2) 100 +wake_lock=1000:"*alarm*:TIME_TICK"
+          +5m20s454ms (2) 100 +tmpwhitelist=1000:"b8637f5 com.android.settings.battery.action.PERIODIC_JOB_UPDATE/u0"
+          +5m20s461ms (2) 100 stats=0:"get-stats"
+          +5m20s463ms (2) 100 -wake_lock=1000:"*alarm*:TIME_TICK"
+          +5m30s466ms (2) 100 -tmpwhitelist=1000:"b8637f5 com.android.settings.battery.action.PERIODIC_JOB_UPDATE/u0"
+          +5m58s435ms (2) 100 +wake_lock=u0a194:"com.atx.estoa"
+          +5m58s440ms (2) 100 -wake_lock=u0a194:"com.atx.estoa"
+          +6m05s377ms (2) 100 +wake_lock=1001:"*telephony-radio*"
+          +6m05s377ms (2) 100 -wake_lock=1001:"*telephony-radio*"
+          +6m05s377ms (2) 100 +wake_lock=1000:"*telephony-radio*"
+          +6m05s378ms (2) 100 stats=0:"dump"
+          +6m05s378ms (2) 100 -wake_lock=1000:"*telephony-radio*"
+          +6m05s378ms (2) 100 +wake_lock=1001:"*telephony-radio*"
+          +6m05s378ms (2) 100 -wake_lock=1001:"*telephony-radio*"
+
+Per-PID Stats:
+  PID 521 wake time: +222ms
+  PID 1056 wake time: +3ms
+  PID 1056 wake time: +16ms
+  PID 5607 wake time: +46ms
+  PID 1056 wake time: +1ms
+  PID 5607 wake time: +816ms
+  PID 521 wake time: +892ms
+  PID 8525 wake time: +165ms
+  PID 521 wake time: +2ms
+  PID 5607 wake time: +8s918ms
+  PID 9472 wake time: +126ms
+  PID 9472 wake time: +8ms
+  PID 521 wake time: +3ms
+  PID 8764 wake time: +17ms
+
+Daily stats:
+  Current start time: 2026-12-30-18-33-42
+  Next min deadline: 2026-12-31-01-00-00
+  Next max deadline: 2026-12-31-03-00-00
+    Package changes:
+      Update com.atx.estoa vers=1
+      Update com.atx.estoa vers=1
+      Update com.atx.estoa vers=1
+      Update com.atx.estoa vers=0
+      Update com.atx.estoa vers=1
+      Update com.atx.estoa vers=1
+      Update com.atx.estoa vers=1
+      Update com.atx.estoa vers=0
+      Update com.atx.estoa vers=1
+      Update com.atx.estoa vers=1
+      Update com.atx.estoa vers=1
+
+Statistics since last charge:
+  System starts: 0, currently on battery: true
+  Estimated battery capacity: 1000 mAh
+  Time on battery: 6m 5s 405ms (100.0%) realtime, 6m 5s 405ms (100.0%) uptime
+  Time on battery screen off: 6m 2s 893ms (99.3%) realtime, 6m 2s 893ms (99.3%) uptime
+  Time on battery screen doze: 0ms (0.0%)
+  Total run time: 6m 5s 405ms realtime, 6m 5s 405ms uptime
+  Discharge: 0 mAh
+  Screen off discharge: 0 mAh
+  Screen doze discharge: 0 mAh
+  Screen on discharge: 0 mAh
+  Device light doze discharge: 0 mAh
+  Device deep doze discharge: 0 mAh
+  Start clock time: 2026-12-30-18-54-39
+  Screen on: 2s 512ms (0.7%) 0x, Interactive: 2s 362ms (0.6%)
+  Screen brightnesses:
+    medium 2s 512ms (100.0%)
+  Device light idling: 1m 2s 652ms (17.1%) 1x
+  Idle mode light time: 1m 2s 652ms (17.1%) 1x -- longest 0ms 
+  Total partial wakelock time: 10s 14ms
+
+  CONNECTIVITY POWER SUMMARY START
+  Logging duration for connectivity statistics: 6m 5s 405ms 
+  Cellular Statistics:
+     Cellular kernel active time: 0ms (0.0%)
+     Cellular Sleep time:  0ms (0.0%)
+     Cellular Idle time:   44s 917ms (12.3%)
+     Cellular Rx time:     0ms (0.0%)
+     Cellular Tx time:     
+       less than 0dBm:  0ms (0.0%)
+       0dBm to 8dBm:  0ms (0.0%)
+       8dBm to 15dBm:  0ms (0.0%)
+       15dBm to 20dBm:  0ms (0.0%)
+       above 20dBm:  0ms (0.0%)
+     Active Cellular Radio Access Technology Breakdown:
+       (no activity)
+     Cellular data received: 0B
+     Cellular data sent: 0B
+     Cellular packets received: 0
+     Cellular packets sent: 0
+     Cellular Radio Access Technology:
+       hspa 6m 5s 405ms (100.0%) 
+     Cellular Rx signal strength (RSRP):
+       good (-108dBm to -98dBm):  1m 23s 225ms (22.8%) 
+       great (greater than -98dBm):  4m 42s 180ms (77.2%) 
+  Wifi Statistics:
+     Wifi kernel active time: 1m 53s 10ms (30.9%)
+     WiFi Scan time:  0ms (0.0%)
+     WiFi Sleep time:  6m 5s 406ms (100.0%)
+     WiFi Idle time:   0ms (0.0%)
+     WiFi Rx time:     0ms (0.0%)
+     WiFi Tx time:     0ms (0.0%)
+     Wifi data received: 0B
+     Wifi data sent: 0B
+     Wifi packets received: 0
+     Wifi packets sent: 0
+     Wifi states:
+       sta 6m 5s 405ms (100.0%) 
+     Wifi supplicant states:
+       completed 6m 5s 405ms (100.0%) 
+     Wifi Rx signal strength (RSSI):
+         great (greater than -55dBm): 6m 5s 405ms (100.0%) 
+  GPS Statistics:
+     GPS signal quality (Top 4 Average CN0):
+      poor (less than 20 dBHz): 0ms (0.0%) 
+      good (greater than 20 dBHz): 0ms (0.0%) 
+  CONNECTIVITY POWER SUMMARY END
+
+  Bluetooth total received: 0B, sent: 0B
+  Bluetooth scan time: 6m 5s 405ms 
+     Bluetooth Idle time:   0ms (0.0%)
+     Bluetooth Rx time:     0ms (0.0%)
+     Bluetooth Tx time:     0ms (0.0%)
+
+  Device battery use since last full charge
+    Amount discharged (lower bound): 0
+    Amount discharged (upper bound): 0
+    Amount discharged while screen on: 0
+    Amount discharged while screen off: 0
+    Amount discharged while screen doze: 0
+
+  Estimated power use (mAh):
+    Capacity: 1000, Computed drain: 0, actual drain: 0
+    Global
+      screen: 0.000105 apps: 0.000105 duration: 2s 512ms 
+      cpu: 0.000246 apps: 0.000246
+      mobile_radio: 0.000417 [energy consumption] apps: 0
+      sensors: 0.0193 apps: 0.0193
+      gnss: 0.0000722 apps: 0.0000722
+      wifi: 0.0000218 apps: 0.0000218
+      wakelock: 0.0101 apps: 0.000278 duration: 6m 2s 894ms 
+      idle: 0.0102 apps: 0 duration: 6m 5s 406ms 
+      GPU: 0.000417 apps: 0
+    UID u0a131: 0.0173 fgs: 0.0000125 ( cpu=0.0000125 (762ms) cpu:fgs=0.0000125 (450ms) sensors=0.0170 (8s 902ms) wakelock=0.000243 (8s 731ms) ) 
+    UID 0: 0.00995 ( cpu=0.000146 (5s 872ms) wakelock=0.00980 (5m 52s 883ms) ) 
+    UID 1000: 0.00233 ( cpu=0.0000626 (4s 363ms) sensors=0.00227 (2s 723ms) wakelock=0.00000258 (93ms) ) 
+    UID u0a194: 0.0000805 fg: 0.00000014 fgs: 0.00000772 ( cpu=0.00000786 (9s 750ms) cpu:fg=0.00000014 (5ms) cpu:fgs=0.00000772 (278ms) gnss=0.0000722 (2s 599ms) wakelock=0.00000047 (17ms) ) 
+    UID u0a130: 0.0000291 fgs: 0.00000428 ( cpu=0.00000428 (251ms) cpu:fgs=0.00000428 (154ms) wakelock=0.0000248 (892ms) ) 
+    UID u0a126: 0.0000290 fgs: 0.00000011 ( cpu=0.00000011 (9ms) cpu:fgs=0.00000011 (4ms) wifi=0.0000218 wakelock=0.00000714 (257ms) ) 
+    UID 1036: 0.00000303 ( cpu=0.00000303 (245ms) ) 
+    UID u0a168: 0.00000297 fg: 0.00000297 ( cpu=0.00000297 (236ms) cpu:fg=0.00000297 (107ms) ) 
+    UID 1073: 0.00000172 fg: 0.00000172 ( cpu=0.00000172 (70ms) cpu:fg=0.00000172 (62ms) ) 
+    UID 1001: 0.00000144 fg: 0.00000136 ( cpu=0.00000136 (83ms) cpu:fg=0.00000136 (49ms) wakelock=0.00000008 (3ms) ) 
+    UID u0a120: 0.00000083 cached: 0.00000050 ( cpu=0.00000050 (31ms) cpu:cached=0.00000050 (18ms) wakelock=0.00000033 (12ms) ) 
+    UID 1082: 0.00000069 ( cpu=0.00000069 (26ms) ) 
+    UID u0a86: 0.00000053 cached: 0.00000053 ( cpu=0.00000053 (33ms) cpu:cached=0.00000053 (19ms) ) 
+    UID u0a132: 0.00000050 fgs: 0.00000033 ( cpu=0.00000033 (31ms) cpu:fgs=0.00000033 (12ms) wakelock=0.00000017 (6ms) ) 
+    UID 1066: 0.00000025 ( cpu=0.00000025 (30ms) ) 
+    UID 1069: 0.00000019 ( cpu=0.00000019 (18ms) ) 
+    UID 1010: 0.00000017 ( cpu=0.00000017 (12ms) ) 
+    UID 1002: 0.00000011 fg: 0.00000011 ( cpu=0.00000011 (8ms) cpu:fg=0.00000011 (4ms) ) 
+    UID u0a140: 0.00000008 bg: 0.00000008 ( cpu=0.00000008 (4ms) cpu:bg=0.00000008 (3ms) ) 
+    UID 9999: 0.00000006 ( cpu=0.00000006 (3ms) ) 
+    UID u0a178: 0.00000006 fg: 0.00000006 ( cpu=0.00000006 (1ms) cpu:fg=0.00000006 (2ms) ) 
+    UID 1021: 0.00000003 ( cpu=0.00000003 (7ms) ) 
+    UID 1041: 0.00000003 ( cpu=0.00000003 (1ms) ) 
+    UID 1047: 0.00000003 ( cpu=0.00000003 ) 
+
+  All kernel wake locks:
+  Kernel Wake lock emulator_wake_lock: 6m 2s 867ms (0 times) realtime
+  Kernel Wake lock PowerManagerService.WakeLocks: 10s 32ms (20 times) realtime
+  Kernel Wake lock PowerManagerService.Display: 197ms (0 times) realtime
+  Kernel Wake lock PowerManager.SuspendLockout: 196ms (0 times) realtime
+  Kernel Wake lock PowerManagerService.Broadcasts: 54ms (1 times) realtime
+  Kernel Wake lock : 3ms (28 times) realtime
+  Kernel Wake lock NETLINK: 1ms (22 times) realtime
+
+  All partial wake locks:
+  Wake lock u0a131 NlpCollectorWakeLock: 6s 849ms (2 times) max=3429 actual=6854 realtime
+  Wake lock u0a131 GCoreFlp: 1s 465ms (2 times) max=2011 actual=2012 realtime
+  Wake lock u0a130 *job*/com.google.android.apps.messaging/androidx.work.impl.background.systemjob.SystemJobService#1009: 810ms (1 times) max=892 actual=892 realtime
+  Wake lock u0a131 NlpWakeLock: 278ms (6 times) max=808 actual=842 realtime
+  Wake lock u0a126 NlpWakeLock: 257ms (4 times) max=811 actual=816 realtime
+  Wake lock u0a131 Icing: 124ms (3 times) max=116 actual=126 realtime
+  Wake lock u0a130 bugle_datamodel_executor_wakelock: 83ms (1 times) max=165 actual=165 realtime
+  Wake lock 1000 ActivityManager-Sleep: 56ms (1 times) max=175 actual=175 realtime
+  Wake lock 1000 *alarm*: 28ms (4 times) max=19 actual=30 realtime
+  Wake lock u0a194 com.atx.estoa: 17ms (8 times) max=5 realtime
+  Wake lock u0a120 CMWakeLock: 12ms (2 times) max=34 actual=46 realtime
+  Wake lock u0a131 CMWakeLock: 12ms (2 times) max=34 actual=46 realtime
+  Wake lock 1000 deviceidle_going_idle: 9ms (1 times) max=10 actual=10 realtime
+  Wake lock u0a132 Icing: 6ms (1 times) max=8 actual=8 realtime
+  Wake lock 1001 *telephony-radio*: 4ms (7 times) max=10 actual=16 realtime
+  Wake lock 1000 *telephony-radio*: 2ms (2 times) max=1 realtime
+  Wake lock u0a131 Wakeful StateMachine: GeofencerStateMachine: 1ms (2 times) max=1 actual=2 realtime
+  Wake lock u0a131 *alarm*: 1ms (2 times) max=1 actual=2 realtime
+  Wake lock u0a131 *gms_scheduler*:internal: 1ms (1 times) max=1 realtime
+  Wake lock u0a126 *telephony-radio* realtime
+
+  Resource Power Manager Stats
+    CPU.Idle: 3s 0ms realtime (196 times)
+    Display.On: 3s 0ms realtime (196 times)
+    Display.Off: 3s 0ms realtime (196 times)
+    CPU.Active: 3s 0ms realtime (196 times)
+
+  CPU freqs: 1 2 1 2
+
+  0:
+    Total cpu time: u=1s 957ms s=3s 914ms 
+    Total cpu time per freq: 3155 0 3385 0
+    Total screen-off cpu time per freq: 1594 0 2306 0
+    Proc migration/1:
+      CPU: 10ms usr + 0ms krn ; 0ms fg
+    Proc ksoftirqd/1:
+      CPU: 0ms usr + 150ms krn ; 0ms fg
+    Proc ksoftirqd/0:
+      CPU: 0ms usr + 10ms krn ; 0ms fg
+    Proc kworker/1:3-virtio_vsock:
+      CPU: 0ms usr + 630ms krn ; 0ms fg
+    Proc kworker/1:4H-kblockd:
+      CPU: 0ms usr + 10ms krn ; 0ms fg
+    Proc zygote64:
+      CPU: 0ms usr + 10ms krn ; 0ms fg
+    Proc kworker/u4:1-phy1:
+      CPU: 0ms usr + 200ms krn ; 0ms fg
+    Proc kworker/0:1H-kverityd:
+      CPU: 0ms usr + 10ms krn ; 0ms fg
+    Proc jbd2/dm-40-8:
+      CPU: 0ms usr + 20ms krn ; 0ms fg
+    Proc rcu_preempt:
+      CPU: 0ms usr + 10ms krn ; 0ms fg
+    Proc kworker/u4:3-ext4-rsv-conversion:
+      CPU: 0ms usr + 150ms krn ; 0ms fg
+    Proc netd:
+      CPU: 10ms usr + 10ms krn ; 0ms fg
+    Proc init:
+      CPU: 20ms usr + 0ms krn ; 0ms fg
+    Proc adbd:
+      CPU: 20ms usr + 30ms krn ; 0ms fg
+    Proc kworker/0:3-rcu_gp:
+      CPU: 0ms usr + 10ms krn ; 0ms fg
+    Proc ueventd:
+      CPU: 0ms usr + 10ms krn ; 0ms fg
+    Proc kworker/u4:2-flush-254:40:
+      CPU: 0ms usr + 50ms krn ; 0ms fg
+    Proc kcompactd0:
+      CPU: 0ms usr + 40ms krn ; 0ms fg
+  1000:
+    User activity: 1 button
+    Wake lock ActivityManager-Sleep: 56ms partial (1 times) max=175 actual=175, 175ms background partial (1 times) max=175 realtime
+    Wake lock WifiSuspend realtime
+    Wake lock *location*:GnssLocationProvider realtime
+    Wake lock *alarm*: 28ms partial (4 times) max=19 actual=30, 30ms background partial (4 times) max=19 realtime
+    Wake lock *telephony-radio*: 2ms partial (2 times) max=1, 2ms background partial (2 times) max=1 realtime
+    Wake lock deviceidle_going_idle: 9ms partial (1 times) max=10 actual=10, 10ms background partial (1 times) max=10 realtime
+    TOTAL wake: 95ms blamed partial, 216ms actual partial, 216ms actual background partial realtime
+    Sensor 0: 2s 723ms realtime (0 times), 2s 723ms background (0 times)
+    Total cpu time: u=2s 157ms s=2s 206ms 
+    Total cpu time per freq: 1793 0 1689 0
+    Total screen-off cpu time per freq: 1253 0 1245 0
+    Proc android.hardware.sensors-service.multihal:
+      CPU: 150ms usr + 230ms krn ; 0ms fg
+    Proc servicemanager:
+      CPU: 0ms usr + 10ms krn ; 0ms fg
+    Proc android.hardware.health-service.example:
+      CPU: 10ms usr + 20ms krn ; 0ms fg
+    Proc android.hardware.biometrics.fingerprint-service.ranchu:
+      CPU: 50ms usr + 20ms krn ; 0ms fg
+    Proc surfaceflinger:
+      CPU: 10ms usr + 40ms krn ; 0ms fg
+    Proc android.system.suspend-service:
+      CPU: 10ms usr + 20ms krn ; 0ms fg
+    Proc android.hardware.graphics.allocator@3.0-service.ranchu:
+      CPU: 10ms usr + 10ms krn ; 0ms fg
+    Proc system:
+      CPU: 540ms usr + 580ms krn ; 0ms fg
+    Proc android.hardware.graphics.composer3-service.ranchu:
+      CPU: 230ms usr + 790ms krn ; 0ms fg
+    Apk com.android.settings:
+      Wakeup alarm *walarm*:com.android.settings.battery.action.PERIODIC_JOB_UPDATE: 1 times
+    Apk android:
+      Wakeup alarm *walarm*:DeviceIdleController.light: 1 times
+  1001:
+    Wake lock *telephony-radio*: 4ms partial (7 times) max=10 actual=16 realtime
+    Foreground for: 6m 5s 405ms 
+    Total running: 6m 5s 405ms 
+    Total cpu time: u=74ms s=9ms 
+    Total cpu time per freq: 50 0 32 0
+    Total screen-off cpu time per freq: 45 0 28 0
+    Cpu times per freq at state Foreground: 45 0 28 0
+   Screen-off cpu times per freq at state Foreground: 45 0 28 0
+    Proc com.android.phone:
+      CPU: 40ms usr + 0ms krn ; 0ms fg
+  1002:
+    Foreground for: 6m 5s 405ms 
+    Total running: 6m 5s 405ms 
+    Total cpu time: u=4ms s=3ms 
+    Total cpu time per freq: 4 0 3 0
+    Total screen-off cpu time per freq: 4 0 2 0
+    Cpu times per freq at state Foreground: 4 0 2 0
+   Screen-off cpu times per freq at state Foreground: 4 0 2 0
+  1010:
+    Total cpu time: u=5ms s=7ms 
+    Total cpu time per freq: 8 0 4 0
+    Total screen-off cpu time per freq: 7 0 2 0
+    (nothing executed)
+  1013:
+    (nothing executed)
+  1017:
+    (nothing executed)
+  1019:
+    (nothing executed)
+  1020:
+    (nothing executed)
+  1021:
+    Total cpu time: u=4ms s=3ms 
+    Total cpu time per freq: 7 0 1 0
+    Proc android.hardware.gnss-service.ranchu:
+      CPU: 10ms usr + 0ms krn ; 0ms fg
+  1027:
+    (nothing executed)
+  1036:
+    Total cpu time: u=71ms s=173ms 
+    Total cpu time per freq: 175 0 78 0
+    Total screen-off cpu time per freq: 119 0 52 0
+    Proc logd:
+      CPU: 40ms usr + 10ms krn ; 0ms fg
+    Proc logcat:
+      CPU: 10ms usr + 60ms krn ; 0ms fg
+  1040:
+    (nothing executed)
+  1041:
+    Total cpu time: u=0ms s=0ms 
+    Total cpu time per freq: 1 0 0 0
+    Total screen-off cpu time per freq: 1 0 0 0
+    Proc audioserver:
+      CPU: 10ms usr + 0ms krn ; 0ms fg
+  1046:
+    (nothing executed)
+  1047:
+    Total cpu time: u=0ms s=0ms 
+    (nothing executed)
+  1053:
+    (nothing executed)
+  1058:
+    (nothing executed)
+  1066:
+    Total cpu time: u=16ms s=14ms 
+    Total cpu time per freq: 15 0 10 0
+    Total screen-off cpu time per freq: 11 0 5 0
+    Proc statsd:
+      CPU: 10ms usr + 10ms krn ; 0ms fg
+  1068:
+    Foreground for: 6m 5s 405ms 
+    Total running: 6m 5s 405ms 
+  1069:
+    Total cpu time: u=6ms s=12ms 
+    Total cpu time per freq: 2 0 15 0
+    Total screen-off cpu time per freq: 0 0 13 0
+    (nothing executed)
+  1072:
+    (nothing executed)
+  1073:
+    Foreground for: 6m 5s 405ms 
+    Total running: 6m 5s 405ms 
+    Total cpu time: u=33ms s=37ms 
+    Total cpu time per freq: 35 0 35 0
+    Total screen-off cpu time per freq: 32 0 34 0
+    Cpu times per freq at state Foreground: 33 0 34 0
+   Screen-off cpu times per freq at state Foreground: 32 0 34 0
+    Proc com.android.networkstack.process:
+      CPU: 20ms usr + 30ms krn ; 0ms fg
+  1082:
+    Total cpu time: u=4ms s=21ms 
+    Total cpu time per freq: 14 0 13 0
+    Total screen-off cpu time per freq: 14 0 13 0
+    (nothing executed)
+  1086:
+    (nothing executed)
+  1092:
+    Total cpu time: u=0ms s=0ms 
+    Total cpu time per freq: 1 0 0 0
+    Total screen-off cpu time per freq: 1 0 0 0
+    (nothing executed)
+  2000:
+    (nothing executed)
+  9999:
+    Total cpu time: u=1ms s=2ms 
+    Total cpu time per freq: 1 0 2 0
+    Total screen-off cpu time per freq: 1 0 2 0
+    (nothing executed)
+  u0a84:
+    (nothing executed)
+  u0a86:
+    Fg Service for: 6s 17ms 
+    Background for: 762ms 
+    Cached for: 5m 58s 626ms 
+    Total running: 6m 5s 405ms 
+    Total cpu time: u=21ms s=12ms 
+    Total cpu time per freq: 11 0 23 0
+    Total screen-off cpu time per freq: 11 0 23 0
+    Cpu times per freq at state Fg Service: 3 0 4 0
+   Screen-off cpu times per freq at state Fg Service: 3 0 4 0
+    Cpu times per freq at state Background: 4 0 11 0
+   Screen-off cpu times per freq at state Background: 4 0 11 0
+    Cpu times per freq at state Cached: 4 0 8 0
+   Screen-off cpu times per freq at state Cached: 4 0 8 0
+    Proc android.process.acore:
+      CPU: 10ms usr + 0ms krn ; 0ms fg
+  u0a87:
+    Cached for: 6m 5s 405ms 
+    Total running: 6m 5s 405ms 
+  u0a90:
+    (nothing executed)
+  u0a91:
+    (nothing executed)
+  u0a92:
+    (nothing executed)
+  u0a94:
+    Cached for: 6m 5s 405ms 
+    Total running: 6m 5s 405ms 
+  u0a98:
+    Cached for: 6m 5s 405ms 
+    Total running: 6m 5s 405ms 
+  u0a99:
+    (nothing executed)
+  u0a103:
+    (nothing executed)
+  u0a108:
+    (nothing executed)
+  u0a116:
+    (nothing executed)
+  u0a117:
+    (nothing executed)
+  u0a118:
+    (nothing executed)
+  u0a120:
+    Wake lock CMWakeLock: 12ms partial (2 times) max=34 actual=46, 46ms background partial (2 times) max=34 realtime
+    Background for: 32ms 
+    Cached for: 6m 5s 373ms 
+    Total running: 6m 5s 405ms 
+    Total cpu time: u=22ms s=9ms 
+    Total cpu time per freq: 16 0 16 0
+    Total screen-off cpu time per freq: 16 0 16 0
+    Cpu times per freq at state Background: 11 0 14 0
+   Screen-off cpu times per freq at state Background: 11 0 14 0
+    Cpu times per freq at state Cached: 5 0 2 0
+   Screen-off cpu times per freq at state Cached: 5 0 2 0
+    Proc com.google.android.apps.wellbeing:
+      CPU: 20ms usr + 10ms krn ; 0ms fg
+  u0a121:
+    (nothing executed)
+  u0a123:
+    (nothing executed)
+  u0a124:
+    (nothing executed)
+  u0a125:
+    (nothing executed)
+  u0a126:
+    Wifi Running: 0ms (0.0%)
+    Full Wifi Lock: 0ms (0.0%)
+    Wifi Scan (blamed): 783ms (0.2%) 1x
+    Wifi Scan (actual): 783ms (0.2%) 1x
+    Background Wifi Scan: 0ms (0.0%) 0x
+    Wake lock NlpWakeLock: 257ms partial (4 times) max=811 actual=816 realtime
+    Wake lock *telephony-radio* realtime
+    TOTAL wake: 257ms blamed partial, 816ms actual partial realtime
+    Fg Service for: 6m 5s 405ms 
+    Total running: 6m 5s 405ms 
+    Total cpu time: u=8ms s=1ms 
+    Total cpu time per freq: 5 0 5 0
+    Total screen-off cpu time per freq: 4 0 4 0
+    Cpu times per freq at state Fg Service: 4 0 4 0
+   Screen-off cpu times per freq at state Fg Service: 4 0 4 0
+  u0a128:
+    Cached for: 6m 5s 405ms 
+    Total running: 6m 5s 405ms 
+    Total cpu time: u=31ms s=12ms 
+    Total cpu time per freq: 26 0 21 0
+    Proc com.google.android.dialer:
+      CPU: 30ms usr + 10ms krn ; 0ms fg
+  u0a129:
+    Cached for: 6m 5s 405ms 
+    Total running: 6m 5s 405ms 
+  u0a130:
+    WiFi AP wakeups: 1
+    Wake lock bugle_datamodel_executor_wakelock: 83ms partial (1 times) max=165 actual=165 realtime
+    Wake lock *alarm* realtime
+    Wake lock *job*/com.google.android.apps.messaging/androidx.work.impl.background.systemjob.SystemJobService#1009: 810ms partial (1 times) max=892 actual=892 realtime
+    TOTAL wake: 893ms blamed partial, 892ms actual partial realtime
+    Job com.google.android.apps.messaging/androidx.work.impl.background.systemjob.SystemJobService: 845ms realtime (1 times)
+    Job Completions com.google.android.apps.messaging/androidx.work.impl.background.systemjob.SystemJobService: successful_finish(1x)
+    Fg Service for: 6m 5s 405ms 
+    Total running: 6m 5s 405ms 
+    Total cpu time: u=171ms s=80ms 
+    Total cpu time per freq: 117 0 146 0
+    Total screen-off cpu time per freq: 117 0 146 0
+    Cpu times per freq at state Fg Service: 117 0 146 0
+   Screen-off cpu times per freq at state Fg Service: 117 0 146 0
+    Apk com.google.android.apps.messaging:
+      Service androidx.work.impl.background.systemjob.SystemJobService:
+        Created for: 0ms uptime
+        Starts: 0, launches: 1
+      Service com.google.android.apps.messaging.shared.datamodel.action.execution.ActionExecutorImpl$EmptyService:
+        Created for: 0ms uptime
+        Starts: 1, launches: 1
+  u0a131:
+    Bluetooth Scan (total actual realtime): 6m 5s 405ms  (0 times) (currently running)
+    Bluetooth Scan Results: 0 (0 in background)
+    Wake lock GCoreFlp: 1s 465ms partial (2 times) max=2011 actual=2012 realtime
+    Wake lock NlpWakeLock: 278ms partial (6 times) max=808 actual=842 realtime
+    Wake lock *gms_scheduler*:internal: 1ms partial (1 times) max=1 realtime
+    Wake lock *alarm*: 1ms partial (2 times) max=1 actual=2 realtime
+    Wake lock Wakeful StateMachine: GeofencerStateMachine: 1ms partial (2 times) max=1 actual=2 realtime
+    Wake lock NlpCollectorWakeLock: 6s 849ms partial (2 times) max=3429 actual=6854 realtime
+    Wake lock Icing: 124ms partial (3 times) max=116 actual=126 realtime
+    Wake lock CMWakeLock: 12ms partial (2 times) max=34 actual=46 realtime
+    TOTAL wake: 8s 731ms blamed partial, 9s 42ms actual partial realtime
+    Sensor 0: 6s 842ms realtime (2 times)
+    Sensor 7: 2s 5ms realtime (1 times)
+    Sensor 1600940398: 30ms realtime (1 times)
+    Sensor 1601335158: 25ms realtime (1 times)
+    Fg Service for: 6m 5s 405ms 
+    Total running: 6m 5s 405ms 
+    Total cpu time: u=581ms s=180ms 
+    Total cpu time per freq: 282 0 489 0
+    Total screen-off cpu time per freq: 209 0 398 0
+    Cpu times per freq at state Fg Service: 214 0 400 0
+   Screen-off cpu times per freq at state Fg Service: 209 0 398 0
+    Proc com.google.android.gms:
+      CPU: 20ms usr + 0ms krn ; 0ms fg
+      1 starts
+    Proc com.google.process.gservices:
+      CPU: 0ms usr + 10ms krn ; 0ms fg
+    Proc com.google.android.gms.unstable:
+      CPU: 40ms usr + 0ms krn ; 0ms fg
+    Proc com.google.android.gms.persistent:
+      CPU: 240ms usr + 80ms krn ; 0ms fg
+    Apk com.google.android.gms:
+      Wakeup alarm *walarm*:CMAlarm: 1 times
+      Wakeup alarm *walarm*:com.google.android.location.ALARM_WAKEUP_ACTIVITY_DETECTION: 2 times
+      Service com.google.android.gms.icing.service.IndexService:
+        Created for: 0ms uptime
+        Starts: 0, launches: 1
+      Service com.google.android.gms.lockbox.service.LockboxBrokerService:
+        Created for: 0ms uptime
+        Starts: 0, launches: 1
+      Service com.google.android.location.network.NetworkLocationService:
+        Created for: 0ms uptime
+        Starts: 2, launches: 0
+      Service com.google.android.location.internal.server.GoogleLocationService:
+        Created for: 6m 5s 402ms uptime
+        Starts: 1, launches: 0
+      Service com.google.android.location.internal.PendingIntentCallbackService:
+        Created for: 6m 5s 401ms uptime
+        Starts: 1, launches: 0
+      Service com.google.android.gms.icing.service.IndexWorkerService:
+        Created for: 0ms uptime
+        Starts: 3, launches: 3
+      Service com.google.android.gms.chimera.PersistentIntentOperationService:
+        Created for: 7ms uptime
+        Starts: 1, launches: 1
+      Service com.google.android.gms.chimera.GmsIntentOperationService:
+        Created for: 7ms uptime
+        Starts: 1, launches: 1
+      Service com.google.android.gms.chimera.GmsBoundBrokerService:
+        Created for: 0ms uptime
+        Starts: 0, launches: 1
+      Service com.google.android.gms.droidguard.DroidGuardService:
+        Created for: 0ms uptime
+        Starts: 0, launches: 1
+      Service com.google.android.gms.icing.service.AppIndexingService:
+        Created for: 0ms uptime
+        Starts: 0, launches: 1
+  u0a132:
+    Wake lock Icing: 6ms partial (1 times) max=8 actual=8 realtime
+    Fg Service for: 6m 5s 405ms 
+    Total running: 6m 5s 405ms 
+    Total cpu time: u=23ms s=8ms 
+    Total cpu time per freq: 15 0 17 0
+    Total screen-off cpu time per freq: 7 0 9 0
+    Cpu times per freq at state Fg Service: 7 0 9 0
+   Screen-off cpu times per freq at state Fg Service: 7 0 9 0
+    Proc com.google.android.googlequicksearchbox:interactor:
+      CPU: 10ms usr + 0ms krn ; 0ms fg
+    Proc com.google.android.googlequicksearchbox:search:
+      CPU: 10ms usr + 10ms krn ; 0ms fg
+  u0a134:
+    Cached for: 6m 5s 405ms 
+    Total running: 6m 5s 405ms 
+  u0a138:
+    (nothing executed)
+  u0a139:
+    (nothing executed)
+  u0a140:
+    Background for: 6m 5s 405ms 
+    Total running: 6m 5s 405ms 
+    Total cpu time: u=3ms s=0ms 
+    Total cpu time per freq: 3 0 3 0
+    Total screen-off cpu time per freq: 2 0 3 0
+    Cpu times per freq at state Background: 3 0 3 0
+   Screen-off cpu times per freq at state Background: 2 0 3 0
+  u0a141:
+    (nothing executed)
+  u0a144:
+    (nothing executed)
+  u0a147:
+    (nothing executed)
+  u0a149:
+    (nothing executed)
+  u0a150:
+    Cached for: 6m 5s 405ms 
+    Total running: 6m 5s 405ms 
+  u0a155:
+    (nothing executed)
+  u0a156:
+    (nothing executed)
+  u0a157:
+    (nothing executed)
+  u0a159:
+    (nothing executed)
+  u0a162:
+    (nothing executed)
+  u0a165:
+    (nothing executed)
+  u0a168:
+    Foreground for: 6m 5s 405ms 
+    Total running: 6m 5s 405ms 
+    Total cpu time: u=153ms s=82ms 
+    Total cpu time per freq: 132 0 108 0
+    Total screen-off cpu time per freq: 92 0 76 0
+    Cpu times per freq at state Foreground: 106 0 77 0
+   Screen-off cpu times per freq at state Foreground: 92 0 76 0
+    Proc com.android.systemui:
+      CPU: 130ms usr + 70ms krn ; 0ms fg
+  u0a169:
+    Fg Service for: 6m 5s 405ms 
+    Total running: 6m 5s 405ms 
+    Total cpu time: u=1ms s=0ms 
+    Total cpu time per freq: 1 0 1 0
+    Total screen-off cpu time per freq: 1 0 1 0
+    Cpu times per freq at state Fg Service: 1 0 1 0
+   Screen-off cpu times per freq at state Fg Service: 1 0 1 0
+  u0a172:
+    (nothing executed)
+  u0a175:
+    (nothing executed)
+  u0a178:
+    Foreground for: 6m 5s 405ms 
+    Total running: 6m 5s 405ms 
+    Total cpu time: u=1ms s=0ms 
+    Total cpu time per freq: 1 0 0 0
+    Total screen-off cpu time per freq: 1 0 0 0
+    Cpu times per freq at state Foreground: 1 0 0 0
+   Screen-off cpu times per freq at state Foreground: 1 0 0 0
+  u0a180:
+    Cached for: 6m 5s 405ms 
+    Total running: 6m 5s 405ms 
+  u0a184:
+    Fg Service for: 6m 5s 405ms 
+    Total running: 6m 5s 405ms 
+  u0a188:
+    (nothing executed)
+  u0a189:
+    (nothing executed)
+  u0a193:
+    (nothing executed)
+  u0a194:
+    Wake lock com.atx.estoa: 17ms partial (8 times) max=5 realtime
+    Wake lock *location* realtime
+    TOTAL wake: 17ms blamed partial, 17ms actual partial realtime
+    Sensor GPS: 2s 599ms realtime (0 times)
+    Foreground activities: 2s 611ms realtime (0 times)
+    Foreground services: 6m 2s 808ms realtime (1 times) (running)
+    Top for: 2s 597ms 
+    Fg Service for: 6m 2s 808ms 
+    Total running: 6m 5s 405ms 
+    Total cpu time: u=497ms s=63ms 
+    Total cpu time per freq: 227 0 327 0
+    Total screen-off cpu time per freq: 127 0 222 0
+    Cpu times per freq at state Top: 34 0 37 0
+   Screen-off cpu times per freq at state Top: 2 0 0 0
+    Cpu times per freq at state Fg Service: 127 0 222 0
+   Screen-off cpu times per freq at state Fg Service: 127 0 222 0
+    Proc com.google.android.webview:sandboxed_process0:org.chromium.content.app.SandboxedProcessService0:0:
+      CPU: 50ms usr + 20ms krn ; 0ms fg
+    Proc com.atx.estoa:
+      CPU: 180ms usr + 20ms krn ; 9s 750ms fg
+    Proc ndk_translation_program_runner_binfmt_misc_arm64:
+      CPU: 150ms usr + 10ms krn ; 0ms fg
+
+Per process state tracking available: true
+Total cpu time reads: 702
+Batching Duration (min): 27
+All UID cpu time reads since the later of device start or stats reset: 28
+UIDs removed since the later of device start or stats reset: 2
+Currently mapped isolated uids:
+  1037->1000 (ref count = 1)
+  99002->10194 (ref count = 1)
+
+BatteryStats constants:
+    track_cpu_active_cluster_time=true
+    kernel_uid_readers_throttle_time=1000
+    external_stats_collection_rate_limit_ms=600000
+    battery_level_collection_delay_ms=300000
+    procstate_change_collection_delay_ms=60000
+    max_history_files=32
+    max_history_buffer_kb=128
+    battery_charged_delay_ms=900000
+    record_usage_history=false
+    per_uid_modem_power_model=modem_activity_info_rx_tx
+    phone_on_external_stats_collection=true
+    reset_while_plugged_in_minimum_duration_hours=47
+
+CPU power brackets; cluster/freq in MHz(avg current in mA):
+    0: 0/(0.0)
+    1: 1/(0.0)
+
+On-battery energy consumer stats (microcoulombs) 
+    global usage:
+           SCREEN_ON : -1 (unsupported), SCREEN_DOZE : -1 (unsupported), SCREEN_OTHER : -1 (unsupported), CPU : -1 (unsupported), WIFI : -1 (unsupported), BLUETOOTH : -1 (unsupported), GNSS : -1 (unsupported), MOBILE_RADIO : 1500, CAMERA : -1 (unsupported), PHONE : 0, CUSTOM_0(GPU) : 1500
+    uid 1000:
+           SCREEN_ON : -1 (unsupported), SCREEN_DOZE : -1 (unsupported), SCREEN_OTHER : -1 (unsupported), CPU : -1 (unsupported), WIFI : -1 (unsupported), BLUETOOTH : -1 (unsupported), GNSS : -1 (unsupported), MOBILE_RADIO : 0 [unspecified: 0 fg: 0 bg: 0 fgs: 0 cached: 0], CAMERA : -1 (unsupported), PHONE : 0, CUSTOM_0(GPU) : 0
+    uid 1001:
+           SCREEN_ON : -1 (unsupported), SCREEN_DOZE : -1 (unsupported), SCREEN_OTHER : -1 (unsupported), CPU : -1 (unsupported), WIFI : -1 (unsupported), BLUETOOTH : -1 (unsupported), GNSS : -1 (unsupported), MOBILE_RADIO : 0 [unspecified: 0 fg: 0 bg: 0 fgs: 0 cached: 0], CAMERA : -1 (unsupported), PHONE : 0, CUSTOM_0(GPU) : 0
+    uid 1002:
+           SCREEN_ON : -1 (unsupported), SCREEN_DOZE : -1 (unsupported), SCREEN_OTHER : -1 (unsupported), CPU : -1 (unsupported), WIFI : -1 (unsupported), BLUETOOTH : -1 (unsupported), GNSS : -1 (unsupported), MOBILE_RADIO : 0 [unspecified: 0 fg: 0 bg: 0 fgs: 0 cached: 0], CAMERA : -1 (unsupported), PHONE : 0, CUSTOM_0(GPU) : 0
+    uid 1068:
+           SCREEN_ON : -1 (unsupported), SCREEN_DOZE : -1 (unsupported), SCREEN_OTHER : -1 (unsupported), CPU : -1 (unsupported), WIFI : -1 (unsupported), BLUETOOTH : -1 (unsupported), GNSS : -1 (unsupported), MOBILE_RADIO : 0 [unspecified: 0 fg: 0 bg: 0 fgs: 0 cached: 0], CAMERA : -1 (unsupported), PHONE : 0, CUSTOM_0(GPU) : 0
+    uid 1073:
+           SCREEN_ON : -1 (unsupported), SCREEN_DOZE : -1 (unsupported), SCREEN_OTHER : -1 (unsupported), CPU : -1 (unsupported), WIFI : -1 (unsupported), BLUETOOTH : -1 (unsupported), GNSS : -1 (unsupported), MOBILE_RADIO : 0 [unspecified: 0 fg: 0 bg: 0 fgs: 0 cached: 0], CAMERA : -1 (unsupported), PHONE : 0, CUSTOM_0(GPU) : 0
+    uid 10086:
+           SCREEN_ON : -1 (unsupported), SCREEN_DOZE : -1 (unsupported), SCREEN_OTHER : -1 (unsupported), CPU : -1 (unsupported), WIFI : -1 (unsupported), BLUETOOTH : -1 (unsupported), GNSS : -1 (unsupported), MOBILE_RADIO : 0 [unspecified: 0 fg: 0 bg: 0 fgs: 0 cached: 0], CAMERA : -1 (unsupported), PHONE : 0, CUSTOM_0(GPU) : 0
+    uid 10087:
+           SCREEN_ON : -1 (unsupported), SCREEN_DOZE : -1 (unsupported), SCREEN_OTHER : -1 (unsupported), CPU : -1 (unsupported), WIFI : -1 (unsupported), BLUETOOTH : -1 (unsupported), GNSS : -1 (unsupported), MOBILE_RADIO : 0 [unspecified: 0 fg: 0 bg: 0 fgs: 0 cached: 0], CAMERA : -1 (unsupported), PHONE : 0, CUSTOM_0(GPU) : 0
+    uid 10094:
+           SCREEN_ON : -1 (unsupported), SCREEN_DOZE : -1 (unsupported), SCREEN_OTHER : -1 (unsupported), CPU : -1 (unsupported), WIFI : -1 (unsupported), BLUETOOTH : -1 (unsupported), GNSS : -1 (unsupported), MOBILE_RADIO : 0 [unspecified: 0 fg: 0 bg: 0 fgs: 0 cached: 0], CAMERA : -1 (unsupported), PHONE : 0, CUSTOM_0(GPU) : 0
+    uid 10098:
+           SCREEN_ON : -1 (unsupported), SCREEN_DOZE : -1 (unsupported), SCREEN_OTHER : -1 (unsupported), CPU : -1 (unsupported), WIFI : -1 (unsupported), BLUETOOTH : -1 (unsupported), GNSS : -1 (unsupported), MOBILE_RADIO : 0 [unspecified: 0 fg: 0 bg: 0 fgs: 0 cached: 0], CAMERA : -1 (unsupported), PHONE : 0, CUSTOM_0(GPU) : 0
+    uid 10120:
+           SCREEN_ON : -1 (unsupported), SCREEN_DOZE : -1 (unsupported), SCREEN_OTHER : -1 (unsupported), CPU : -1 (unsupported), WIFI : -1 (unsupported), BLUETOOTH : -1 (unsupported), GNSS : -1 (unsupported), MOBILE_RADIO : 0 [unspecified: 0 fg: 0 bg: 0 fgs: 0 cached: 0], CAMERA : -1 (unsupported), PHONE : 0, CUSTOM_0(GPU) : 0
+    uid 10126:
+           SCREEN_ON : -1 (unsupported), SCREEN_DOZE : -1 (unsupported), SCREEN_OTHER : -1 (unsupported), CPU : -1 (unsupported), WIFI : -1 (unsupported), BLUETOOTH : -1 (unsupported), GNSS : -1 (unsupported), MOBILE_RADIO : 0 [unspecified: 0 fg: 0 bg: 0 fgs: 0 cached: 0], CAMERA : -1 (unsupported), PHONE : 0, CUSTOM_0(GPU) : 0
+    uid 10128:
+           SCREEN_ON : -1 (unsupported), SCREEN_DOZE : -1 (unsupported), SCREEN_OTHER : -1 (unsupported), CPU : -1 (unsupported), WIFI : -1 (unsupported), BLUETOOTH : -1 (unsupported), GNSS : -1 (unsupported), MOBILE_RADIO : 0 [unspecified: 0 fg: 0 bg: 0 fgs: 0 cached: 0], CAMERA : -1 (unsupported), PHONE : 0, CUSTOM_0(GPU) : 0
+    uid 10129:
+           SCREEN_ON : -1 (unsupported), SCREEN_DOZE : -1 (unsupported), SCREEN_OTHER : -1 (unsupported), CPU : -1 (unsupported), WIFI : -1 (unsupported), BLUETOOTH : -1 (unsupported), GNSS : -1 (unsupported), MOBILE_RADIO : 0 [unspecified: 0 fg: 0 bg: 0 fgs: 0 cached: 0], CAMERA : -1 (unsupported), PHONE : 0, CUSTOM_0(GPU) : 0
+    uid 10130:
+           SCREEN_ON : -1 (unsupported), SCREEN_DOZE : -1 (unsupported), SCREEN_OTHER : -1 (unsupported), CPU : -1 (unsupported), WIFI : -1 (unsupported), BLUETOOTH : -1 (unsupported), GNSS : -1 (unsupported), MOBILE_RADIO : 0 [unspecified: 0 fg: 0 bg: 0 fgs: 0 cached: 0], CAMERA : -1 (unsupported), PHONE : 0, CUSTOM_0(GPU) : 0
+    uid 10131:
+           SCREEN_ON : -1 (unsupported), SCREEN_DOZE : -1 (unsupported), SCREEN_OTHER : -1 (unsupported), CPU : -1 (unsupported), WIFI : -1 (unsupported), BLUETOOTH : -1 (unsupported), GNSS : -1 (unsupported), MOBILE_RADIO : 0 [unspecified: 0 fg: 0 bg: 0 fgs: 0 cached: 0], CAMERA : -1 (unsupported), PHONE : 0, CUSTOM_0(GPU) : 0
+    uid 10132:
+           SCREEN_ON : -1 (unsupported), SCREEN_DOZE : -1 (unsupported), SCREEN_OTHER : -1 (unsupported), CPU : -1 (unsupported), WIFI : -1 (unsupported), BLUETOOTH : -1 (unsupported), GNSS : -1 (unsupported), MOBILE_RADIO : 0 [unspecified: 0 fg: 0 bg: 0 fgs: 0 cached: 0], CAMERA : -1 (unsupported), PHONE : 0, CUSTOM_0(GPU) : 0
+    uid 10134:
+           SCREEN_ON : -1 (unsupported), SCREEN_DOZE : -1 (unsupported), SCREEN_OTHER : -1 (unsupported), CPU : -1 (unsupported), WIFI : -1 (unsupported), BLUETOOTH : -1 (unsupported), GNSS : -1 (unsupported), MOBILE_RADIO : 0 [unspecified: 0 fg: 0 bg: 0 fgs: 0 cached: 0], CAMERA : -1 (unsupported), PHONE : 0, CUSTOM_0(GPU) : 0
+    uid 10140:
+           SCREEN_ON : -1 (unsupported), SCREEN_DOZE : -1 (unsupported), SCREEN_OTHER : -1 (unsupported), CPU : -1 (unsupported), WIFI : -1 (unsupported), BLUETOOTH : -1 (unsupported), GNSS : -1 (unsupported), MOBILE_RADIO : 0 [unspecified: 0 fg: 0 bg: 0 fgs: 0 cached: 0], CAMERA : -1 (unsupported), PHONE : 0, CUSTOM_0(GPU) : 0
+    uid 10150:
+           SCREEN_ON : -1 (unsupported), SCREEN_DOZE : -1 (unsupported), SCREEN_OTHER : -1 (unsupported), CPU : -1 (unsupported), WIFI : -1 (unsupported), BLUETOOTH : -1 (unsupported), GNSS : -1 (unsupported), MOBILE_RADIO : 0 [unspecified: 0 fg: 0 bg: 0 fgs: 0 cached: 0], CAMERA : -1 (unsupported), PHONE : 0, CUSTOM_0(GPU) : 0
+    uid 10168:
+           SCREEN_ON : -1 (unsupported), SCREEN_DOZE : -1 (unsupported), SCREEN_OTHER : -1 (unsupported), CPU : -1 (unsupported), WIFI : -1 (unsupported), BLUETOOTH : -1 (unsupported), GNSS : -1 (unsupported), MOBILE_RADIO : 0 [unspecified: 0 fg: 0 bg: 0 fgs: 0 cached: 0], CAMERA : -1 (unsupported), PHONE : 0, CUSTOM_0(GPU) : 0
+    uid 10169:
+           SCREEN_ON : -1 (unsupported), SCREEN_DOZE : -1 (unsupported), SCREEN_OTHER : -1 (unsupported), CPU : -1 (unsupported), WIFI : -1 (unsupported), BLUETOOTH : -1 (unsupported), GNSS : -1 (unsupported), MOBILE_RADIO : 0 [unspecified: 0 fg: 0 bg: 0 fgs: 0 cached: 0], CAMERA : -1 (unsupported), PHONE : 0, CUSTOM_0(GPU) : 0
+    uid 10178:
+           SCREEN_ON : -1 (unsupported), SCREEN_DOZE : -1 (unsupported), SCREEN_OTHER : -1 (unsupported), CPU : -1 (unsupported), WIFI : -1 (unsupported), BLUETOOTH : -1 (unsupported), GNSS : -1 (unsupported), MOBILE_RADIO : 0 [unspecified: 0 fg: 0 bg: 0 fgs: 0 cached: 0], CAMERA : -1 (unsupported), PHONE : 0, CUSTOM_0(GPU) : 0
+    uid 10180:
+           SCREEN_ON : -1 (unsupported), SCREEN_DOZE : -1 (unsupported), SCREEN_OTHER : -1 (unsupported), CPU : -1 (unsupported), WIFI : -1 (unsupported), BLUETOOTH : -1 (unsupported), GNSS : -1 (unsupported), MOBILE_RADIO : 0 [unspecified: 0 fg: 0 bg: 0 fgs: 0 cached: 0], CAMERA : -1 (unsupported), PHONE : 0, CUSTOM_0(GPU) : 0
+    uid 10184:
+           SCREEN_ON : -1 (unsupported), SCREEN_DOZE : -1 (unsupported), SCREEN_OTHER : -1 (unsupported), CPU : -1 (unsupported), WIFI : -1 (unsupported), BLUETOOTH : -1 (unsupported), GNSS : -1 (unsupported), MOBILE_RADIO : 0 [unspecified: 0 fg: 0 bg: 0 fgs: 0 cached: 0], CAMERA : -1 (unsupported), PHONE : 0, CUSTOM_0(GPU) : 0
+    uid 10194:
+           SCREEN_ON : -1 (unsupported), SCREEN_DOZE : -1 (unsupported), SCREEN_OTHER : -1 (unsupported), CPU : -1 (unsupported), WIFI : -1 (unsupported), BLUETOOTH : -1 (unsupported), GNSS : -1 (unsupported), MOBILE_RADIO : 0 [unspecified: 0 fg: 0 bg: 0 fgs: 0 cached: 0], CAMERA : -1 (unsupported), PHONE : 0, CUSTOM_0(GPU) : 0
+
+CPU wakeup stats:
+  Config:
+    wakeup_stats_retention_ms=+3d0h0m0s0ms
+    wakeup_matching_window_ms=+1s0ms
+    waking_activity_retention_ms=+5m0s0ms
+  
+  Irq device map:
+    Loaded from xml resource: 0x117000a
+    Map:
+      rtc0: [Alarm]
+  
+  Recent waking activity:
+    Subsystem Alarm:
+      -44s976ms: 1000 [PER ], 
+      -1m2s678ms: 1000 [PER ], 
+      -3m2s918ms: u0a131 [BFGS], 
+      -3m11s356ms: u0a131 [BFGS], 
+  
+  Current proc-state map (61):
+    1000:PER , 1001:PER , 1002:PER , 1027:NONE, 1037:NONE, 1068:PER , 1073:PER , 2000:NONE, u0a84:NONE, u0a86:CEM , u0a87:CEM , u0a90:NONE, u0a91:NONE, u0a92:NONE, u0a94:CEM , u0a98:CEM , u0a99:NONE, u0a103:NONE, u0a108:NONE, u0a116:NONE, u0a117:NONE, u0a118:NONE, u0a120:CEM , u0a121:NONE, u0a123:NONE, u0a124:NONE, u0a125:NONE, u0a126:BFGS, u0a128:CEM , u0a129:CEM , u0a130:BFGS, u0a131:BFGS, u0a132:BFGS, u0a134:CEM , u0a138:NONE, u0a139:NONE, u0a140:IMPB, u0a141:NONE, u0a144:NONE, u0a147:NONE, u0a149:NONE, u0a150:CEM , u0a155:NONE, u0a156:NONE, u0a157:NONE, u0a159:NONE, u0a162:NONE, u0a165:NONE, u0a168:PER , u0a169:BFGS, u0a172:NONE, u0a175:NONE, u0a178:PER , u0a180:CEM , u0a184:BFGS, u0a188:NONE, u0a189:NONE, u0a194:FGS , u0ai9000:NONE, u0i1:NONE, u0i2:FGS 
+  
+  Wakeup events:
+  Attribution stats:
+    Total: 0
+

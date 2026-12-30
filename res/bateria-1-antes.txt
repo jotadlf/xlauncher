@@ -1,0 +1,46 @@
+=== 1-antes (padrao) ===
+  usuário do app: u0_a192
+  Mensagens: ligada em 2 s
+  Arquivos: ligado em 1 s
+  motor do Syncthing agora: rodando=false
+  registro do Syncthing (fim):
+    proc: u0_a192       4043 com.atx.estoa
+    proc: u0_a192       4718 ndk_translation_program_runner_binfmt_misc_arm64
+  GPS do Mapa: {"gps":true,"network":true}
+  tela: Arquivos aberta
+  Tor: conectado em 0 s
+  medidor Bateria e calor: TEMPO ESGOTADO
+  Tor fora da tomada: ACTIVE
+  tela apagada, fora da tomada, medindo 6 min…
+  CPU com a tela apagada (6 min):
+    libtor.so: 3.1 s de CPU
+    com.atx.estoa: 0.7 s de CPU
+    ocessService0:0: 0.3 s de CPU
+  CPU total: 4.1 s
+  chamadas da tela para o Android com a tela apagada: 201
+  travas de energia (wakelocks) ativas agora:
+    PARTIAL_WAKE_LOCK              'com.atx.estoa' ACQ=-57s913ms (uid=10192 pid=4043)
+  uid 
+    PARTIAL_WAKE_LOCK              'com.atx.estoa' ACQ=-58s87ms (uid=10192 pid=4043)
+  GPS pedido pelo Estoa agora:
+    10131/com.google.android.gms[fused_location_provider]/165634AD Request[PASSIVE, minUpdateInterval=0, hiddenFromAppOps, WorkSource{10131 com.google.android.gms}]
+    10131/com.google.android.gms[network_location_provider]/BDBE541C Request[PASSIVE, minUpdateInterval=0, hiddenFromAppOps, WorkSource{10131 com.google.android.gms}]
+    1000/android[SensorNotificationService]/10DBB6C1 Request[PASSIVE, minUpdateInterval=+30m0s0ms, minUpdateDistance=100000.0, WorkSource{1000 android}]
+    last location=Location[gps -17.879998,-51.719998 hAcc=5.0 et=+6m23s418ms alt=0.0 vAcc=0.5 vel=0.0 sAcc=0.5 bear=0.0 bAcc=30.0 {Bundle[{satellites=0, maxCn0=0, meanCn0=0}]}]
+    network provider:
+    service: ProviderRequest[@+6h0m0s0ms, LOW_POWER, WorkSource{10126 com.google.android.as}]
+    10126/com.google.android.as/4BE90740 (COARSE) Request[@+6h0m0s0ms LOW_POWER, minUpdateDistance=100000.0, WorkSource{10126 com.google.android.as}]
+    1000/android[GnssService]/963CC8BD Request[PASSIVE, minUpdateInterval=0, hiddenFromAppOps, WorkSource{1000 android}]
+  trava de multicast do Wi-Fi:
+    mMulticastEnabled 1
+    mMulticastDisabled 0
+    Multicast Locks held:
+    Multicaster{estoa-sync uid=10192}
+    Wlan Wake Reasons: totalCmdEventWake 0 totalDriverFwLocalWake 0 totalRxDataWake 0 rxUnicast 0 rxMulticast 0 rxBroadcast 0 icmp 0 icmp6 0 icmp6Ra 0 icmp6Na 0 icmp6Ns 0 ipv4RxMulticast 0 ipv6Multicast 0 otherRxMulticast 0
+  alarmes do Estoa:
+    ELAPSED_WAKEUP #6: Alarm{347cf6b type 2 origWhen 986293 whenElapsed 986293 com.atx.estoa}
+    tag=*walarm*:com.atx.estoa/org.briarproject.bramble.system.AlarmReceiver
+    type=ELAPSED_WAKEUP origWhen=+3m59s915ms window=+11m14s999ms repeatInterval=0 count=0 flags=0x8
+    ELAPSED_WAKEUP #7: Alarm{c5b6286 type 2 origWhen 1055393 whenElapsed 1055393 android}
+  batterystats (uid do Estoa):
+
