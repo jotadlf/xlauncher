@@ -90,6 +90,8 @@ export interface Pending {
   alias: string;
   state: 'WAITING_FOR_CONNECTION' | 'OFFLINE' | 'CONNECTING' | 'ADDING_CONTACT' | 'FAILED';
   time: number;
+  /** Convite único lido por mim: sending | sent | old | failed */
+  invite?: 'sending' | 'sent' | 'old' | 'failed';
 }
 
 export interface Message {
@@ -127,6 +129,8 @@ export interface MessagesPlugin {
   profile(): Promise<{ name: string; link: string; avatar?: ImageRef }>;
   contacts(): Promise<{ contacts: Contact[]; pending: Pending[] }>;
   addContact(o: { link: string; alias: string }): Promise<void>;
+  /** Convite único (estoa-convite:…): basta o outro ler. Vale 15 min, uma vez. */
+  invite(): Promise<{ code: string; until: number }>;
   removePending(o: { id: string }): Promise<void>;
   removeContact(o: { id: number }): Promise<void>;
   clearChat(o: { id: number }): Promise<{ all: boolean }>;
@@ -212,6 +216,7 @@ function makeMock(): MessagesPlugin {
       msgs.set(id, []);
       fire('contacts');
     },
+    async invite() { throw new Error('Só no celular'); },
     async removePending(o) { pending.splice(pending.findIndex((p) => p.id === o.id), 1); fire('contacts'); },
     async removeContact(o) { contacts.splice(contacts.findIndex((c) => c.id === o.id), 1); fire('contacts'); },
     async clearChat(o) { msgs.set(o.id, []); fire('sent'); return { all: true }; },

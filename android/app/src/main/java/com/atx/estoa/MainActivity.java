@@ -25,6 +25,8 @@ public class MainActivity extends BridgeActivity {
         registerPlugin(MessagesPlugin.class);
         registerPlugin(StockPlugin.class);
         registerPlugin(com.atx.estoa.routing.RoutesPlugin.class);
+        // Sem print, sem gravação de tela e sem miniatura nos Recentes, no Estoa inteiro.
+        getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE);
         super.onCreate(savedInstanceState);
         EdgeToEdge.enable(this);
         // Se o motor da tela (WebView) cair, registra e recarrega em vez de ficar preto.

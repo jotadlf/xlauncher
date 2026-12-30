@@ -3,6 +3,7 @@ import { isDesktop } from '../../platform';
 import { readErrors, clearErrors } from '../../components/errorlog';
 import { Messages, errMsg, type Contact, type Group, type GroupInvite, type GroupMember, type GroupMsg, type ImageRef, type Mailbox, type Message, type MsgStatus, type Pending } from '../../native/messages';
 import { imgCache, loadImage } from './images';
+import { WALLS, setWall, useWall } from './wallpaper';
 import './messages.css';
 
 /**
@@ -29,6 +30,13 @@ const PENDING_TEXT: Record<Pending['state'], string> = {
   CONNECTING: 'Conectando…',
   ADDING_CONTACT: 'Adicionando…',
   FAILED: 'Não deu certo. Remova e tente de novo',
+};
+
+const INVITE_TEXT: Record<NonNullable<Pending['invite']>, string> = {
+  sending: 'Mandando seus dados para a outra pessoa pelo Tor…',
+  sent: 'A outra pessoa recebeu seus dados ✓ Conectando…',
+  old: 'O QR já tinha sido usado ou venceu. Peça um novo',
+  failed: 'Seus dados não chegaram. Peça para a outra pessoa ler o seu QR',
 };
 
 function torText(s?: string) {
@@ -398,7 +406,7 @@ function ContactList(p: { status: MsgStatus; tick: number; onOpen: (c: Contact) 
         <div key={x.id} className="msg-row static">
           <span className="msg-row-name">
             {x.alias}
-            <span className="msg-dim msg-small">{PENDING_TEXT[x.state]}</span>
+            <span className="msg-dim msg-small">{x.invite && x.state === 'WAITING_FOR_CONNECTION' ? INVITE_TEXT[x.invite] : PENDING_TEXT[x.state]}</span>
           </span>
           <button className="text-btn" data-nav onClick={() => Messages.removePending({ id: x.id })}>Remover</button>
         </div>
@@ -412,24 +420,86 @@ function ContactList(p: { status: MsgStatus; tick: number; onOpen: (c: Contact) 
   );
 }
 
+/** QR do convite único (estoa-convite:…): o link do Briar vai dentro. */
+function inviteLink(t: string): string {
+  try {
+    const j = JSON.parse(atob(t.slice('estoa-convite:'.length).replace(/-/g, '+').replace(/_/g, '/')));
+    return typeof j.l === 'string' ? j.l : '';
+  } catch {
+    return '';
+  }
+}
+
 function AddContact({ onDone }: { onDone: () => void }) {
   const [mine, setMine] = useState('');
   const [qr, setQr] = useState('');
+  const [single, setSingle] = useState(false);
+  const [waitTor, setWaitTor] = useState('');
+  const [used, setUsed] = useState('');
   const [link, setLink] = useState('');
   const [alias, setAlias] = useState('');
   const [err, setErr] = useState('');
   const [manual, setManual] = useState(false);
   const [copied, setCopied] = useState(false);
   const [groupNote, setGroupNote] = useState('');
+  const [reload, setReload] = useState(0);
   useEffect(() => {
-    Messages.profile()
-      .then((p) => {
+    let live = true;
+    let retry: ReturnType<typeof setTimeout> | null = null;
+    (async () => {
+      try {
+        const p = await Messages.profile();
+        if (!live) return;
         setMine(p.link);
-        return Messages.qr({ text: p.link });
-      })
-      .then((q) => setQr(q.dataUrl))
-      .catch((e) => setErr(errMsg(e)));
+        try {
+          const inv = await Messages.invite();
+          if (!live) return;
+          setSingle(true);
+          setWaitTor('');
+          setQr((await Messages.qr({ text: inv.code })).dataUrl);
+          // Renova sozinho perto de vencer
+          retry = setTimeout(() => setReload((n) => n + 1), Math.max(30_000, inv.until - Date.now() - 50_000));
+        } catch (e) {
+          if (!live) return;
+          // Sem Tor ainda (ou no PC): QR de dois lados, como antes
+          setSingle(false);
+          setWaitTor(isDesktop ? '' : errMsg(e));
+          setQr((await Messages.qr({ text: p.link })).dataUrl);
+          if (!isDesktop) retry = setTimeout(() => setReload((n) => n + 1), 10_000);
+        }
+      } catch (e) {
+        if (live) setErr(errMsg(e));
+      }
+    })();
+    return () => {
+      live = false;
+      if (retry) clearTimeout(retry);
+    };
+  }, [reload]);
+  useEffect(() => {
+    const h = Messages.addListener('changed', (ev) => {
+      if (ev.what !== 'invite') return;
+      const u = (ev as { used?: string }).used;
+      if (u) {
+        setUsed(u);
+        setReload((n) => n + 1); // o QR usado não serve mais: mostra um novo
+      }
+    });
+    return () => { h.then((x) => x.remove()).catch(() => {}); };
   }, []);
+  const take = (raw: string) => {
+    const t = raw.trim();
+    if (t.startsWith('estoa-convite:')) {
+      const l = inviteLink(t);
+      if (!l) return setErr('Convite inválido');
+      if (l === mine) return setErr('Esse é o seu próprio QR');
+      // No PC o núcleo ainda não responde o convite único: usa só o link
+      return setLink(isDesktop ? l : t);
+    }
+    if (!t.toLowerCase().startsWith('briar://')) return setErr('Esse QR não é de um contato das Mensagens');
+    if (t === mine) return setErr('Esse é o seu próprio QR');
+    setLink(t);
+  };
   const scan = async () => {
     setErr('');
     try {
@@ -440,9 +510,7 @@ function AddContact({ onDone }: { onDone: () => void }) {
         const j = await Messages.joinGroup({ code: t });
         return setGroupNote(joinText(j));
       }
-      if (!t.toLowerCase().startsWith('briar://')) return setErr('Esse QR não é de um contato das Mensagens');
-      if (t === mine) return setErr('Esse é o seu próprio QR');
-      setLink(t);
+      take(t);
     } catch (e) {
       setErr(errMsg(e));
     }
@@ -471,18 +539,30 @@ function AddContact({ onDone }: { onDone: () => void }) {
       setErr(errMsg(e));
     }
   };
+  const invited = link.startsWith('estoa-convite:');
   return (
     <div className="msg-body msg-form">
-      <p className="msg-dim">Os dois celulares fazem isto: um mostra o QR, o outro lê. Depois trocam.</p>
-      <div className="msg-section">1. Seu QR</div>
-      <div className="msg-qr">{qr ? <img src={qr} alt="QR do seu link" /> : <span className="msg-dim">…</span>}</div>
-      <p className="msg-dim msg-small">Peça para a outra pessoa ler este QR nas Mensagens do Estoa dela.</p>
-      <div className="msg-section">2. QR da outra pessoa</div>
+      <p className="msg-dim">
+        {single ? 'Só um celular precisa ler. A outra pessoa lê este QR e vocês dois viram contato.' : 'Os dois celulares fazem isto: um mostra o QR, o outro lê. Depois trocam.'}
+      </p>
+      <div className="msg-section">{single ? 'Seu QR' : '1. Seu QR'}</div>
+      <div className="msg-qr">{qr ? <img src={qr} alt="QR do seu convite" /> : <span className="msg-dim">…</span>}</div>
+      {single ? (
+        <p className="msg-dim msg-small">Vale 15 minutos e serve para uma pessoa. Depois de usado, aparece outro.</p>
+      ) : (
+        <p className="msg-dim msg-small">
+          Peça para a outra pessoa ler este QR nas Mensagens do Estoa dela.
+          {waitTor && ' O QR de uma leitura só aparece quando o Tor conectar.'}
+        </p>
+      )}
+      {used && <p className="msg-ok">{used} leu o seu QR ✓ Vocês viram contato quando os dois conectarem.</p>}
+      <div className="msg-section">{single ? 'Ou leia o QR da outra pessoa' : '2. QR da outra pessoa'}</div>
       {!link ? (
-        <button className="msg-btn" data-nav onClick={scan}>Ler o QR da outra pessoa</button>
+        <button className={single ? 'msg-btn ghost' : 'msg-btn'} data-nav onClick={scan}>Ler o QR da outra pessoa</button>
       ) : (
         <>
           <p className="msg-ok">QR lido ✓</p>
+          {invited && <p className="msg-dim msg-small">É um convite único: a outra pessoa não precisa ler o seu.</p>}
           <input className="search" data-nav autoFocus placeholder="Nome para essa pessoa" value={alias} maxLength={50} onChange={(e) => setAlias(e.target.value)} />
           <button className="msg-btn" data-nav disabled={!alias.trim()} onClick={add}>Adicionar</button>
           <button className="text-btn" data-nav onClick={() => setLink('')}>Ler de novo</button>
@@ -495,10 +575,11 @@ function AddContact({ onDone }: { onDone: () => void }) {
       </button>
       {manual && (
         <>
+          <p className="msg-dim msg-small">Pelo texto, os dois precisam colar o link um do outro.</p>
           <div className="msg-link" onClick={copy}>{mine || '…'}</div>
           <button className="msg-btn ghost" data-nav onClick={copy}>{copied ? 'Copiado' : 'Copiar meu link'}</button>
           <div className="msg-inline">
-            <input className="search" data-nav placeholder="briar://… da outra pessoa" value={link} onChange={(e) => setLink(e.target.value)} />
+            <input className="search" data-nav placeholder="briar://… da outra pessoa" value={invited ? '' : link} onChange={(e) => setLink(e.target.value)} />
             <button className="text-btn" data-nav onClick={paste}>Colar</button>
           </div>
         </>
@@ -520,6 +601,7 @@ function useWebcam() {
 }
 
 function Chat({ contact, tick, onBack }: { contact: Contact; tick: number; onBack: () => void }) {
+  const wall = useWall();
   const webcam = useWebcam();
   const [list, setList] = useState<Message[]>([]);
   const [outbox, setOutbox] = useState<Message[]>([]);
@@ -596,7 +678,7 @@ function Chat({ contact, tick, onBack }: { contact: Contact; tick: number; onBac
     Messages.contacts().then((r) => { const c = r.contacts.find((x) => x.id === contact.id); if (c) setLive(c); }).catch(() => {});
   }, [contact.id, tick]);
   return (
-    <div className="chat">
+    <div className={'chat wall-' + wall}>
       <div className="chat-head">
         <button className="chat-back" data-nav aria-label="Voltar" onClick={onBack}>‹</button>
         <Avatar name={live.name} img={live.avatar} />
@@ -823,6 +905,7 @@ function NewGroup({ onDone, onJoin }: { onDone: (g: Group | null) => void; onJoi
 }
 
 function GroupChat({ group, tick, onBack }: { group: Group; tick: number; onBack: () => void }) {
+  const wall = useWall();
   const [list, setList] = useState<GroupMsg[]>([]);
   const [members, setMembers] = useState<GroupMember[]>([]);
   const [info, setInfo] = useState({ name: group.name, mine: group.mine, dissolved: group.dissolved });
@@ -894,7 +977,7 @@ function GroupChat({ group, tick, onBack }: { group: Group; tick: number; onBack
   };
   const statusText: Record<string, string> = { SHARING: 'já está no grupo', INVITE_SENT: 'convite enviado', INVITE_RECEIVED: 'convidou você', NOT_SUPPORTED: 'versão sem grupos', ERROR: 'indisponível' };
   return (
-    <div className="chat">
+    <div className={'chat wall-' + wall}>
       <div className="chat-head">
         <button className="chat-back" data-nav aria-label="Voltar" onClick={onBack}>‹</button>
         <Avatar name={info.name} cls="group" />
@@ -1392,6 +1475,7 @@ function More() {
       </div>
       {busy && <p className="msg-dim msg-small">Preparando a foto…</p>}
       {err && <p className="msg-err">{err}</p>}
+      <WallPicker />
       {!isDesktop && <div className="msg-section">Segundo plano</div>}
       {isDesktop ? null : battery ? (
         <p className="msg-dim">O Android não vai pausar as mensagens. ✓</p>
@@ -1408,6 +1492,26 @@ function More() {
       <button className="msg-btn ghost" data-nav onClick={() => Messages.shutdown()}>Desligar e trancar</button>
       <p className="msg-dim">O botão de pânico fica na tela inicial.</p>
     </div>
+  );
+}
+
+/** Papel de parede das conversas (fica só neste aparelho). */
+function WallPicker() {
+  const wall = useWall();
+  return (
+    <>
+      <div className="msg-section">Papel de parede</div>
+      <div className="wall-grid">
+        {WALLS.map((w) => (
+          <button key={w.id} className={'wall-pick chat wall-' + w.id + (wall === w.id ? ' on' : '')} data-nav aria-pressed={wall === w.id} onClick={() => setWall(w.id)}>
+            <span className="wall-b them" />
+            <span className="wall-b me" />
+            <span className="wall-name">{w.name}</span>
+          </button>
+        ))}
+      </div>
+      <p className="msg-dim msg-small">Vale para todas as conversas e grupos. Fica só neste aparelho.</p>
+    </>
   );
 }
 

@@ -153,6 +153,8 @@ function makeDesktopMessages(): MessagesPlugin {
     profile: () => call('profile'),
     contacts: () => call('contacts'),
     addContact: (o) => call('addContact', { link: o.link, alias: o.alias }),
+    // PC: ainda não (o núcleo do PC ganha depois); a tela usa o QR de dois lados
+    invite: () => Promise.reject(new Error('Convite único ainda não chegou ao PC')),
     removePending: (o) => call('removePending', { id: o.id }),
     removeContact: (o) => call('removeContact', { id: o.id }),
     clearChat: (o) => call('clearChat', { id: o.id }),

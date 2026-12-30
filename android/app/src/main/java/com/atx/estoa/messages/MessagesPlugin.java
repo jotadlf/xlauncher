@@ -120,14 +120,11 @@ public class MessagesPlugin extends Plugin {
         }, "estoa-panico").start();
     }
 
-    /** Tela protegida: sem print e sem miniatura nos apps recentes (o Android grava essa miniatura). */
+    /** Tela protegida: o Estoa inteiro já fica sem print (MainActivity). Aqui só reforça; nunca desliga. */
     @PluginMethod
     public void setSecure(PluginCall call) {
-        boolean on = call.getBoolean("on", true);
-        getActivity().runOnUiThread(() -> {
-            if (on) getActivity().getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE);
-            else getActivity().getWindow().clearFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE);
-        });
+        getActivity().runOnUiThread(() ->
+            getActivity().getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE));
         call.resolve();
     }
 
@@ -177,6 +174,12 @@ public class MessagesPlugin extends Plugin {
             return;
         }
         run(call, () -> { engine.addContact(link, alias); return null; });
+    }
+
+    /** Convite único: um QR que basta um celular ler. */
+    @PluginMethod
+    public void invite(PluginCall call) {
+        run(call, () -> engine.invite());
     }
 
     @PluginMethod
