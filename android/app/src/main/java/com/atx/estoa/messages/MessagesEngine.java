@@ -326,7 +326,7 @@ public final class MessagesEngine implements EventListener {
 	}
 
 	public void setRelockOnLeave(boolean v) {
-		lockPrefs().edit().putBoolean("relock_leave", v).apply();
+		lockPrefs().edit().putBoolean("relock_leave", v).commit();
 	}
 
 	public void onLeave() {

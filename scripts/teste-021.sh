@@ -37,7 +37,9 @@ cdp 'document.querySelector(".folder-tile").click(); return "ok"' > /dev/null; s
 check "3. pasta abre com o Estoque dentro" "$(cdp 'return String(!!document.querySelector(".folder-view") && document.querySelector(".folder-view").innerText.includes("Estoque"))')"
 cdp 'window.dispatchEvent(new Event("estoahome")); await new Promise(r=>setTimeout(r,500)); document.querySelector(".grid-head .icon-btn").click(); return "ok"' > /dev/null; sleep 2; shot 3-ajustes
 check "4. Ajustes com tela inicial, segurança, bateria e módulos" "$(cdp 'const t=document.body.innerText; return String(["Efeito vidro","Bloquear print","Pedir a senha ao voltar","Bateria e calor","Arquivos","Chat Seguro","Estoque"].every(x=>t.includes(x)))')"
-cdp 'const b=[...document.querySelectorAll(".aj-row")].find(e=>e.innerText.startsWith("Mapas")); b.click(); return "ok"' > /dev/null; sleep 4; shot 4-mapas-pelos-ajustes
+# O Bunker ficou trancado no teste anterior (Estoa reiniciado): abre com a senha de teste
+cdp 'await M("signIn",{password:"Ab12.,cd"}); return (await M("status")).state' > /dev/null
+cdp 'const b=[...document.querySelectorAll(".aj-row")].find(e=>e.innerText.startsWith("Mapas")); b.click(); return "ok"' > /dev/null; sleep 5; shot 4-mapas-pelos-ajustes
 check "5. Ajustes > Mapas abre a tela de mapas baixados" "$(cdp 'return String(/Baixar|baixad|Goiás/.test(document.body.innerText))')"
 
 # Como tela inicial padrão (detecção automática): relógio e barra, a pasta continua
@@ -47,7 +49,8 @@ check "6. padrão: relógio e barra" "$(cdp 'return String(!!document.querySelec
 shot 5-tela-inicial
 check "7. a pasta continua guardada" "$(cdp 'return String(!!JSON.parse(localStorage.getItem("estoa.prefs.v1")).folders["f:t"])')"
 # Pasta pelo caminho do menu (Pôr numa pasta) também na tela inicial: o Estoque entra na pasta e a pasta fica no lugar dele
-check "8. na tela inicial a pasta pode entrar na grade" "$(cdp 'const p=JSON.parse(localStorage.getItem("estoa.prefs.v1")); p.home=p.home||{top:["m:sync","m:library","m:maps","m:messages"],dock:["s:apps","s:settings","s:panic"],off:[]}; if(!p.home.top.includes("f:t")) p.home.top.push("f:t"); localStorage.setItem("estoa.prefs.v1",JSON.stringify(p)); location.reload(); await new Promise(r=>setTimeout(r,7000)); return String(!!document.querySelector(".home .folder-tile"))')"
+cdp 'const p=JSON.parse(localStorage.getItem("estoa.prefs.v1")); p.home=p.home||{top:["m:sync","m:library","m:maps","m:messages"],dock:["s:apps","s:settings","s:panic"],off:[]}; if(!p.home.top.includes("f:t")) p.home.top.push("f:t"); localStorage.setItem("estoa.prefs.v1",JSON.stringify(p)); location.reload(); return "ok"' > /dev/null; sleep 8
+check "8. na tela inicial a pasta pode entrar na grade" "$(cdp 'return String(!!document.querySelector(".home .folder-tile"))')"
 shot 5b-tela-inicial-pasta
 
 # Custo do efeito vidro: abre e fecha a gaveta 8 vezes, com e sem vidro
