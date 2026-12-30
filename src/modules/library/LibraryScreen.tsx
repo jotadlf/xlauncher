@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { takeSection } from '../../settingsLink';
 import { Library, type ZimBook } from '../../native/library';
 import { Sheet, SheetItem } from '../../components/Sheet';
 import { SearchIcon } from '../icons';
@@ -27,7 +28,7 @@ function loadPrefs(): Prefs {
 
 /** Tela da Biblioteca: página inicial por grupos, leitor, pastas e catálogo. */
 export function LibraryScreen({ onClose }: { onClose: () => void }) {
-  const [view, setView] = useState<View>({ kind: 'home' });
+  const [view, setView] = useState<View>(() => (takeSection('library') ? { kind: 'sources' } : { kind: 'home' }));
   const [books, setBooks] = useState<ZimBook[]>([]);
   const [origin, setOrigin] = useState('');
   const [loading, setLoading] = useState(true);

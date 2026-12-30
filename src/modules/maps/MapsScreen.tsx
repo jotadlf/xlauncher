@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { takeSection } from '../../settingsLink';
 import * as maplibregl from 'maplibre-gl';
 import type { Map as MLMap, Marker } from 'maplibre-gl';
 import 'maplibre-gl/dist/maplibre-gl.css';
@@ -21,7 +22,7 @@ export default function MapsScreen({ onClose }: { onClose: () => void }) {
   const [webFile, setWebFile] = useState<File | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [view, setView] = useState<'mapa' | 'baixar'>('mapa');
+  const [view, setView] = useState<'mapa' | 'baixar'>(() => (takeSection('maps') ? 'baixar' : 'mapa'));
   const [rfiles, setRfiles] = useState<RouteFile[]>([]);
   const [rdl, setRdl] = useState<RouteDownload | undefined>();
 

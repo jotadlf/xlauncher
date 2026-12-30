@@ -1,0 +1,70 @@
+#!/usr/bin/env bash
+# Teste da 0.2.1 num emulador (CI), build de DEPURAÇÃO (DevTools do WebView),
+# nunca publicado: grade simples quando o Estoa não é a tela inicial, pasta,
+# Ajustes, tela inicial completa quando vira padrão, e o custo do efeito vidro.
+set -u
+APK=${1:-trava.apk}
+OUT=teste
+mkdir -p "$OUT"
+R="$OUT/021.txt"; : > "$R"
+PKG=com.atx.estoa
+log() { echo "$*" | tee -a "$R"; }
+shot() { adb exec-out screencap -p > "$OUT/$1.png"; }
+cdp() {
+  PID=$(adb shell pidof $PKG | tr -d '\r')
+  adb forward --remove-all >/dev/null 2>&1
+  adb forward tcp:9222 localabstract:webview_devtools_remote_$PID >/dev/null
+  node scripts/cdp.mjs "$1"
+}
+start() { adb shell monkey -p $PKG -c android.intent.category.LAUNCHER 1 > /dev/null; sleep 12; }
+L='const L=(m,o={})=>window.Capacitor.nativePromise("Launcher",m,o); const sleep=(t)=>new Promise(r=>setTimeout(r,t));'
+check() { case "$2" in true*) log "$1: ok";; *) log "$1: FALHOU ($2)";; esac; }
+
+adb install -r "$APK" > /dev/null
+start
+cdp "$L"' await L("printOptions",{block:false}); return "ok"' > /dev/null
+log "tela inicial padrão: $(cdp "$L"' return String((await L("isDefaultHome")).value)')"
+check "1. não é padrão: grade simples, sem relógio" "$(cdp 'return String(!!document.querySelector(".grid-home") && !document.querySelector(".clock"))')"
+shot 1-grade-simples
+
+# Pasta com dois apps do sistema, como se ele tivesse criado pelo menu
+cdp 'const p=JSON.parse(localStorage.getItem("estoa.prefs.v1")||"{}"); const apps=[...document.querySelectorAll(".grid-all .tile .tile-label")].map(e=>e.textContent); p.folders={"f:t":{name:"Teste",items:["m:stock"]}}; localStorage.setItem("estoa.prefs.v1",JSON.stringify({favorites:[],pinned:[],forceGame:[],forceApp:[],recent:[],...p})); location.reload(); return apps.length+" apps"' > /dev/null
+sleep 6
+check "2. pasta aparece na grade e o Estoque some de fora" "$(cdp 'const labels=[...document.querySelectorAll(".grid-all .home-app-label")].map(e=>e.textContent); return String(!!document.querySelector(".folder-tile") && !labels.includes("Estoque"))')"
+cdp 'document.querySelector(".folder-tile").click(); return "ok"' > /dev/null; sleep 2; shot 2-pasta
+check "3. pasta abre com o Estoque dentro" "$(cdp 'return String(!!document.querySelector(".folder-view") && document.querySelector(".folder-view").innerText.includes("Estoque"))')"
+cdp 'window.dispatchEvent(new Event("estoahome")); await new Promise(r=>setTimeout(r,500)); document.querySelector(".grid-head .icon-btn").click(); return "ok"' > /dev/null; sleep 2; shot 3-ajustes
+check "4. Ajustes com tela inicial, segurança, bateria e módulos" "$(cdp 'const t=document.body.innerText; return String(["Efeito vidro","Bloquear print","Pedir a senha ao voltar","Bateria e calor","Arquivos","Chat Seguro","Estoque"].every(x=>t.includes(x)))')"
+cdp 'const b=[...document.querySelectorAll(".aj-row")].find(e=>e.innerText.startsWith("Mapas")); b.click(); return "ok"' > /dev/null; sleep 4; shot 4-mapas-pelos-ajustes
+check "5. Ajustes > Mapas abre a tela de mapas baixados" "$(cdp 'return String(/Baixar|baixad|Goiás/.test(document.body.innerText))')"
+
+# Vira a tela inicial padrão: a mesma instalação muda sozinha para relógio e barra
+adb shell cmd package set-home-activity $PKG/.MainActivity > /dev/null 2>&1
+adb shell input keyevent KEYCODE_HOME; sleep 8
+cdp "$L"' await L("printOptions",{block:false}); return "ok"' > /dev/null
+log "tela inicial padrão agora: $(cdp "$L"' return String((await L("isDefaultHome")).value)')"
+check "6. padrão: relógio e barra" "$(cdp 'return String(!!document.querySelector(".home .clock") && !!document.querySelector(".home .dock"))')"
+shot 5-tela-inicial
+check "7. a pasta continua guardada" "$(cdp 'return String(!!JSON.parse(localStorage.getItem("estoa.prefs.v1")).folders["f:t"])')"
+
+# Custo do efeito vidro: abre e fecha a gaveta 8 vezes, com e sem vidro
+cdp 'localStorage.setItem("estoa.home.papel","noite"); window.dispatchEvent(new Event("estoamsgpapel")); return "ok"' > /dev/null
+measure() {
+  cdp 'localStorage.setItem("estoa.vidro","'"$1"'"); window.dispatchEvent(new Event("estoavidro")); return "ok"' > /dev/null
+  sleep 2
+  cdp "$L"' try{window.__e=await L("energy");}catch(x){} return "ok"' > /dev/null
+  adb shell dumpsys gfxinfo $PKG reset > /dev/null
+  for i in $(seq 1 8); do adb shell input swipe 160 520 160 150 180; sleep 1.2; adb shell input keyevent KEYCODE_BACK; sleep 1.2; done
+  G=$(adb shell dumpsys gfxinfo $PKG | grep -E "Total frames rendered|Janky frames|50th percentile|90th percentile" | tr -s ' ' | tr '\r\n' '  ')
+  E=$(cdp "$L"' try{const a=window.__e, b=await L("energy"); const app=b.procs.filter(p=>/estoa/.test(p.name)).map(p=>p.name+" "+(p.ms-((a&&a.procs.find(x=>x.pid===p.pid)?.ms)||0))+" ms de CPU").join(", "); return "temp "+b.tempC+" °C; "+app}catch(x){return "sem medidor: "+x.message}')
+  log "vidro $1: $G | $E"
+}
+measure 1
+shot 6-com-vidro
+measure 0
+shot 7-sem-vidro
+cdp 'localStorage.setItem("estoa.vidro","1"); window.dispatchEvent(new Event("estoavidro")); return "ok"' > /dev/null
+cdp "$L"' await L("printOptions",{block:true}); return "ok"' > /dev/null
+cat "$R"
+grep -q FALHOU "$R" && exit 1
+echo fim

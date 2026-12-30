@@ -1,4 +1,5 @@
 import { useEffect, useState, type ReactNode } from 'react';
+import { takeSection } from '../../settingsLink';
 import { Sync } from '../../native/sync';
 import { isDesktop } from '../../platform';
 import { FOLDER_TYPES, formatBytes, newFolderId, stateLabel, trashDays, withTrash, type DeviceCfg, type FolderCfg, type FolderType } from './api';
@@ -22,7 +23,7 @@ const typeLabel = (t: string) => FOLDER_TYPES.find((x) => x.id === t)?.label ?? 
 
 export function SyncScreen({ onClose }: { onClose: () => void }) {
   const sync = useSync();
-  const [view, setView] = useState<View>({ v: 'home' });
+  const [view, setView] = useState<View>(() => (takeSection('sync') ? { v: 'more' } : { v: 'home' }));
   const home = () => {
     setView({ v: 'home' });
     sync.refresh();
