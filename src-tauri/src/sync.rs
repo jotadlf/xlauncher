@@ -309,17 +309,39 @@ pub async fn qr_decode_frame(w: u32, h: u32, luma: String) -> Result<Option<Stri
         if w == 0 || h == 0 || w > 4096 || h > 4096 || data.len() != (w * h) as usize {
             return Err("Quadro inválido".to_string());
         }
-        let img = image::GrayImage::from_raw(w, h, data).ok_or("Quadro inválido")?;
-        let mut prep = rqrr::PreparedImage::prepare(img);
-        for g in prep.detect_grids() {
-            if let Ok((_, text)) = g.decode() {
-                return Ok(Some(text));
-            }
-        }
-        Ok(None)
+        Ok(decode_luma(w, h, data))
     })
     .await
     .map_err(|e| e.to_string())?
+}
+
+fn decode_luma(w: u32, h: u32, data: Vec<u8>) -> Option<String> {
+    let img = image::GrayImage::from_raw(w, h, data)?;
+    let mut prep = rqrr::PreparedImage::prepare(img);
+    prep.detect_grids().into_iter().find_map(|g| g.decode().ok().map(|(_, t)| t))
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn qr_de_um_quadro_da_webcam() {
+        let text = "estoa-grupo:eyJnIjoiZzEifQ";
+        let code = qrcode::QrCode::new(text.as_bytes()).unwrap();
+        let n = code.width() as u32;
+        let (scale, pad) = (8u32, 40u32);
+        let (w, h) = (n * scale + 2 * pad + 160, n * scale + 2 * pad);
+        let colors = code.to_colors();
+        let mut px = vec![200u8; (w * h) as usize];
+        for y in 0..n * scale {
+            for x in 0..n * scale {
+                if colors[((y / scale) * n + x / scale) as usize] == qrcode::Color::Dark {
+                    px[((y + pad) * w + x + pad + 80) as usize] = 30;
+                }
+            }
+        }
+        assert_eq!(super::decode_luma(w, h, px).as_deref(), Some(text));
+        assert_eq!(super::decode_luma(10, 10, vec![128; 100]), None);
+    }
 }
 
 #[tauri::command]

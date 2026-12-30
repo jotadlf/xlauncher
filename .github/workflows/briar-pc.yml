@@ -78,10 +78,10 @@ jobs:
       - uses: softprops/action-gh-release@v2
         with:
           tag_name: motor-mensagens-pc-4
-          name: Motor das Mensagens (PC) 3
+          name: Motor das Mensagens (PC) 4
           prerelease: true
           make_latest: false
-          body: "Núcleo do Briar (briar-headless, GPLv3) com as Mensagens do Estoa, rotas offline (BRouter, MIT) (imagens, grupos, foto de perfil, apagar e editar) e Java mínimo, para o Estoa no PC. Usado por scripts/fetch-briar.sh."
+          body: "Núcleo do Briar (briar-headless, GPLv3) com as Mensagens do Estoa, rotas offline (BRouter, MIT) (imagens, grupos, foto de perfil, apagar e editar), chave opcional no TPM e Java mínimo, para o Estoa no PC. Usado por scripts/fetch-briar.sh."
           files: |
             estoa-briar-pc.tar.gz
             estoa-briar-pc.tar.gz.sha256

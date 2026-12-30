@@ -15,6 +15,10 @@ export interface MsgStatus {
   wifi?: string;
   /** Errou a senha várias vezes: ms até poder tentar de novo */
   waitMs?: number;
+  /** PC: chave presa ao TPM (on), dá para prender (available) ou por que não dá */
+  tpm?: 'on' | 'available' | 'no_tools' | 'no_access' | 'absent';
+  /** PC: ele pediu o TPM; vale quando digitar a senha de novo */
+  tpmWanted?: boolean;
 }
 
 export interface Contact {

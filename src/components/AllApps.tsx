@@ -78,7 +78,7 @@ export function AllApps({ apps, favorites, onOpen, onMenu, onClose, onOrder, onT
           className="search"
           data-nav
           autoFocus
-          placeholder="Buscar app"
+          placeholder={emptyText ? 'Buscar' : 'Buscar app'}
           value={q}
           onChange={(e) => setQ(e.target.value)}
           onKeyDown={(e) => {

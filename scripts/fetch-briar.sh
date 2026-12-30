@@ -1,14 +1,14 @@
 #!/usr/bin/env bash
 # Baixa o núcleo das Mensagens para o PC (briar-headless + Java mínimo),
 # gerado pelo workflow "Motor das Mensagens (PC)" (.github/workflows/briar-pc.yml)
-# no release motor-mensagens-pc-3, confere o SHA-256 e coloca em
+# no release motor-mensagens-pc-4, confere o SHA-256 e coloca em
 # src-tauri/resources/estoa-briar-pc.tar.gz
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 OUT="$ROOT/src-tauri/resources/estoa-briar-pc.tar.gz"
-BASE="https://github.com/jotadlf/xlauncher/releases/download/motor-mensagens-pc-3"
+BASE="https://github.com/jotadlf/xlauncher/releases/download/motor-mensagens-pc-4"
 # Hash fixado do pacote aceito; vazio = confere com o .sha256 do mesmo release.
-BRIAR_PC_SHA256="${BRIAR_PC_SHA256:-bfac4cc726615ffbba77b958242a9b6cb88ea378b211aae4077c8c1e93dfcabe}"
+BRIAR_PC_SHA256="${BRIAR_PC_SHA256:-657150c24cba1ec9fee18ab7baa1a978401eb8f7d0d7eb5657658e14d63923ed}"
 [ -f "$OUT" ] && { echo "núcleo já presente: $OUT"; exit 0; }
 mkdir -p "$(dirname "$OUT")"
 TMP="$OUT.part"

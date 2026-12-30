@@ -1401,12 +1401,66 @@ function More() {
           <button className="msg-btn ghost" data-nav onClick={() => Messages.askBattery()}>Não economizar bateria</button>
         </>
       )}
+      {isDesktop && <TpmSection />}
       <LogSection />
       <div className="msg-section">Trancar</div>
       <p className="msg-dim">{isDesktop ? 'Desliga o Tor e tranca o Bunker. Para abrir de novo, digite a senha.' : 'Desliga o Tor e tranca as mensagens. O Estoa reinicia e pede a senha na próxima vez.'}</p>
       <button className="msg-btn ghost" data-nav onClick={() => Messages.shutdown()}>Desligar e trancar</button>
       <p className="msg-dim">O botão de pânico fica na tela inicial.</p>
     </div>
+  );
+}
+
+/** PC: chave das Mensagens presa ao TPM (igual ao chip do celular). */
+function TpmSection() {
+  const [st, setSt] = useState<MsgStatus | null>(null);
+  const [ask, setAsk] = useState(false);
+  const [err, setErr] = useState('');
+  useEffect(() => {
+    Messages.status().then(setSt).catch(() => {});
+  }, []);
+  if (!st?.tpm) return null;
+  const enable = async () => {
+    setErr('');
+    try {
+      const { invoke } = await import('@tauri-apps/api/core');
+      await invoke('msg_tpm_enable');
+      setAsk(false);
+    } catch (e) {
+      setErr(errMsg(e));
+    }
+  };
+  return (
+    <>
+      <div className="msg-section">Chip de segurança (TPM)</div>
+      {st.tpm === 'on' ? (
+        <p className="msg-dim">A chave das Mensagens está presa ao TPM deste PC. Copiar o disco para outro computador não abre as conversas, nem com a senha. ✓</p>
+      ) : st.tpm === 'available' && st.tpmWanted ? (
+        <p className="msg-dim">Pedido. Na próxima vez que você digitar a senha, a chave passa para o TPM.</p>
+      ) : st.tpm === 'available' ? (
+        ask ? (
+          <>
+            <p className="msg-warn">Não tem volta. Se trocar a placa-mãe, limpar o TPM ou desligar o Intel PTT na BIOS, as Mensagens se perdem, mesmo com a senha. O Estoa tranca agora e pede a senha.</p>
+            <div className="msg-actions">
+              <button className="msg-btn" data-nav onClick={enable}>Prender ao TPM e trancar</button>
+              <button className="msg-btn ghost" data-nav onClick={() => setAsk(false)}>Cancelar</button>
+            </div>
+          </>
+        ) : (
+          <>
+            <p className="msg-dim">Este PC tem TPM. Dá para prender a chave das Mensagens a ele, como o chip do celular: quem copiar o disco não consegue abrir nem adivinhando a senha em outro computador.</p>
+            <button className="msg-btn ghost" data-nav onClick={() => setAsk(true)}>Prender a chave ao TPM</button>
+          </>
+        )
+      ) : st.tpm === 'no_tools' ? (
+        <p className="msg-dim">Este PC tem TPM, mas falta um programa. No terminal: sudo apt install tpm2-tools. Depois abra o Estoa de novo.</p>
+      ) : st.tpm === 'no_access' ? (
+        <p className="msg-dim">Este PC tem TPM, mas seu usuário não tem acesso. No terminal: sudo usermod -aG tss $USER. Depois saia e entre de novo no Linux.</p>
+      ) : (
+        <p className="msg-dim">Não achei um TPM ligado. Muitos PCs têm (Intel PTT ou AMD fTPM), desligado na BIOS. Sem TPM, a chave vem só da senha: use uma senha longa.</p>
+      )}
+      {err && <p className="msg-err">{err}</p>}
+    </>
   );
 }
 

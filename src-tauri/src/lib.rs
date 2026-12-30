@@ -105,6 +105,7 @@ pub fn run() {
             messages::msg_call,
             messages::msg_send_image,
             messages::msg_send_photo,
+            messages::msg_tpm_enable,
             messages::msg_panic,
             messages::msg_events,
             messages::msg_debug_log,
