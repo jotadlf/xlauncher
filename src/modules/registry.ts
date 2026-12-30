@@ -41,7 +41,7 @@ export const modules: EstoaModule[] = [
   },
   {
     id: 'messages',
-    title: 'Mensagens',
+    title: 'Chat Seguro',
     subtitle: 'Conversas criptografadas',
     stage: 5,
     icon: ChatIcon,

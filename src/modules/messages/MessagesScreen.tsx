@@ -3,7 +3,7 @@ import { isDesktop } from '../../platform';
 import { readErrors, clearErrors } from '../../components/errorlog';
 import { Messages, errMsg, type Contact, type Group, type GroupInvite, type GroupMember, type GroupMsg, type ImageRef, type Mailbox, type Message, type MsgStatus, type Pending, type TorPower } from '../../native/messages';
 import { imgCache, loadImage } from './images';
-import { WALLS, setWall, useWall } from './wallpaper';
+import { WALLS, canPickPhoto, pickPhoto, setWall, useWall, wallProps, type WallTarget } from './wallpaper';
 import './messages.css';
 
 /**
@@ -117,7 +117,7 @@ export function MessagesScreen({ onClose }: { onClose: () => void }) {
 
   const back = () => (view.kind === 'list' ? onClose() : setView({ kind: 'list' }));
   const title =
-    view.kind === 'chat' ? view.contact.name : view.kind === 'add' ? 'Adicionar contato' : view.kind === 'newGroup' ? 'Novo grupo' : view.kind === 'joinGroup' ? 'Entrar em grupo' : view.kind === 'mailbox' ? 'Caixa postal' : view.kind === 'more' ? 'Configurações' : 'Mensagens';
+    view.kind === 'chat' ? view.contact.name : view.kind === 'add' ? 'Adicionar contato' : view.kind === 'newGroup' ? 'Novo grupo' : view.kind === 'joinGroup' ? 'Entrar em grupo' : view.kind === 'mailbox' ? 'Caixa postal' : view.kind === 'more' ? 'Configurações' : 'Chat Seguro';
 
   if (status?.state === 'running' && view.kind === 'chat')
     return (
@@ -231,7 +231,7 @@ export function CreateAccount({ onDone }: { onDone: () => void }) {
       <input className="search" data-nav type="password" placeholder="Repita a senha" value={pw2} onChange={(e) => setPw2(e.target.value)} />
       <p className="msg-warn">
         {isDesktop
-          ? 'Essa senha abre o Bunker inteiro e é pedida de novo a cada 24 h e quando o Estoa reabre. Se esquecer, não tem como recuperar. Desinstalar o Estoa apaga as Mensagens deste PC.'
+          ? 'Essa senha abre o Bunker inteiro e é pedida de novo a cada 24 h e quando o Estoa reabre. Se esquecer, não tem como recuperar. Desinstalar o Estoa apaga o Chat Seguro deste PC.'
           : 'Essa senha abre o Bunker inteiro e é pedida de novo a cada 24 h e quando o celular reinicia. Se esquecer, não tem como recuperar. Nada sai deste celular: se ele quebrar ou o Estoa for desinstalado, tudo se perde.'}
       </p>
       {err && <p className="msg-err">{err}</p>}
@@ -415,7 +415,7 @@ function ContactList(p: { status: MsgStatus; tick: number; onOpen: (c: Contact) 
       ))}
       {pending.length > 0 && (
         <p className="msg-dim msg-small">
-          Pelo Tor, a primeira conexão pode levar alguns minutos. Deixe as Mensagens ligadas nos dois celulares, com internet.
+          Pelo Tor, a primeira conexão pode levar alguns minutos. Deixe o Chat Seguro ligado nos dois celulares, com internet.
         </p>
       )}
     </div>
@@ -497,14 +497,14 @@ function AddContact({ onDone }: { onDone: () => void }) {
       if (l === mine) return setErr('Esse é o seu próprio QR');
       return setLink(t);
     }
-    if (!t.toLowerCase().startsWith('briar://')) return setErr('Esse QR não é de um contato das Mensagens');
+    if (!t.toLowerCase().startsWith('briar://')) return setErr('Esse QR não é de um contato do Chat Seguro');
     if (t === mine) return setErr('Esse é o seu próprio QR');
     setLink(t);
   };
   const scan = async () => {
     setErr('');
     try {
-      const r = await Messages.scan({ prompt: 'Aponte para o QR das Mensagens da outra pessoa' });
+      const r = await Messages.scan({ prompt: 'Aponte para o QR do Chat Seguro da outra pessoa' });
       if (!r.text) return;
       const t = r.text.trim();
       if (t.startsWith('estoa-grupo:')) {
@@ -558,7 +558,7 @@ function AddContact({ onDone }: { onDone: () => void }) {
         <p className="msg-dim msg-small">Vale 15 minutos e serve para uma pessoa. Depois de usado, aparece outro.</p>
       ) : (
         <p className="msg-dim msg-small">
-          Peça para a outra pessoa ler este QR nas Mensagens do Estoa dela.
+          Peça para a outra pessoa ler este QR no Chat Seguro do Estoa dela.
           {waitTor && ' O QR de uma leitura só aparece quando o Tor conectar.'}
         </p>
       )}
@@ -608,7 +608,7 @@ function useWebcam() {
 }
 
 function Chat({ contact, tick, onBack }: { contact: Contact; tick: number; onBack: () => void }) {
-  const wall = useWall();
+  const wall = wallProps(useWall('chat'));
   const webcam = useWebcam();
   const [list, setList] = useState<Message[]>([]);
   const [outbox, setOutbox] = useState<Message[]>([]);
@@ -685,7 +685,7 @@ function Chat({ contact, tick, onBack }: { contact: Contact; tick: number; onBac
     Messages.contacts().then((r) => { const c = r.contacts.find((x) => x.id === contact.id); if (c) setLive(c); }).catch(() => {});
   }, [contact.id, tick]);
   return (
-    <div className={'chat wall-' + wall}>
+    <div className={'chat ' + wall.className} style={wall.style}>
       <div className="chat-head">
         <button className="chat-back" data-nav aria-label="Voltar" onClick={onBack}>‹</button>
         <Avatar name={live.name} img={live.avatar} />
@@ -912,7 +912,7 @@ function NewGroup({ onDone, onJoin }: { onDone: (g: Group | null) => void; onJoi
 }
 
 function GroupChat({ group, tick, onBack }: { group: Group; tick: number; onBack: () => void }) {
-  const wall = useWall();
+  const wall = wallProps(useWall('chat'));
   const [list, setList] = useState<GroupMsg[]>([]);
   const [members, setMembers] = useState<GroupMember[]>([]);
   const [info, setInfo] = useState({ name: group.name, mine: group.mine, dissolved: group.dissolved });
@@ -984,7 +984,7 @@ function GroupChat({ group, tick, onBack }: { group: Group; tick: number; onBack
   };
   const statusText: Record<string, string> = { SHARING: 'já está no grupo', INVITE_SENT: 'convite enviado', INVITE_RECEIVED: 'convidou você', NOT_SUPPORTED: 'versão sem grupos', ERROR: 'indisponível' };
   return (
-    <div className={'chat wall-' + wall}>
+    <div className={'chat ' + wall.className} style={wall.style}>
       <div className="chat-head">
         <button className="chat-back" data-nav aria-label="Voltar" onClick={onBack}>‹</button>
         <Avatar name={info.name} cls="group" />
@@ -1019,7 +1019,7 @@ function GroupChat({ group, tick, onBack }: { group: Group; tick: number; onBack
             <>
               <div className="msg-qr">{qr ? <img src={qr.img} alt="QR do grupo" /> : <span className="msg-dim">…</span>}</div>
               <p className="msg-dim msg-small">
-                A pessoa toca em Mensagens › 👥+ › Entrar em grupo e lê este QR. Se ela já é seu contato, entra sozinha quando os dois estiverem conectados.
+                A pessoa toca em Chat Seguro › 👥+ › Entrar em grupo e lê este QR. Se ela já é seu contato, entra sozinha quando os dois estiverem conectados.
                 Se ainda não é, ela vira contato também: leia o QR dela em 💬+ e ela entra em seguida.
               </p>
               <div className="loc-row">
@@ -1151,7 +1151,7 @@ function GroupChat({ group, tick, onBack }: { group: Group; tick: number; onBack
 function joinText(j: { state: 'sent' | 'pending'; name: string }) {
   return j.state === 'sent'
     ? `Pedido para entrar em “${j.name}” enviado. Você entra sozinho quando quem criou estiver conectado.`
-    : `Falta um passo para “${j.name}”: quem criou o grupo precisa ler o seu QR em Mensagens › 💬+. Depois você entra sozinho.`;
+    : `Falta um passo para “${j.name}”: quem criou o grupo precisa ler o seu QR em Chat Seguro › 💬+. Depois você entra sozinho.`;
 }
 
 /** Entrar em grupo pelo QR ou link, igual a adicionar contato. */
@@ -1535,22 +1535,40 @@ function TorPowerSection() {
   );
 }
 
-/** Papel de parede das conversas (fica só neste aparelho). */
-function WallPicker() {
-  const wall = useWall();
+/** Papel de parede (Chat Seguro ou tela inicial), fica só neste aparelho. */
+export function WallPicker({ target = 'chat', title = 'Papel de parede' }: { target?: WallTarget; title?: string }) {
+  const wall = useWall(target);
+  const [err, setErr] = useState('');
+  const foto = async () => {
+    setErr('');
+    try {
+      await pickPhoto(target);
+    } catch (e) {
+      setErr(errMsg(e));
+    }
+  };
   return (
     <>
-      <div className="msg-section">Papel de parede</div>
+      <div className="msg-section">{title}</div>
       <div className="wall-grid">
         {WALLS.map((w) => (
-          <button key={w.id} className={'wall-pick chat wall-' + w.id + (wall === w.id ? ' on' : '')} data-nav aria-pressed={wall === w.id} onClick={() => setWall(w.id)}>
+          <button key={w.id} className={'wall-pick wall wall-' + w.id + (wall.id === w.id ? ' on' : '')} data-nav aria-pressed={wall.id === w.id} onClick={() => setWall(w.id, target)}>
             <span className="wall-b them" />
             <span className="wall-b me" />
             <span className="wall-name">{w.name}</span>
           </button>
         ))}
+        {canPickPhoto() && (
+          <button className={'wall-pick wall-gallery ' + (wall.id === 'foto' ? 'wall wall-foto on' : '')} style={wall.id === 'foto' ? wallProps(wall).style : undefined} data-nav onClick={foto}>
+            <span className="wall-plus">{wall.id === 'foto' ? '' : '＋'}</span>
+            <span className="wall-name">{wall.id === 'foto' ? 'Sua foto (trocar)' : 'Da galeria'}</span>
+          </button>
+        )}
       </div>
-      <p className="msg-dim msg-small">Vale para todas as conversas e grupos. Fica só neste aparelho.</p>
+      {err && <p className="msg-err">{err}</p>}
+      <p className="msg-dim msg-small">
+        {target === 'chat' ? 'Vale para todas as conversas e grupos. Fica só neste aparelho; a foto sai junto no Pânico.' : 'Fica só neste aparelho. A foto é copiada para o Estoa: apagar da galeria não tira daqui.'}
+      </p>
     </>
   );
 }
@@ -1578,13 +1596,13 @@ function TpmSection() {
     <>
       <div className="msg-section">Chip de segurança (TPM)</div>
       {st.tpm === 'on' ? (
-        <p className="msg-dim">A chave das Mensagens está presa ao TPM deste PC. Copiar o disco para outro computador não abre as conversas, nem com a senha. ✓</p>
+        <p className="msg-dim">A chave do Chat Seguro está presa ao TPM deste PC. Copiar o disco para outro computador não abre as conversas, nem com a senha. ✓</p>
       ) : st.tpm === 'available' && st.tpmWanted ? (
         <p className="msg-dim">Pedido. Na próxima vez que você digitar a senha, a chave passa para o TPM.</p>
       ) : st.tpm === 'available' ? (
         ask ? (
           <>
-            <p className="msg-warn">Não tem volta. Se trocar a placa-mãe, limpar o TPM ou desligar o Intel PTT na BIOS, as Mensagens se perdem, mesmo com a senha. O Estoa tranca agora e pede a senha.</p>
+            <p className="msg-warn">Não tem volta. Se trocar a placa-mãe, limpar o TPM ou desligar o Intel PTT na BIOS, o Chat Seguro se perde, mesmo com a senha. O Estoa tranca agora e pede a senha.</p>
             <div className="msg-actions">
               <button className="msg-btn" data-nav onClick={enable}>Prender ao TPM e trancar</button>
               <button className="msg-btn ghost" data-nav onClick={() => setAsk(false)}>Cancelar</button>
@@ -1592,7 +1610,7 @@ function TpmSection() {
           </>
         ) : (
           <>
-            <p className="msg-dim">Este PC tem TPM. Dá para prender a chave das Mensagens a ele, como o chip do celular: quem copiar o disco não consegue abrir nem adivinhando a senha em outro computador.</p>
+            <p className="msg-dim">Este PC tem TPM. Dá para prender a chave do Chat Seguro a ele, como o chip do celular: quem copiar o disco não consegue abrir nem adivinhando a senha em outro computador.</p>
             <button className="msg-btn ghost" data-nav onClick={() => setAsk(true)}>Prender a chave ao TPM</button>
           </>
         )

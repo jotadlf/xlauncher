@@ -15,7 +15,7 @@ android {
         minSdkVersion rootProject.ext.minSdkVersion
         // CI define o número do build; local fica 1
         versionCode = Integer.parseInt(System.getenv("ESTOA_VERSION_CODE") ?: "1")
-        versionName = "0.1." + (System.getenv("ESTOA_VERSION_CODE") ?: "0")
+        versionName = System.getenv("ESTOA_VERSION_NAME") ?: ("0.2.0-dev" + (System.getenv("ESTOA_VERSION_CODE") ?: "0"))
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         // Só arm64 (Redmi Note 11 e afins): o Tor do Briar vem para todas
         // as arquiteturas e deixaria o APK bem maior.

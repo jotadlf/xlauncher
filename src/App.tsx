@@ -13,6 +13,8 @@ import { HomeScreen, estoaItem } from './home/HomeScreen';
 import { addToHome, getLayout, sendToDrawer, withLayout, type HomeLayout } from './home/layout';
 import { PanicSheet } from './components/PanicSheet';
 import { EnergySheet } from './components/EnergySheet';
+import { WallPicker } from './modules/messages/MessagesScreen';
+import { Messages } from './native/messages';
 import './home/home.css';
 
 type Overlay =
@@ -20,6 +22,7 @@ type Overlay =
   | { kind: 'all' }
   | { kind: 'menu'; app: AppEntry }
   | { kind: 'settings' }
+  | { kind: 'wall' }
   | { kind: 'panic' }
   | { kind: 'energy' }
   | { kind: 'module'; mod: EstoaModule };
@@ -185,6 +188,14 @@ export default function App() {
 
       {overlay.kind === 'panic' && <PanicSheet onClose={close} />}
       {overlay.kind === 'energy' && <EnergySheet onClose={close} />}
+      {overlay.kind === 'wall' && (
+        <Sheet title="Papel de parede" onClose={close}>
+          <div className="msg-form sheet-pad">
+            <WallPicker target="home" title="Tela inicial" />
+            <WallPicker target="chat" title="Chat Seguro" />
+          </div>
+        </Sheet>
+      )}
 
       {overlay.kind === 'settings' && (
         <Sheet title="Opções" onClose={close}>
@@ -192,7 +203,9 @@ export default function App() {
             {isHome ? 'Estoa já é a tela inicial' : 'Usar o Estoa como tela inicial'}
           </SheetItem>
           <SheetItem onClick={() => { refresh(); close(); }}>Reler apps</SheetItem>
+          <SheetItem onClick={() => setOverlay({ kind: 'wall' })}>Papel de parede</SheetItem>
           <SheetItem onClick={() => setOverlay({ kind: 'energy' })}>Bateria e calor</SheetItem>
+          <SecurityItems />
           {!!prefs.drawerOrder?.length && (
             <SheetItem muted onClick={() => { update((p) => ({ ...p, drawerOrder: [] })); close(); }}>
               Gaveta em ordem alfabética
@@ -202,5 +215,31 @@ export default function App() {
         </Sheet>
       )}
     </div>
+  );
+}
+
+/** Opções de segurança do Estoa (celular): print e senha ao voltar. */
+function SecurityItems() {
+  const [print, setPrint] = useState<boolean | null>(null);
+  const [relock, setRelock] = useState<boolean | null>(null);
+  useEffect(() => {
+    Launcher.printOptions?.().then((r) => setPrint(r.block)).catch(() => {});
+    Messages.lockOptions?.().then((r) => setRelock(r.relockOnLeave)).catch(() => {});
+  }, []);
+  return (
+    <>
+      {print !== null && (
+        <SheetItem onClick={() => Launcher.printOptions!({ block: !print }).then((r) => setPrint(r.block)).catch(() => {})}>
+          Bloquear print no Estoa: {print ? 'ligado' : 'desligado'}
+          <span className="sheet-sub">O Chat Seguro bloqueia sempre.</span>
+        </SheetItem>
+      )}
+      {relock !== null && (
+        <SheetItem onClick={() => Messages.lockOptions!({ relockOnLeave: !relock }).then((r) => setRelock(r.relockOnLeave)).catch(() => {})}>
+          Pedir a senha ao voltar ao Estoa: {relock ? 'ligado' : 'desligado'}
+          <span className="sheet-sub">Depois de 1 minuto fora, os módulos do Bunker pedem a senha. O Chat Seguro continua recebendo.</span>
+        </SheetItem>
+      )}
+    </>
   );
 }

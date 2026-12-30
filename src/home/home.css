@@ -10,7 +10,7 @@
 .home-scroll { flex: 1; overflow-y: auto; scrollbar-width: none; }
 .home-section { margin-bottom: 22px; }
 .home-section-title { font-size: 12px; font-weight: 600; letter-spacing: 1.2px; text-transform: uppercase; color: var(--dimmer); margin: 0 4px 12px; }
-.home-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 18px 8px; }
+.home-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 18px 8px; align-items: start; }
 .home-hint { color: var(--dim); font-size: 13px; line-height: 1.5; padding: 0 4px; }
 
 .home-app { display: flex; flex-direction: column; align-items: center; gap: 7px; padding: 4px 0; border-radius: 14px; }
@@ -43,6 +43,7 @@
   .home { padding-top: 14px; }
   .home .clock { margin-bottom: 12px; }
   .home-grid { grid-template-columns: repeat(auto-fill, minmax(76px, 1fr)); }
+  .home-grid > * { min-width: 0; }
 }
 .shell-home { height: 100%; }
 
@@ -73,3 +74,12 @@ body.sorting-active { touch-action: none; }
 .home-dragging .dock { outline: 1px dashed var(--dimmer); }
 .dock .tile-label { color: var(--dim); }
 .tile-estoa .app-icon { width: 56px; height: 56px; }
+
+/* Grade alinhada (0.2.0): colunas iguais mesmo com nomes longos; app e módulo do mesmo tamanho */
+.home-grid > *, .dock > * { min-width: 0; width: 100%; }
+.home .tile, .home .home-app { padding: 4px 0; gap: 7px; border-radius: 14px; }
+.home .tile-icon, .home .app-icon, .home .tile-estoa .app-icon { width: 58px; height: 58px; }
+.home .tile-label, .home .home-app-label { font-size: 12px; line-height: 15px; height: 15px; max-width: 100%; padding: 0 2px; }
+/* Papel de parede da tela inicial (o "Estoa" é o fundo de sempre) */
+.home.wall.wall-estoa { background: radial-gradient(120% 70% at 50% 0%, #1a1d26 0%, var(--bg) 60%); }
+.home.wall .home-app-label, .home.wall .tile-label { text-shadow: 0 1px 3px rgba(0, 0, 0, 0.7); }

@@ -186,22 +186,22 @@
   background: linear-gradient(to top, rgba(10,11,14,0.92) 65%, transparent); }
 
 /* Papéis de parede (só CSS, offline) */
-.chat.wall-estoa { background: radial-gradient(circle at 20% 10%, rgba(124,196,255,0.06), transparent 40%),
+.wall.wall-estoa { background: radial-gradient(circle at 20% 10%, rgba(124,196,255,0.06), transparent 40%),
   radial-gradient(circle at 80% 70%, rgba(111,220,140,0.05), transparent 45%), #0e1014; }
-.chat.wall-liso { background: #0d0e11; }
-.chat.wall-noite { background: radial-gradient(circle at 15% 12%, rgba(255,255,255,0.5) 0 1px, transparent 1.5px) 0 0 / 90px 90px,
+.wall.wall-liso { background: #0d0e11; }
+.wall.wall-noite { background: radial-gradient(circle at 15% 12%, rgba(255,255,255,0.5) 0 1px, transparent 1.5px) 0 0 / 90px 90px,
   radial-gradient(circle at 60% 55%, rgba(255,255,255,0.35) 0 1px, transparent 1.5px) 0 0 / 130px 130px,
   linear-gradient(180deg, #0b1433 0%, #101a3d 55%, #1a1838 100%); }
-.chat.wall-mata { background: radial-gradient(ellipse at 30% 0%, rgba(111,220,140,0.14), transparent 55%),
+.wall.wall-mata { background: radial-gradient(ellipse at 30% 0%, rgba(111,220,140,0.14), transparent 55%),
   linear-gradient(170deg, #0c1a14 0%, #0f2219 50%, #0a1410 100%); }
-.chat.wall-terra { background: radial-gradient(ellipse at 80% 10%, rgba(242,170,90,0.16), transparent 50%),
+.wall.wall-terra { background: radial-gradient(ellipse at 80% 10%, rgba(242,170,90,0.16), transparent 50%),
   linear-gradient(165deg, #1d140d 0%, #23180f 55%, #150f0a 100%); }
-.chat.wall-cerrado { background: radial-gradient(ellipse at 50% 120%, rgba(255,150,70,0.22), transparent 60%),
+.wall.wall-cerrado { background: radial-gradient(ellipse at 50% 120%, rgba(255,150,70,0.22), transparent 60%),
   linear-gradient(180deg, #1b1630 0%, #2a1c2e 50%, #3a2420 100%); }
-.chat.wall-pontos { background: radial-gradient(rgba(255,255,255,0.07) 1.2px, transparent 1.6px) 0 0 / 18px 18px, #101217; }
-.chat.wall-grade { background: linear-gradient(rgba(124,196,255,0.06) 1px, transparent 1px) 0 0 / 26px 26px,
+.wall.wall-pontos { background: radial-gradient(rgba(255,255,255,0.07) 1.2px, transparent 1.6px) 0 0 / 18px 18px, #101217; }
+.wall.wall-grade { background: linear-gradient(rgba(124,196,255,0.06) 1px, transparent 1px) 0 0 / 26px 26px,
   linear-gradient(90deg, rgba(124,196,255,0.06) 1px, transparent 1px) 0 0 / 26px 26px, #0e1116; }
-.chat.wall-ondas { background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='40'%3E%3Cpath d='M0 20 Q30 4 60 20 T120 20' fill='none' stroke='rgba(124,196,255,0.08)' stroke-width='2'/%3E%3C/svg%3E") 0 0 / 120px 40px, #0d1218; }
+.wall.wall-ondas { background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='40'%3E%3Cpath d='M0 20 Q30 4 60 20 T120 20' fill='none' stroke='rgba(124,196,255,0.08)' stroke-width='2'/%3E%3C/svg%3E") 0 0 / 120px 40px, #0d1218; }
 
 /* Escolha na engrenagem */
 .wall-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(92px, 1fr)); gap: 10px; }
@@ -210,4 +210,8 @@
 .wall-pick.on { border-color: var(--accent); }
 .wall-b { display: block; height: 14px; border-radius: 8px; background: #1e2129; width: 62%; }
 .wall-b.me { background: #24507a; align-self: flex-end; width: 50%; }
+.wall.wall-foto { background: linear-gradient(rgba(0,0,0,0.25), rgba(0,0,0,0.25)), var(--wall-img) center / cover no-repeat, #0e1014; }
+.wall-gallery { background: var(--card); border: 2px dashed var(--card-hi); align-items: center; }
+.wall-gallery.on { border-style: solid; }
+.wall-plus { font-size: 30px; color: var(--accent); line-height: 1; margin-bottom: 14px; }
 .wall-name { position: absolute; left: 0; right: 0; bottom: 0; padding: 4px 6px; font-size: 12px; background: rgba(0,0,0,0.45); color: #fff; text-align: center; }
