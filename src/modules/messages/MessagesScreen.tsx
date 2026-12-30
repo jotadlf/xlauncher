@@ -461,11 +461,11 @@ function AddContact({ onDone }: { onDone: () => void }) {
           retry = setTimeout(() => setReload((n) => n + 1), Math.max(30_000, inv.until - Date.now() - 50_000));
         } catch (e) {
           if (!live) return;
-          // Sem Tor ainda (ou no PC): QR de dois lados, como antes
+          // Sem Tor ainda: QR de dois lados, como antes, e tenta de novo
           setSingle(false);
-          setWaitTor(isDesktop ? '' : errMsg(e));
+          setWaitTor(errMsg(e));
           setQr((await Messages.qr({ text: p.link })).dataUrl);
-          if (!isDesktop) retry = setTimeout(() => setReload((n) => n + 1), 10_000);
+          retry = setTimeout(() => setReload((n) => n + 1), 10_000);
         }
       } catch (e) {
         if (live) setErr(errMsg(e));
@@ -493,8 +493,7 @@ function AddContact({ onDone }: { onDone: () => void }) {
       const l = inviteLink(t);
       if (!l) return setErr('Convite inválido');
       if (l === mine) return setErr('Esse é o seu próprio QR');
-      // No PC o núcleo ainda não responde o convite único: usa só o link
-      return setLink(isDesktop ? l : t);
+      return setLink(t);
     }
     if (!t.toLowerCase().startsWith('briar://')) return setErr('Esse QR não é de um contato das Mensagens');
     if (t === mine) return setErr('Esse é o seu próprio QR');
@@ -543,7 +542,11 @@ function AddContact({ onDone }: { onDone: () => void }) {
   return (
     <div className="msg-body msg-form">
       <p className="msg-dim">
-        {single ? 'Só um celular precisa ler. A outra pessoa lê este QR e vocês dois viram contato.' : 'Os dois celulares fazem isto: um mostra o QR, o outro lê. Depois trocam.'}
+        {single
+          ? `Só um precisa ler. A outra pessoa lê este QR e vocês dois viram contato.`
+          : isDesktop
+            ? 'Os dois fazem isto: um mostra o QR, o outro lê. Depois trocam.'
+            : 'Os dois celulares fazem isto: um mostra o QR, o outro lê. Depois trocam.'}
       </p>
       <div className="msg-section">{single ? 'Seu QR' : '1. Seu QR'}</div>
       <div className="msg-qr">{qr ? <img src={qr} alt="QR do seu convite" /> : <span className="msg-dim">…</span>}</div>

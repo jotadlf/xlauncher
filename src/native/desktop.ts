@@ -92,7 +92,7 @@ export const desktopLibrary: LibraryBackend = {
  * GPS nem caixa postal.
  */
 function makeDesktopMessages(): MessagesPlugin {
-  type Ev = { what: string; contactId?: number; state?: string; group?: string };
+  type Ev = { what: string; contactId?: number; state?: string; group?: string; used?: string };
   const listeners = new Set<(ev: Ev) => void>();
   const fire = (ev: Ev) => listeners.forEach((l) => l(ev));
   let ws: WebSocket | null = null;
@@ -109,10 +109,10 @@ function makeDesktopMessages(): MessagesPlugin {
       ws.onopen = () => ws?.send(e.token);
       ws.onmessage = (m) => {
         try {
-          const d = JSON.parse(String(m.data)) as { name?: string; data?: { what?: string; contactId?: number; group?: string } };
+          const d = JSON.parse(String(m.data)) as { name?: string; data?: { what?: string; contactId?: number; group?: string; used?: string } };
           const n = d.name ?? '';
           // Avisos das Mensagens do Estoa (mesmos nomes do Android); os do núcleo só servem de reforço
-          if (n === 'EstoaChanged' && d.data?.what) fire({ what: d.data.what, contactId: d.data.contactId, group: d.data.group });
+          if (n === 'EstoaChanged' && d.data?.what) fire({ what: d.data.what, contactId: d.data.contactId, group: d.data.group, used: d.data.used });
           else if (/MessagesSent|MessagesAcked/.test(n)) fire({ what: 'sent', contactId: d.data?.contactId });
         } catch {
           /* ignora */
@@ -153,8 +153,7 @@ function makeDesktopMessages(): MessagesPlugin {
     profile: () => call('profile'),
     contacts: () => call('contacts'),
     addContact: (o) => call('addContact', { link: o.link, alias: o.alias }),
-    // PC: ainda não (o núcleo do PC ganha depois); a tela usa o QR de dois lados
-    invite: () => Promise.reject(new Error('Convite único ainda não chegou ao PC')),
+    invite: () => call('invite'),
     removePending: (o) => call('removePending', { id: o.id }),
     removeContact: (o) => call('removeContact', { id: o.id }),
     clearChat: (o) => call('clearChat', { id: o.id }),

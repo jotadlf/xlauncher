@@ -175,6 +175,7 @@ public final class EstoaEngine implements EventListener {
 	private final Clock clock;
 	private final C c = new C();
 	private final Executor worker = Executors.newSingleThreadExecutor();
+	private final EstoaInvite oneInvite;
 
 	@Inject
 	public EstoaEngine(IdentityManager identityManager, ContactManager contactManager,
@@ -185,7 +186,8 @@ public final class EstoaEngine implements EventListener {
 			PrivateGroupManager privateGroupManager, PrivateGroupFactory privateGroupFactory,
 			GroupMessageFactory groupMessageFactory, GroupInvitationManager groupInvitationManager,
 			GroupInvitationFactory groupInvitationFactory, SettingsManager settingsManager, PluginManager pluginManager,
-			WebSocketController webSocketController, ObjectMapper mapper, Clock clock, EventBus eventBus) {
+			WebSocketController webSocketController, ObjectMapper mapper, Clock clock, EventBus eventBus,
+			javax.net.SocketFactory torSocketFactory) {
 		this.identityManager = identityManager;
 		this.contactManager = contactManager;
 		this.conversationManager = conversationManager;
@@ -206,6 +208,34 @@ public final class EstoaEngine implements EventListener {
 		this.webSocketController = webSocketController;
 		this.mapper = mapper;
 		this.clock = clock;
+		this.oneInvite = new EstoaInvite(pluginManager, torSocketFactory, mapper, new EstoaInvite.Host() {
+			@Override
+			public void addFromInvite(String link, String name) throws Exception {
+				addInvited(link, name);
+			}
+
+			@Override
+			public String myLink() throws Exception {
+				return contactManager.getHandshakeLink();
+			}
+
+			@Override
+			public String myName() {
+				try {
+					return identityManager.getLocalAuthor().getName();
+				} catch (Throwable t) {
+					return "";
+				}
+			}
+
+			@Override
+			public void inviteChanged(String used) {
+				JSObject d = new JSObject();
+				if (used != null) d.put("used", used);
+				changed("invite", d);
+				changed("contacts");
+			}
+		});
 		eventBus.addListener(this);
 	}
 
@@ -244,6 +274,7 @@ public final class EstoaEngine implements EventListener {
 			case "profile": return profile();
 			case "contacts": return contacts();
 			case "addContact": addContact(str(a, "link"), str(a, "alias")); return ok();
+			case "invite": return invite();
 			case "removePending": removePending(str(a, "id")); return ok();
 			case "removeContact": removeContact(num(a, "id")); return ok();
 			case "renameContact": renameContact(num(a, "id"), a.hasNonNull("alias") ? a.get("alias").asText() : null); return ok();
@@ -438,6 +469,8 @@ public final class EstoaEngine implements EventListener {
 			JSObject o = new JSObject();
 			o.put("id", b64(p.getFirst().getId().getBytes()));
 			o.put("alias", p.getFirst().getAlias());
+			String inv = oneInvite.stateFor(b64(p.getFirst().getId().getBytes()));
+			if (inv != null) o.put("invite", inv);
 			o.put("state", p.getSecond().name());
 			o.put("time", p.getFirst().getTimestamp());
 			pending.put(o);
@@ -448,13 +481,50 @@ public final class EstoaEngine implements EventListener {
 		return r;
 	}
 
+	/** O QR do convite único que vale agora (o meu). */
+	public JSObject invite() throws Exception {
+		ObjectNode n = oneInvite.current();
+		JSObject o = new JSObject();
+		o.put("code", n.path("code").asText());
+		o.put("until", n.path("until").asLong());
+		return o;
+	}
+
+	/** Quem leu o meu convite único: o código já conferiu. Se já é contato, tudo bem. */
+	private void addInvited(String link, String name) throws Exception {
+		String a = EstoaRules.cleanName(name);
+		if (a.length() > 50) a = a.substring(0, 50);
+		if (a.isEmpty()) a = "Contato";
+		if (link == null || !link.trim().toLowerCase().startsWith("briar://")) throw new Exception("Link inválido");
+		try {
+			addContact(link, a);
+		} catch (Exception e) {
+			String m = e.getMessage();
+			if ("Essa pessoa já é contato".equals(m) || "Esse link já está esperando".equals(m)) return;
+			throw e;
+		}
+		changed("contacts");
+	}
+
 	public void addContact(String link, String alias) throws Exception {
 		String own = c.contactManager().getHandshakeLink();
+		EstoaInvite.Parsed inv = null;
+		if (EstoaInvite.isInvite(link)) {
+			inv = oneInvite.parse(link);
+			link = inv.link;
+		}
 		if (link.trim().equals(own)) throw new Exception("Esse é o seu próprio link");
 		try {
 			String a = EstoaRules.cleanName(alias);
 			if (a.isEmpty()) throw new Exception("Dê um nome");
-			c.contactManager().addPendingContact(link.trim(), a);
+			PendingContact pc;
+			try {
+				pc = c.contactManager().addPendingContact(link.trim(), a);
+			} catch (PendingContactExistsException e) {
+				if (inv == null) throw e;
+				pc = e.getPendingContact();
+			}
+			if (inv != null) oneInvite.sendBack(inv, b64(pc.getId().getBytes()));
 		} catch (UnsupportedVersionException e) {
 			throw new Exception("Link de uma versão que o Estoa não conhece");
 		} catch (FormatException e) {
@@ -469,6 +539,7 @@ public final class EstoaEngine implements EventListener {
 	}
 
 	public void removePending(String id) throws Exception {
+		oneInvite.forget(id);
 		c.contactManager().removePendingContact(new PendingContactId(unb64(id)));
 	}
 
