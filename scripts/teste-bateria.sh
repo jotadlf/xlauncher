@@ -92,6 +92,11 @@ APPUSER=$(adb shell "stat -c %U /data/data/$PKG" | tr -d '\r')
 log "  usuário do app: $APPUSER"
 log "  Mensagens: $(cdp 'await M("createAccount",{name:"Teste",password:"ab12!@"}); for (let i=0;i<150;i++){const s=await M("status"); if(s.state==="running") return "ligada em "+i+" s"; await new Promise(r=>setTimeout(r,1000));} return JSON.stringify(await M("status"))')"
 log "  Arquivos: $(cdp 'const S=(m,o={})=>window.Capacitor.nativePromise("Sync",m,o); await S("setEnabled",{value:true}); for(let i=0;i<60;i++){const x=await S("info"); if(x.running) return "ligado em "+i+" s"; await new Promise(r=>setTimeout(r,1000));} return JSON.stringify(await S("info"))')"
+sleep 20
+log "  motor do Syncthing agora: $(cdp 'const x=await window.Capacitor.nativePromise("Sync","info",{}); return "rodando="+x.running')"
+log "  registro do Syncthing (fim):"
+adb shell run-as $PKG tail -n 12 files/syncthing/estoa-syncthing.log 2>&1 | cut -c1-160 | sed 's/^/    /' | tee -a "$R"
+adb shell ps -A -o USER,PID,NAME | grep -E "$APPUSER" | sed 's/^/    proc: /' | tee -a "$R"
 if [ "$MODO" = economico ]; then
   log "  opções: $(cdp 'const a=await M("setTorPower",{onlyCharging:true}); await window.Capacitor.nativePromise("Sync","setChargingOnly",{value:true}); return "Tor só na tomada="+a.onlyCharging+", Arquivos só na tomada=true"')"
 fi
