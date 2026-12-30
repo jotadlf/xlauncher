@@ -4,6 +4,7 @@ import android.app.NotificationChannel;
 import android.app.NotificationManager;
 import android.app.PendingIntent;
 import android.content.Context;
+import android.content.SharedPreferences;
 import android.content.Intent;
 import android.os.Build;
 import android.util.Base64;
@@ -62,6 +63,7 @@ import org.briarproject.bramble.api.mailbox.event.OwnMailboxConnectionStatusEven
 import org.briarproject.bramble.api.plugin.LanTcpConstants;
 import org.briarproject.bramble.api.plugin.Plugin;
 import org.briarproject.bramble.api.plugin.TorConstants;
+import org.briarproject.bramble.api.settings.Settings;
 import org.briarproject.bramble.api.plugin.event.ContactConnectedEvent;
 import org.briarproject.bramble.api.plugin.event.ContactDisconnectedEvent;
 import org.briarproject.bramble.api.plugin.event.TransportStateEvent;
@@ -248,6 +250,8 @@ public final class MessagesEngine implements EventListener {
 		o.put("lifecycle", c.lifecycleManager().getLifecycleState().name());
 		if ("running".equals(state())) {
 			o.put("tor", pluginState(TorConstants.ID));
+			Plugin tp = c.pluginManager().getPlugin(TorConstants.ID);
+			if (tp != null && tp.getState() == Plugin.State.DISABLED) o.put("torReasons", tp.getReasonsDisabled());
 			o.put("wifi", pluginState(LanTcpConstants.ID));
 		}
 		return o;
@@ -422,12 +426,60 @@ public final class MessagesEngine implements EventListener {
 			if (c.lifecycleManager().getLifecycleState() == LifecycleState.RUNNING) {
 				scheduleRelock();
 				sealOldPrefs();
+				applyTorPower();
 				location.resume();
 			}
 		} else {
 			error = "Falha ao ligar: " + r.name();
 		}
 		starting = false;
+		changed("state");
+	}
+
+	// ---------- Bateria: quando o Tor fica de pé ----------
+	//
+	// Enquanto o Tor está ligado, o núcleo do Briar segura o celular acordado
+	// (trava de energia parcial), para ninguém ficar sem receber. É o maior gasto
+	// de bateria do Estoa. As duas opções são as mesmas do app Briar
+	// (Configurações > Conexões): com o Tor em pausa, o Wi-Fi local segue, e o
+	// que os contatos mandarem pela internet espera no celular deles até o Tor voltar.
+
+	private SharedPreferences powerPrefs() {
+		return app.getSharedPreferences("estoa.energia", Context.MODE_PRIVATE);
+	}
+
+	/** { mobile: usar dados móveis, onlyCharging: só na tomada, charging: está na tomada agora } */
+	public JSObject torPower() {
+		SharedPreferences p = powerPrefs();
+		JSObject o = new JSObject();
+		o.put("mobile", p.getBoolean("torMobile", TorConstants.DEFAULT_PREF_TOR_MOBILE));
+		o.put("onlyCharging", p.getBoolean("torOnlyCharging", TorConstants.DEFAULT_PREF_TOR_ONLY_WHEN_CHARGING));
+		Intent b = app.registerReceiver(null, new android.content.IntentFilter(Intent.ACTION_BATTERY_CHANGED));
+		o.put("charging", b != null && b.getIntExtra(android.os.BatteryManager.EXTRA_PLUGGED, 0) != 0);
+		return o;
+	}
+
+	public void setTorPower(@Nullable Boolean mobile, @Nullable Boolean onlyCharging) {
+		SharedPreferences.Editor e = powerPrefs().edit();
+		if (mobile != null) e.putBoolean("torMobile", mobile);
+		if (onlyCharging != null) e.putBoolean("torOnlyCharging", onlyCharging);
+		e.apply();
+		worker.execute(this::applyTorPower);
+	}
+
+	/** Grava nas configurações do Briar; o Tor se ajusta sozinho (SettingsUpdatedEvent). */
+	private void applyTorPower() {
+		if (c.lifecycleManager().getLifecycleState() != LifecycleState.RUNNING) return;
+		SharedPreferences p = powerPrefs();
+		Settings s = new Settings();
+		s.putBoolean(TorConstants.PREF_TOR_MOBILE, p.getBoolean("torMobile", TorConstants.DEFAULT_PREF_TOR_MOBILE));
+		s.putBoolean(TorConstants.PREF_TOR_ONLY_WHEN_CHARGING,
+				p.getBoolean("torOnlyCharging", TorConstants.DEFAULT_PREF_TOR_ONLY_WHEN_CHARGING));
+		try {
+			c.settingsManager().mergeSettings(s, TorConstants.ID.getString());
+		} catch (Throwable t) {
+			CrashLog.log("Bateria: não gravei a opção do Tor: " + t);
+		}
 		changed("state");
 	}
 

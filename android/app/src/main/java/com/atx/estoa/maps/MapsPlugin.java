@@ -56,6 +56,8 @@ public class MapsPlugin extends Plugin {
     private final Object lock = new Object();
     private final java.util.Map<String, FileChannel> channels = new java.util.HashMap<>();
     private LocationListener locListener;
+    /** GPS desligado porque o Estoa saiu da tela; volta sozinho ao voltar. */
+    private boolean gpsPausedByStop = false;
 
     /** Pasta onde os novos mapas vão (celular ou cartão, ver Storage). */
     private File dir() {
@@ -570,8 +572,7 @@ public class MapsPlugin extends Plugin {
         boolean gps = lm.isProviderEnabled(LocationManager.GPS_PROVIDER);
         boolean net = lm.isProviderEnabled(LocationManager.NETWORK_PROVIDER);
         try {
-            if (gps) lm.requestLocationUpdates(LocationManager.GPS_PROVIDER, 1000, 0, locListener, Looper.getMainLooper());
-            if (net) lm.requestLocationUpdates(LocationManager.NETWORK_PROVIDER, 3000, 0, locListener, Looper.getMainLooper());
+            requestUpdates(lm, gps, net);
             Location best = null;
             for (String p : lm.getProviders(true)) {
                 Location l = lm.getLastKnownLocation(p);
@@ -588,10 +589,44 @@ public class MapsPlugin extends Plugin {
         call.resolve(r);
     }
 
+    @SuppressWarnings("MissingPermission")
+    private void requestUpdates(LocationManager lm, boolean gps, boolean net) {
+        if (gps) lm.requestLocationUpdates(LocationManager.GPS_PROVIDER, 1000, 0, locListener, Looper.getMainLooper());
+        if (net) lm.requestLocationUpdates(LocationManager.NETWORK_PROVIDER, 3000, 0, locListener, Looper.getMainLooper());
+    }
+
     private void stopUpdates(LocationManager lm) {
+        gpsPausedByStop = false;
         if (locListener != null) {
             lm.removeUpdates(locListener);
             locListener = null;
+        }
+    }
+
+    /**
+     * Bateria: com a tela apagada ou outro app na frente, o mapa não aparece,
+     * então o GPS (1 vez por segundo) não precisa ficar ligado. Antes ele seguia
+     * ligado até voltar ao Mapa. A localização compartilhada com contatos é
+     * outra coisa (Mensagens) e continua.
+     */
+    @Override
+    protected void handleOnStop() {
+        if (locListener == null) return;
+        LocationManager lm = (LocationManager) getContext().getSystemService(Context.LOCATION_SERVICE);
+        lm.removeUpdates(locListener);
+        gpsPausedByStop = true;
+    }
+
+    @Override
+    protected void handleOnStart() {
+        if (!gpsPausedByStop || locListener == null) return;
+        gpsPausedByStop = false;
+        LocationManager lm = (LocationManager) getContext().getSystemService(Context.LOCATION_SERVICE);
+        try {
+            requestUpdates(lm, lm.isProviderEnabled(LocationManager.GPS_PROVIDER),
+                    lm.isProviderEnabled(LocationManager.NETWORK_PROVIDER));
+        } catch (Exception ignored) {
+            // permissão tirada com o Estoa fora da tela: o Mapa pede de novo
         }
     }
 

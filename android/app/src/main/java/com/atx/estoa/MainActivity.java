@@ -43,6 +43,33 @@ public class MainActivity extends BridgeActivity {
         }
     }
 
+    /**
+     * Bateria: com o Estoa fora da tela (tela apagada ou outro app na frente) a
+     * interface não precisa rodar. O Capacitor não pausa o WebView sozinho, então
+     * os relógios do JavaScript (consultas a cada 1 a 5 s) seguiam rodando com a
+     * tela apagada. Tudo que precisa rodar em segundo plano (Syncthing, Tor e
+     * Briar, notificações, localização compartilhada) é nativo e não para.
+     */
+    @Override
+    public void onStart() {
+        super.onStart();
+        WebView w = getBridge() != null ? getBridge().getWebView() : null;
+        if (w != null) {
+            w.onResume();
+            w.resumeTimers();
+        }
+    }
+
+    @Override
+    public void onStop() {
+        WebView w = getBridge() != null ? getBridge().getWebView() : null;
+        if (w != null) {
+            w.pauseTimers();
+            w.onPause();
+        }
+        super.onStop();
+    }
+
     /** Botão Início apertado com o Estoa já aberto: avisa a interface para voltar ao começo. */
     @Override
     protected void onNewIntent(Intent intent) {
