@@ -59,8 +59,8 @@ Depois: Configurações > Apps > Apps padrão > Tela inicial > Estoa (ou engrena
 
 ## Mensagens: convite único e tela (Android)
 
-- **Convite único** (`OneInvite.java`): o QR leva o link do Briar, um endereço `.onion` temporário e um código de uso único. Quem lê adiciona o link e manda o seu de volta pelo Tor para esse endereço; com o código certo, o outro lado adiciona sozinho. Vale 15 min, serve uma vez, 5 códigos errados fecham. Sem Tor conectado, a tela volta ao QR de dois lados. O texto `briar://` continua servindo para o app Briar. PC ainda lê o convite só como link (os dois lados leem).
-- **Sem print**: `FLAG_SECURE` no Estoa inteiro (tela inicial, módulos, gravação de tela, miniatura nos Recentes). Apps abertos por cima não são afetados.
+- **Convite único** (`OneInvite.java`): o QR leva o link do Briar, um endereço `.onion` temporário e um código de uso único. Quem lê adiciona o link e manda o seu de volta pelo Tor para esse endereço; com o código certo, o outro lado adiciona sozinho. Vale 15 min, serve uma vez, 5 códigos errados fecham. Sem Tor conectado, a tela volta ao QR de dois lados. O texto `briar://` continua servindo para o app Briar. No PC, o núcleo (`pc/briar-estoa/EstoaInvite.java`, cópia do `OneInvite`) faz o mesmo: gera e lê o convite único.
+- **Sem print**: `FLAG_SECURE` no Estoa inteiro (tela inicial, módulos, gravação de tela, miniatura nos Recentes). Apps abertos por cima não são afetados. No PC, a janela pede proteção de conteúdo (`contentProtected`), que só vale no Windows e no macOS; no Linux não há como bloquear.
 - **Papel de parede** das conversas na engrenagem (só CSS, fica no aparelho).
 
 ## Rotas offline (Mapa, Android)
