@@ -106,6 +106,7 @@ sleep 5
 # espera o Tor conectar (até 3 min), para medir com tudo de pé
 log "  Tor: $(cdp 'for(let i=0;i<180;i++){const s=await M("status"); if(s.tor==="ACTIVE") return "conectado em "+i+" s"; await new Promise(r=>setTimeout(r,1000));} const s=await M("status"); return "estado "+s.tor')"
 adb exec-out screencap -p > "$OUT/$NOME-tela.png"
+log "  medidor Bateria e calor: $(cdp 'try{const e=await window.Capacitor.nativePromise("Launcher","energy",{}); await window.Capacitor.nativePromise("Launcher","setTela60",{value:true}); const e2=await window.Capacitor.nativePromise("Launcher","energy",{}); return "temp="+e.tempC+" hz="+e.hz+" -> com 60 Hz: hz="+e2.hz+" tela60="+e2.tela60+"; processos: "+e.procs.map(p=>p.name).join(",")}catch(x){return "sem medidor ("+x.message+")"}')"
 
 adb shell dumpsys battery unplug
 sleep 10
