@@ -2,7 +2,7 @@
  * Arrumação da tela inicial: todo ícone é um item igual, em uma de duas
  * listas (grade de cima ou barra de baixo) ou fora delas (fica só na gaveta).
  *
- * Ids: "m:<módulo>" (Bunker), "s:<botão>" (Jogos, Apps, Opções, Pânico),
+ * Ids: "m:<módulo>" (Bunker), "s:<botão>" (Apps, Opções, Pânico),
  * "a:<pacote>" (app do Android).
  */
 import type { Prefs } from '../store';
@@ -15,7 +15,7 @@ export interface HomeLayout {
 }
 
 export type ListName = 'top' | 'dock';
-export const SYS = ['games', 'apps', 'settings', 'panic'] as const;
+export const SYS = ['apps', 'settings', 'panic'] as const;
 export const DOCK_MAX = 5;
 
 /** Layout atual; monta o primeiro a partir da arrumação antiga (Bunker + Favoritos + barra fixa). */
@@ -34,8 +34,9 @@ export function getLayout(p: Prefs, moduleIds: string[]): HomeLayout {
   const all = new Set([...base.top, ...base.dock, ...base.off]);
   for (const id of moduleIds) if (!all.has('m:' + id)) base.top.push('m:' + id);
   for (const s of SYS) if (!all.has('s:' + s)) base.dock.length < DOCK_MAX ? base.dock.push('s:' + s) : base.top.push('s:' + s);
-  // Módulo que saiu do app some da arrumação.
-  const known = (id: string) => !id.startsWith('m:') || moduleIds.includes(id.slice(2));
+  // Módulo ou botão que saiu do app some da arrumação (Jogos saiu a pedido dele).
+  const known = (id: string) =>
+    id.startsWith('m:') ? moduleIds.includes(id.slice(2)) : id.startsWith('s:') ? (SYS as readonly string[]).includes(id.slice(2)) : true;
   base.top = base.top.filter(known);
   base.dock = base.dock.filter(known);
   base.off = base.off.filter(known);

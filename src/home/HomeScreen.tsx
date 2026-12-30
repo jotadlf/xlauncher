@@ -17,17 +17,16 @@ interface Props {
   onOpenApp: (a: AppEntry) => void;
   onAppMenu: (a: AppEntry) => void;
   onOpenModule: (m: EstoaModule) => void;
-  onGames: () => void;
   onAllApps: () => void;
   onSettings: () => void;
-  /** PC: sem apps do Android (sem Jogos e Apps). */
+  /** PC: sem apps do Android. */
   desktop?: boolean;
   /** Arrumação salva. Sem onLayout, a tela é fixa. */
   layout?: HomeLayout;
   onLayout?: (l: HomeLayout) => void;
 }
 
-const sysLabel: Record<string, string> = { games: 'Jogos', apps: 'Apps', settings: 'Opções', panic: 'Pânico' };
+const sysLabel: Record<string, string> = { apps: 'Apps', settings: 'Opções', panic: 'Pânico' };
 
 /** Botão de ícone com nome embaixo, como na tela de um celular. */
 export function IconButton({ icon, label, onClick, dim, sort }: { icon: ReactNode; label: string; onClick: () => void; dim?: boolean; sort?: SortBind }) {
@@ -72,7 +71,7 @@ export function estoaItem(id: string): { label: string; icon: ReactNode; mod?: E
 
 /**
  * Tela inicial estilo smartphone: relógio, grade de ícones e barra de baixo.
- * Todo ícone (módulos do Bunker, Jogos, Apps, Opções, Pânico e apps) é igual:
+ * Todo ícone (módulos do Bunker, Apps, Opções, Pânico e apps) é igual:
  * segurar e arrastar muda o lugar, passa entre a grade e a barra, e a área
  * no topo manda para a gaveta. Deslizar para cima abre a gaveta.
  */
@@ -94,7 +93,7 @@ export function HomeScreen(p: Props) {
 
   const hidden = (id: string) =>
     !!p.desktop &&
-    (id === 's:games' || id.startsWith('a:') || (id.startsWith('m:') && !!modules.find((m) => m.id === id.slice(2))?.androidOnly));
+    (id.startsWith('a:') || (id.startsWith('m:') && !!modules.find((m) => m.id === id.slice(2))?.androidOnly));
   const layout: HomeLayout = p.layout ?? {
     top: modules.map((m) => 'm:' + m.id),
     dock: SYS.map((s) => 's:' + s),
@@ -119,7 +118,6 @@ export function HomeScreen(p: Props) {
   );
 
   const sysClick: Record<string, () => void> = {
-    games: p.onGames,
     apps: p.onAllApps,
     settings: p.onSettings,
     panic: () => setPanic(true),

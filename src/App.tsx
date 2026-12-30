@@ -12,13 +12,11 @@ import { ModuleScreen } from './components/ModuleScreen';
 import { HomeScreen, estoaItem } from './home/HomeScreen';
 import { addToHome, getLayout, sendToDrawer, withLayout, type HomeLayout } from './home/layout';
 import { PanicSheet } from './components/PanicSheet';
-import { GamesFolder } from './home/GamesFolder';
 import './home/home.css';
 
 type Overlay =
   | { kind: 'none' }
   | { kind: 'all' }
-  | { kind: 'games' }
   | { kind: 'menu'; app: AppEntry }
   | { kind: 'settings' }
   | { kind: 'panic' }
@@ -84,15 +82,11 @@ export default function App() {
 
   const favorites = useMemo(() => new Set(prefs.favorites), [prefs.favorites]);
   const byPkg = useMemo(() => new Map(apps.map((a) => [a.packageName, a])), [apps]);
-  const isGame = useCallback(
-    (a: AppEntry) => (prefs.forceGame.includes(a.packageName) ? true : prefs.forceApp.includes(a.packageName) ? false : a.isGame),
-    [prefs.forceGame, prefs.forceApp],
-  );
 
   // Gaveta: ordem que ele arrumou; apps novos entram no fim, em ordem alfabética.
   const drawerApps = useMemo(() => applyOrder(apps, drawerKey, prefs.drawerOrder), [apps, prefs.drawerOrder]);
 
-  // Tela inicial: todo ícone (Bunker, Jogos, Apps, Opções, Pânico, apps) num layout só.
+  // Tela inicial: todo ícone (Bunker, Apps, Opções, Pânico, apps) num layout só.
   const moduleIds = useMemo(() => modules.map((m) => m.id), []);
   const layout = useMemo(() => getLayout(prefs, moduleIds), [prefs, moduleIds]);
   const setLayout = useCallback((l: HomeLayout) => update((p) => withLayout(p, l)), [update]);
@@ -127,7 +121,6 @@ export default function App() {
         onOpenApp={open}
         onAppMenu={menu}
         onOpenModule={(mod) => setOverlay({ kind: 'module', mod })}
-        onGames={() => setOverlay({ kind: 'games' })}
         onAllApps={() => setOverlay({ kind: 'all' })}
         onSettings={() => setOverlay({ kind: 'settings' })}
         layout={layout}
@@ -146,7 +139,6 @@ export default function App() {
           extras={layout.off.map((id) => {
             const it = estoaItem(id)!;
             const run: Record<string, () => void> = {
-              's:games': () => setOverlay({ kind: 'games' }),
               's:apps': close,
               's:settings': () => setOverlay({ kind: 'settings' }),
               's:panic': () => setOverlay({ kind: 'panic' }),
@@ -161,9 +153,6 @@ export default function App() {
         />
       )}
 
-      {overlay.kind === 'games' && (
-        <GamesFolder games={apps.filter(isGame)} favorites={favorites} onOpen={open} onMenu={menu} onClose={close} />
-      )}
 
       {overlay.kind === 'module' && <ModuleScreen mod={overlay.mod} onClose={close} />}
 
@@ -182,19 +171,6 @@ export default function App() {
                   }}
                 >
                   {favorites.has(pkg) ? 'Tirar da tela inicial' : 'Favoritar (tela inicial)'}
-                </SheetItem>
-                <SheetItem
-                  onClick={() => {
-                    const game = !isGame(a);
-                    update((p) => ({
-                      ...p,
-                      forceGame: game ? [...p.forceGame.filter((x) => x !== pkg), pkg] : p.forceGame.filter((x) => x !== pkg),
-                      forceApp: game ? p.forceApp.filter((x) => x !== pkg) : [...p.forceApp.filter((x) => x !== pkg), pkg],
-                    }));
-                    close();
-                  }}
-                >
-                  {isGame(a) ? 'Tirar de Jogos' : 'Mover para Jogos'}
                 </SheetItem>
                 <SheetItem muted onClick={() => { Launcher.appDetails({ packageName: pkg }); close(); }}>
                   Informações do app

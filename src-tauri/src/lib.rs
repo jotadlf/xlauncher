@@ -71,6 +71,7 @@ pub fn run() {
             sync::sync_export,
             sync::qr_scan_image,
             sync::qr_decode_frame,
+            sync::sync_space,
             maps::maps_info,
             maps::maps_remove,
             maps::maps_download,

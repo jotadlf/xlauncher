@@ -10,6 +10,8 @@ import android.net.Uri;
 import android.os.Build;
 import android.os.Environment;
 import android.os.PowerManager;
+import android.os.StatFs;
+import com.getcapacitor.JSArray;
 import android.provider.Settings;
 import android.util.Base64;
 import androidx.activity.result.ActivityResult;
@@ -74,7 +76,72 @@ public class SyncPlugin extends Plugin {
         o.put("notifications", Build.VERSION.SDK_INT < 33
                 || ContextCompat.checkSelfPermission(c, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED);
         o.put("storageRoot", Environment.getExternalStorageDirectory().getAbsolutePath());
+        o.put("espacoDir", new File(c.getFilesDir(), "espaco").getAbsolutePath());
         call.resolve(o);
+    }
+
+    /** % livre (0 a 100) do armazenamento onde fica o caminho, ou -1. */
+    private static int freePct(String path) {
+        try {
+            File f = new File(path);
+            while (f != null && !f.exists()) f = f.getParentFile();
+            if (f == null) return -1;
+            StatFs st = new StatFs(f.getAbsolutePath());
+            long total = st.getTotalBytes();
+            if (total <= 0) return -1;
+            return (int) Math.max(0, Math.min(100, Math.round(st.getAvailableBytes() * 100.0 / total)));
+        } catch (Exception e) {
+            return -1;
+        }
+    }
+
+    /**
+     * Espaço livre deste celular: o pior armazenamento entre as pastas sincronizadas
+     * (sem pastas, a memória interna). Grava um arquivo vazio "<ID>_<pct>.espaco" na
+     * pasta escondida que vai para os outros Estoas. Nada mais sai do aparelho.
+     */
+    @PluginMethod
+    public void space(PluginCall call) {
+        String id = call.getString("id", "");
+        if (id == null || id.isEmpty() || !id.matches("[A-Za-z0-9-]+")) {
+            call.reject("ID inválido");
+            return;
+        }
+        JSArray paths = call.getArray("paths", new JSArray());
+        io.execute(() -> {
+            int pct = -1;
+            try {
+                for (int i = 0; i < paths.length(); i++) {
+                    int v = freePct(paths.getString(i));
+                    if (v >= 0) pct = pct < 0 ? v : Math.min(pct, v);
+                }
+            } catch (Exception ignored) {
+            }
+            if (pct < 0) pct = freePct(Environment.getExternalStorageDirectory().getAbsolutePath());
+            if (pct < 0) pct = freePct(ctx().getFilesDir().getAbsolutePath());
+            if (pct < 0) {
+                call.reject("Não deu para ler o armazenamento");
+                return;
+            }
+            File dir = new File(ctx().getFilesDir(), "espaco");
+            dir.mkdirs();
+            String want = id + "_" + pct + ".espaco";
+            File[] old = dir.listFiles();
+            if (old != null) for (File f : old) {
+                String n = f.getName();
+                if (n.startsWith(id + "_") && n.endsWith(".espaco") && !n.equals(want)) f.delete();
+            }
+            try {
+                File f = new File(dir, want);
+                if (!f.exists()) f.createNewFile();
+            } catch (Exception e) {
+                call.reject("Não deu para gravar");
+                return;
+            }
+            JSObject r = new JSObject();
+            r.put("pct", pct);
+            call.resolve(r);
+        });
     }
 
     @PluginMethod

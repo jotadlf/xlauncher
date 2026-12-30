@@ -202,6 +202,8 @@ pub struct SyncInfo {
     battery: bool,
     notifications: bool,
     storage_root: String,
+    /// Pasta escondida que os Estoas trocam entre si só com o espaço livre de cada um.
+    espaco_dir: String,
 }
 
 #[tauri::command]
@@ -216,7 +218,55 @@ pub fn sync_info(app: AppHandle, engine: State<Engine>) -> SyncInfo {
         battery: true,
         notifications: true,
         storage_root: dirs::home_dir().map(|h| h.display().to_string()).unwrap_or_else(|| "/".into()),
+        espaco_dir: espaco_dir(&app).display().to_string(),
     }
+}
+
+fn espaco_dir(app: &AppHandle) -> std::path::PathBuf {
+    app.path().app_data_dir().expect("pasta de dados").join("espaco")
+}
+
+/// % livre do disco (0 a 100), ou None se não deu para ler.
+fn free_pct(p: &std::path::Path) -> Option<u8> {
+    use std::os::unix::ffi::OsStrExt;
+    let c = std::ffi::CString::new(p.as_os_str().as_bytes()).ok()?;
+    let mut s: libc::statvfs = unsafe { std::mem::zeroed() };
+    if unsafe { libc::statvfs(c.as_ptr(), &mut s) } != 0 || s.f_blocks == 0 {
+        return None;
+    }
+    Some(((s.f_bavail as f64 / s.f_blocks as f64) * 100.0).round().clamp(0.0, 100.0) as u8)
+}
+
+/// Espaço livre deste PC: o pior disco entre as pastas sincronizadas (sem pastas, a pasta pessoal).
+/// Grava um arquivo vazio "<ID>_<pct>.espaco" na pasta escondida que vai para os outros Estoas.
+#[tauri::command]
+pub fn sync_space(app: AppHandle, id: String, paths: Vec<String>) -> Result<serde_json::Value, String> {
+    if id.is_empty() || !id.chars().all(|c| c.is_ascii_alphanumeric() || c == '-') {
+        return Err("ID inválido".into());
+    }
+    let mut pct: Option<u8> = None;
+    for p in &paths {
+        if let Some(v) = free_pct(std::path::Path::new(p)) {
+            pct = Some(pct.map_or(v, |o: u8| o.min(v)));
+        }
+    }
+    let pct = pct.or_else(|| dirs::home_dir().and_then(|h| free_pct(&h))).ok_or("Não deu para ler o disco")?;
+    let dir = espaco_dir(&app);
+    std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+    let want = format!("{id}_{pct}.espaco");
+    if let Ok(rd) = std::fs::read_dir(&dir) {
+        for e in rd.flatten() {
+            let n = e.file_name().to_string_lossy().to_string();
+            if n.starts_with(&format!("{id}_")) && n.ends_with(".espaco") && n != want {
+                let _ = std::fs::remove_file(e.path());
+            }
+        }
+    }
+    let f = dir.join(&want);
+    if !f.exists() {
+        std::fs::write(&f, b"").map_err(|e| e.to_string())?;
+    }
+    Ok(serde_json::json!({ "pct": pct }))
 }
 
 #[tauri::command]

@@ -28,6 +28,26 @@ export interface FolderCfg {
   [k: string]: unknown;
 }
 
+/** Lixeira (versionamento "trashcan" do Syncthing): dias guardados, 0 = para sempre; null = desligada. */
+export function trashDays(f?: FolderCfg): number | null {
+  const v = f?.versioning as { type?: string; params?: Record<string, string> } | undefined;
+  if (!v || v.type !== 'trashcan') return null;
+  const n = parseInt(v.params?.cleanoutDays ?? '0', 10);
+  return Number.isFinite(n) && n >= 0 ? n : 0;
+}
+
+export function withTrash<T extends Record<string, unknown>>(f: T, days: number | null): T {
+  const old = (f.versioning as Record<string, unknown> | undefined) ?? {};
+  const versioning =
+    days === null
+      ? { ...old, type: '', params: {} }
+      : { cleanupIntervalS: 3600, fsPath: '', fsType: 'basic', ...old, type: 'trashcan', params: { cleanoutDays: String(Math.max(0, Math.floor(days))) } };
+  return { ...f, versioning };
+}
+
+/** Pasta escondida que os Estoas trocam só com o % de espaço livre de cada aparelho. */
+export const ESPACO_ID = 'estoa-espaco';
+
 export interface DeviceCfg {
   deviceID: string;
   name: string;
@@ -122,9 +142,9 @@ export function makeApi(t: Transport) {
     saveDevice: (d: DeviceCfg) => call<void>('PUT', `/rest/config/devices/${enc(d.deviceID)}`, d),
     removeDevice: (id: string) => call<void>('DELETE', `/rest/config/devices/${enc(id)}`),
 
-    addFolder: async (f: { id: string; label: string; path: string; type: FolderType; devices: string[] }) => {
+    addFolder: async (f: { id: string; label: string; path: string; type: FolderType; devices: string[]; trash?: number | null }) => {
       const base = await call<FolderCfg>('GET', '/rest/config/defaults/folder');
-      const cfg: FolderCfg = {
+      const cfg: FolderCfg = withTrash({
         ...base,
         id: f.id,
         label: f.label.trim(),
@@ -134,7 +154,7 @@ export function makeApi(t: Transport) {
         paused: false,
         // no Android o sistema de arquivos não guarda permissões Unix
         ignorePerms: true,
-      };
+      }, f.trash ?? null);
       await call('POST', '/rest/config/folders', cfg);
       return cfg;
     },
@@ -160,6 +180,17 @@ export function makeApi(t: Transport) {
     dismissDevice: (id: string) => call<void>('DELETE', `/rest/cluster/pending/devices?device=${enc(id)}`),
     dismissFolder: (folder: string, device?: string) =>
       call<void>('DELETE', `/rest/cluster/pending/folders?folder=${enc(folder)}${device ? `&device=${enc(device)}` : ''}`),
+
+    /** % livre de cada aparelho, lido dos nomes "<ID>_<pct>.espaco" da pasta escondida. */
+    espaco: async (): Promise<Record<string, number>> => {
+      const r = (await call<{ name: string }[]>('GET', `/rest/db/browse?folder=${ESPACO_ID}&levels=0`)) ?? [];
+      const out: Record<string, number> = {};
+      for (const e of Array.isArray(r) ? r : []) {
+        const m = /^([A-Z0-9-]+)_(\d{1,3})\.espaco$/.exec(e?.name ?? '');
+        if (m) out[m[1]] = Math.min(100, parseInt(m[2], 10));
+      }
+      return out;
+    },
 
     /** Subpastas de um caminho (para o seletor de pasta). */
     browse: async (path: string) => {

@@ -1,7 +1,7 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { Sync } from '../../native/sync';
 import { isDesktop } from '../../platform';
-import { FOLDER_TYPES, formatBytes, newFolderId, stateLabel, type DeviceCfg, type FolderCfg, type FolderType } from './api';
+import { FOLDER_TYPES, formatBytes, newFolderId, stateLabel, trashDays, withTrash, type DeviceCfg, type FolderCfg, type FolderType } from './api';
 import { api, useSync } from './useSync';
 
 /**
@@ -148,6 +148,7 @@ export function SyncScreen({ onClose }: { onClose: () => void }) {
           <span className="row-main">
             <span className="row-title">Este aparelho</span>
             <span className="row-sub mono">{s.myId.slice(0, 7)} · mostrar QR</span>
+            <Livre pct={s.space[s.myId]} />
           </span>
         </button>
       )}
@@ -158,6 +159,7 @@ export function SyncScreen({ onClose }: { onClose: () => void }) {
             <span className="row-main">
               <span className="row-title">{d.name || d.deviceID.slice(0, 7)}</span>
               <span className="row-sub mono">{d.deviceID.slice(0, 7)}</span>
+              <Livre pct={s.space[d.deviceID]} />
             </span>
             <span className={'badge' + (c?.connected ? ' ok' : '')}>
               {d.paused || c?.paused ? 'Pausado' : c?.connected ? 'Conectado' : 'Fora de alcance'}
@@ -171,6 +173,13 @@ export function SyncScreen({ onClose }: { onClose: () => void }) {
       </button>
     </Panel>
   );
+}
+
+/** % de espaço livre do aparelho: verde acima de 50%, amarelo abaixo, vermelho abaixo de 30%. */
+function Livre({ pct }: { pct?: number }) {
+  if (pct === undefined) return <span className="row-sub livre">Livre: sem dado</span>;
+  const cls = pct < 30 ? 'red' : pct < 50 ? 'yellow' : 'green';
+  return <span className={'row-sub livre ' + cls}>Livre: {pct}%</span>;
 }
 
 /* ---------- Pasta ---------- */
@@ -199,6 +208,9 @@ function FolderForm({
   const [picking, setPicking] = useState(false);
   const [err, setErr] = useState('');
   const [confirm, setConfirm] = useState(false);
+  // Lixeira: desligada por padrão (como o Syncthing). 0 dias = guarda para sempre.
+  const [trash, setTrash] = useState(trashDays(folder) !== null);
+  const [days, setDays] = useState(String(trashDays(folder) ?? 0));
 
   if (picking) return <FolderPicker start={path || root} root={root} onPick={(p) => { setPath(p); setPicking(false); }} onCancel={() => setPicking(false)} />;
 
@@ -206,14 +218,17 @@ function FolderForm({
     setErr('');
     if (!label.trim()) return setErr('Dê um nome à pasta.');
     if (!path) return setErr('Escolha onde a pasta fica.');
+    const d = parseInt(days || '0', 10);
+    if (trash && (!Number.isFinite(d) || d < 0)) return setErr('Dias da lixeira: use 0 ou mais.');
+    const keepDays = trash ? d : null;
     try {
       if (isNew) {
         if (s.folders.some((f) => f.id === id.trim())) return setErr('Já existe uma pasta com esse ID.');
-        await api.addFolder({ id: id.trim(), label, path, type, devices: [s.myId, ...devs] });
+        await api.addFolder({ id: id.trim(), label, path, type, devices: [s.myId, ...devs], trash: keepDays });
       } else {
         const keep = folder.devices.filter((d) => d.deviceID === s.myId || devs.includes(d.deviceID));
         const add = devs.filter((d) => !folder.devices.some((x) => x.deviceID === d)).map((deviceID) => ({ deviceID, introducedBy: '', encryptionPassword: '' }));
-        await api.saveFolder({ ...folder, label: label.trim(), type, devices: [...keep, ...add] });
+        await api.saveFolder(withTrash({ ...folder, label: label.trim(), type, devices: [...keep, ...add] }, keepDays));
       }
       onDone();
     } catch (e) {
@@ -256,6 +271,23 @@ function FolderForm({
           ))}
         </div>
         <div className="row-sub">{FOLDER_TYPES.find((t) => t.id === type)?.hint}</div>
+      </Field>
+
+      <Field label="Lixeira">
+        <div className="seg">
+          <button data-nav className={'seg-btn' + (!trash ? ' on' : '')} onClick={() => setTrash(false)}>Desligada</button>
+          <button data-nav className={'seg-btn' + (trash ? ' on' : '')} onClick={() => setTrash(true)}>Ligada</button>
+        </div>
+        {trash ? (
+          <>
+            <input className="input" data-nav inputMode="numeric" aria-label="Dias guardados" title="Dias guardados (0 = para sempre)" value={days} onChange={(e) => setDays(e.target.value.replace(/[^0-9]/g, ''))} placeholder="0" />
+            <div className="row-sub">
+              {days === '' || days === '0' ? 'Guarda para sempre (0 dias).' : `Guarda por ${days} dias.`} O que outro aparelho apagar ou trocar fica na pasta escondida .stversions, dentro desta pasta.
+            </div>
+          </>
+        ) : (
+          <div className="row-sub">O que outro aparelho apagar some daqui também.</div>
+        )}
       </Field>
 
       <Field label="Compartilhar com">
@@ -307,7 +339,7 @@ function FolderForm({
 }
 
 function FolderPicker({ start, root, onPick, onCancel }: { start: string; root: string; onPick: (p: string) => void; onCancel: () => void }) {
-  const [cur, setCur] = useState(start.replace(/\/$/, ''));
+  const [cur, setCur] = useState(start.replace(/\/$/, '') || '/');
   const [kids, setKids] = useState<string[]>([]);
   const [newName, setNewName] = useState('');
 
@@ -315,18 +347,42 @@ function FolderPicker({ start, root, onPick, onCancel }: { start: string; root: 
     api.browse(cur).then(setKids).catch(() => setKids([]));
   }, [cur]);
 
-  const up = cur.length > root.length ? cur.slice(0, cur.lastIndexOf('/')) || root : null;
-  const quick = ['DCIM/Camera', 'Documents', 'Download', 'Pictures'];
+  // No PC dá para ir até a raiz (/): outros discos ficam em /mnt e /media
+  const top = isDesktop ? '/' : root;
+  const parent = cur.slice(0, cur.lastIndexOf('/')) || '/';
+  const up = cur !== top && cur.length > top.length ? (isDesktop ? parent : parent.length >= root.length ? parent : root) : null;
+  const quick: { label: string; path: string }[] = isDesktop
+    ? [
+        { label: 'Pasta pessoal', path: root },
+        { label: 'Outros discos (/mnt)', path: '/mnt' },
+        { label: 'Pendrives (/media)', path: '/media' },
+      ]
+    : ['DCIM/Camera', 'Documents', 'Download', 'Pictures'].map((q) => ({ label: q, path: `${root}/${q}` }));
   const name = (p: string) => p.replace(/\/$/, '').split('/').pop();
+  const join = (a: string, b: string) => (a === '/' ? '/' + b : `${a}/${b}`);
+  const pickNative = async () => {
+    try {
+      const { open } = await import('@tauri-apps/plugin-dialog');
+      const r = await open({ directory: true, multiple: false, defaultPath: cur, title: 'Pasta para sincronizar' });
+      if (typeof r === 'string' && r) onPick(r);
+    } catch {
+      /* fica no seletor do Estoa */
+    }
+  };
 
   return (
     <Panel title="Escolher pasta" onBack={onCancel} back="Cancelar">
       <div className="chips">
         {quick.map((q) => (
-          <button key={q} className="chip" data-nav onClick={() => setCur(`${root}/${q}`)}>
-            {q}
+          <button key={q.path} className="chip" data-nav onClick={() => setCur(q.path)}>
+            {q.label}
           </button>
         ))}
+        {isDesktop && (
+          <button className="chip" data-nav onClick={pickNative}>
+            Abrir janela de pastas do PC
+          </button>
+        )}
       </div>
       <div className="row-sub mono pad">{cur}</div>
       {up && (
@@ -335,7 +391,7 @@ function FolderPicker({ start, root, onPick, onCancel }: { start: string; root: 
         </button>
       )}
       {kids.map((k) => (
-        <button key={k} className="row" data-nav onClick={() => setCur(k.replace(/\/$/, ''))}>
+        <button key={k} className="row" data-nav onClick={() => setCur(k.replace(/\/$/, '') || '/')}>
           <span className="row-title">{name(k)}</span>
         </button>
       ))}
@@ -344,7 +400,7 @@ function FolderPicker({ start, root, onPick, onCancel }: { start: string; root: 
         <input className="input" data-nav value={newName} onChange={(e) => setNewName(e.target.value)} placeholder="Nome da pasta nova" />
       </Field>
       <div className="btns">
-        <button className="btn" data-nav onClick={() => onPick(newName.trim() ? `${cur}/${newName.trim()}` : cur)}>
+        <button className="btn" data-nav onClick={() => onPick(newName.trim() ? join(cur, newName.trim()) : cur)}>
           {newName.trim() ? 'Criar e usar' : 'Usar esta pasta'}
         </button>
       </div>

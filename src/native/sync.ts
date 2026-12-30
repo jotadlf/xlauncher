@@ -12,6 +12,8 @@ export interface SyncInfo {
   battery: boolean;       // fora da otimização de bateria
   notifications: boolean;
   storageRoot: string;    // ex.: /storage/emulated/0
+  /** Pasta escondida "estoa-espaco": só o % livre de cada aparelho (versões antigas não têm). */
+  espacoDir?: string;
 }
 
 export interface SyncPlugin {
@@ -28,6 +30,8 @@ export interface SyncPlugin {
   /** path: pasta com cert.pem/key.pem/config.xml ou o config.zip do Syncthing-Fork. */
   importIdentity(o: { path: string; password?: string }): Promise<void>;
   exportIdentity(o: { path: string }): Promise<{ path: string }>;
+  /** % livre deste aparelho (pior disco entre as pastas); grava "<id>_<pct>.espaco" em espacoDir. */
+  space?(o: { id: string; paths: string[] }): Promise<{ pct: number }>;
 }
 
 /**

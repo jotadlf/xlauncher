@@ -40,6 +40,7 @@ export const desktopSync: SyncPlugin = {
     throw new Error('Não disponível no PC.');
   },
   exportIdentity: async (o) => ({ path: await invoke<string>('sync_export', { path: o.path }) }),
+  space: (o) => invoke('sync_space', { id: o.id, paths: o.paths }),
 };
 
 export const desktopMaps: MapsPlugin = {
