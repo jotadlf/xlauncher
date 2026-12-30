@@ -1,0 +1,113 @@
+name: Bateria (emulador)
+
+# Mede o gasto do Estoa com a tela apagada: APK de antes x APK desta branch
+# (padrão e com as opções de economia). Builds de DEPURAÇÃO só daqui, nunca
+# publicados. Resultado no ramo teste-bateria.
+on:
+  pull_request:
+    paths:
+      - 'scripts/teste-bateria.sh'
+      - '.github/workflows/estoa-bateria.yml'
+  workflow_dispatch:
+    inputs:
+      antes:
+        description: 'Commit de comparação (antes)'
+        required: false
+        default: '5c29cac17a421e199a9e39bb51c81a3e6c7990f3'
+
+permissions:
+  contents: write
+
+jobs:
+  apk:
+    strategy:
+      matrix:
+        qual: [antes, depois]
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      SYNCTHING_VERSION: v2.2.0
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          submodules: true
+          ref: ${{ matrix.qual == 'antes' && (inputs.antes || '5c29cac17a421e199a9e39bb51c81a3e6c7990f3') || github.head_ref || github.ref }}
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '24'
+          cache: npm
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.26'
+          cache: false
+      - name: Cache do Syncthing
+        id: stcache
+        uses: actions/cache@v4
+        with:
+          path: android/app/src/main/jniLibs
+          key: syncthing-${{ env.SYNCTHING_VERSION }}-android-arm64-${{ hashFiles('scripts/build-syncthing.sh') }}
+      - name: Syncthing (Android arm64)
+        if: steps.stcache.outputs.cache-hit != 'true'
+        run: bash scripts/build-syncthing.sh
+      - name: APK de depuração
+        run: |
+          npm ci
+          npm run build
+          npx cap sync android
+          cd android && chmod +x gradlew && ./gradlew assembleDebug --no-daemon
+          cp app/build/outputs/apk/debug/app-debug.apk ../${{ matrix.qual }}.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: apk-${{ matrix.qual }}
+          path: ${{ matrix.qual }}.apk
+          retention-days: 3
+
+  medir:
+    needs: apk
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '24'
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: apk-*
+          merge-multiple: true
+      - name: KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          target: google_apis
+          arch: x86_64
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
+          script: |
+            adb root; sleep 3
+            bash scripts/teste-bateria.sh antes.apk 1-antes
+            bash scripts/teste-bateria.sh depois.apk 2-depois
+            bash scripts/teste-bateria.sh depois.apk 3-depois-economico economico
+      - name: Resultado
+        if: always()
+        shell: bash
+        env:
+          B: teste-bateria
+        run: |
+          cat teste/bateria-*.txt 2>/dev/null || echo "sem resultado"
+          mkdir -p /tmp/res && cp teste/bateria-*.txt teste/batterystats-*.txt teste/*.png /tmp/res/ 2>/dev/null || true
+          git config user.name ci
+          git config user.email ci@users.noreply.github.com
+          git checkout --orphan "$B"
+          git rm -rf --cached . > /dev/null
+          rm -rf res && cp -r /tmp/res res
+          git add -f res
+          git commit -m "bateria ${{ github.sha }}"
+          git push -f origin "$B"
