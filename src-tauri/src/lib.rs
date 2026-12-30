@@ -31,8 +31,25 @@ pub fn run() {
         .manage(library::LibState::default())
         .manage(messages::MsgState::default())
         .manage(routes::RoutesState::default())
+        // Webcam só para foto e QR: câmera sim, microfone e o resto não
+        .on_permission_request(|_, kind| match kind {
+            tauri::webview::PermissionKind::Camera => tauri::webview::PermissionResponse::Allow,
+            _ => tauri::webview::PermissionResponse::Deny,
+        })
         .setup(|app| {
             if let Some(w) = app.get_webview_window("main") {
+                #[cfg(target_os = "linux")]
+                let _ = w.with_webview(|wv| {
+                    use webkit2gtk::{SettingsExt, WebViewExt};
+                    if let Some(s) = wv.inner().settings() {
+                        s.set_enable_media_stream(true);
+                        // Teste sem webcam (só na versão de desenvolvimento)
+                        #[cfg(debug_assertions)]
+                        if std::env::var_os("ESTOA_MOCK_CAMERA").is_some() {
+                            s.set_enable_mock_capture_devices(true);
+                        }
+                    }
+                });
                 if let Ok(icon) = tauri::image::Image::from_bytes(include_bytes!("../icons/128x128@2x.png")) {
                     let _ = w.set_icon(icon);
                 }
@@ -53,6 +70,7 @@ pub fn run() {
             sync::sync_log,
             sync::sync_export,
             sync::qr_scan_image,
+            sync::qr_decode_frame,
             maps::maps_info,
             maps::maps_remove,
             maps::maps_download,
@@ -86,6 +104,8 @@ pub fn run() {
             messages::msg_shutdown,
             messages::msg_call,
             messages::msg_send_image,
+            messages::msg_send_photo,
+            messages::msg_tpm_enable,
             messages::msg_panic,
             messages::msg_events,
             messages::msg_debug_log,

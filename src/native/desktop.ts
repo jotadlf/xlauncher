@@ -6,6 +6,17 @@ import type { LibraryBackend } from './library';
 import type { MessagesPlugin } from './messages';
 import type { StockPlugin } from './stock';
 import type { RoutesPlugin } from '../modules/maps/routes';
+import { hasWebcam, openWebcam } from '../desktop/webcam';
+
+/** QR: pela webcam se tiver; sem webcam (ou se preferir), de uma imagem. */
+async function scanQr(title: string): Promise<{ text: string | null }> {
+  if (await hasWebcam()) {
+    const r = await openWebcam('qr', title);
+    if (!r) return { text: null };
+    if (r.kind === 'qr') return { text: r.text };
+  }
+  return { text: await invoke<string | null>('qr_scan_image') };
+}
 
 /**
  * Estoa para PC (Tauri): as mesmas interfaces dos plugins Android,
@@ -20,7 +31,7 @@ export const desktopSync: SyncPlugin = {
   setWifiOnly: noop, // no PC não se aplica
   api: (o) => invoke('sync_api', { o: { method: o.method, path: o.path, body: o.body ?? null, timeout: o.timeout ?? null } }),
   qr: async (o) => ({ dataUrl: await invoke<string>('sync_qr', { text: o.text }) }),
-  scan: async () => ({ text: await invoke<string | null>('qr_scan_image') }), // PC: QR de uma imagem
+  scan: () => scanQr('Ler o QR do outro aparelho'),
   openStorageSettings: noop,
   openBatterySettings: noop,
   requestNotifications: noop,
@@ -156,13 +167,20 @@ function makeDesktopMessages(): MessagesPlugin {
     askBattery: noop,
     openBriar: unsupported('Abrir o app Briar só no celular'),
     qr: async (o) => ({ dataUrl: await invoke<string>('sync_qr', { text: o.text }) }),
-    scan: async () => ({ text: await invoke<string | null>('qr_scan_image') }), // PC: QR de uma imagem
+    scan: (o) => scanQr(o.prompt ?? 'Ler o QR'),
     // O PC não tem GPS: só recebe e mostra a localização de quem compartilha
     startSharing: unsupported('O PC não tem GPS para mandar a sua localização'),
     stopSharing: noop,
     sendLocationNow: noop,
     sendImageFromGallery: (o) => invoke('msg_send_image', { id: o.id, text: o.text ?? null, avatar: !!o.avatar }),
-    sendImageFromCamera: unsupported('O PC não tem câmera'),
+    // Webcam: a foto vai da memória direto para o núcleo (não passa pelo disco)
+    sendImageFromCamera: async (o) => {
+      const r = await openWebcam('photo', o.avatar ? 'Foto de perfil' : 'Foto para enviar');
+      if (!r) return { cancelled: true };
+      if (r.kind === 'file') return invoke('msg_send_image', { id: o.id, text: o.text ?? null, avatar: !!o.avatar });
+      if (r.kind !== 'photo') return { cancelled: true };
+      return invoke('msg_send_photo', { id: o.id, text: o.text ?? null, avatar: !!o.avatar, jpeg: r.jpeg });
+    },
     image: (o) => call('image', { g: o.g, id: o.id, type: o.type }),
     groups: () => call('groups'),
     createGroup: (o) => call('createGroup', { name: o.name, contacts: o.contacts }),

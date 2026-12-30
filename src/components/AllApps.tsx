@@ -18,12 +18,14 @@ interface Props {
   onToHome?: (id: string) => void;
   /** Módulos e botões do Estoa que estão na gaveta (vêm primeiro). */
   extras?: { id: string; label: string; icon: ReactNode; onOpen: () => void }[];
+  /** Texto da gaveta vazia (PC: só tem os itens do Estoa). */
+  emptyText?: string;
 }
 
 const norm = (s: string) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
 
 /** Gaveta com todos os apps e busca. */
-export function AllApps({ apps, favorites, onOpen, onMenu, onClose, onOrder, onToHome, extras = [] }: Props) {
+export function AllApps({ apps, favorites, onOpen, onMenu, onClose, onOrder, onToHome, extras = [], emptyText }: Props) {
   const [q, setQ] = useState('');
   const [drag, setDrag] = useState<string | null>(null);
   const list = useMemo(() => {
@@ -76,7 +78,7 @@ export function AllApps({ apps, favorites, onOpen, onMenu, onClose, onOrder, onT
           className="search"
           data-nav
           autoFocus
-          placeholder="Buscar app"
+          placeholder={emptyText ? 'Buscar' : 'Buscar app'}
           value={q}
           onChange={(e) => setQ(e.target.value)}
           onKeyDown={(e) => {
@@ -104,7 +106,7 @@ export function AllApps({ apps, favorites, onOpen, onMenu, onClose, onOrder, onT
             sort={onOrder ? sort(drawerKey(a)) : undefined}
           />
         ))}
-        {!list.length && !xList.length && <div className="empty">Nenhum app com esse nome.</div>}
+        {!list.length && !xList.length && <div className="empty">{!searching && emptyText ? emptyText : 'Nenhum app com esse nome.'}</div>}
       </div>
     </div>
   );

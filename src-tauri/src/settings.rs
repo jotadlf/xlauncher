@@ -17,6 +17,9 @@ pub struct Settings {
     /// Mapas e rotas: pasta escolhida para os novos downloads (o "cartão" do PC).
     #[serde(default)]
     pub maps_dir: Option<String>,
+    /// Mensagens: ele pediu a chave presa ao TPM deste PC (vale na próxima senha).
+    #[serde(default)]
+    pub msg_tpm: bool,
 }
 
 fn path(app: &AppHandle) -> PathBuf {

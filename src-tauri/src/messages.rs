@@ -137,6 +137,46 @@ fn ready(app: &AppHandle) -> bool {
     call(app, "GET", "/contacts/add/link", None).map(|r| r.0 == 200).unwrap_or(false)
 }
 
+// ---------- TPM (chave das Mensagens presa a este PC) ----------
+
+/// Pasta onde o núcleo guarda a chave HMAC presa ao TPM (só serve neste TPM).
+fn tpm_dir(app: &AppHandle) -> PathBuf {
+    data_dir(app).join("key").join("tpm")
+}
+
+fn tpm_tools() -> bool {
+    ["/usr/bin/tpm2_hmac", "/usr/local/bin/tpm2_hmac", "/bin/tpm2_hmac"].iter().any(|p| std::path::Path::new(p).exists())
+}
+
+/// "on" (conta presa ao TPM), "available", "no_tools", "no_access" ou "absent".
+fn tpm_state(app: &AppHandle) -> &'static str {
+    if tpm_dir(app).join("k.pub").exists() {
+        return "on";
+    }
+    tpm_hw()
+}
+
+fn tpm_hw() -> &'static str {
+    // Teste com TPM simulado (só na versão de desenvolvimento)
+    #[cfg(debug_assertions)]
+    if std::env::var_os("TPM2TOOLS_TCTI").is_some() {
+        return if tpm_tools() { "available" } else { "no_tools" };
+    }
+    let dev = std::path::Path::new("/dev/tpmrm0");
+    if !dev.exists() {
+        return "absent";
+    }
+    if !tpm_tools() {
+        return "no_tools";
+    }
+    if fs::OpenOptions::new().read(true).write(true).open(dev).is_err() {
+        return "no_access";
+    }
+    "available"
+}
+
+const TPM_DOWN: &str = "As Mensagens estão presas ao TPM deste PC e ele não respondeu. Confira se o TPM continua ligado na BIOS e se o tpm2-tools está instalado.";
+
 /// Liga o núcleo e responde às perguntas dele (apelido e senha) pela entrada padrão.
 fn spawn(app: &AppHandle, answers: String) -> Result<(), String> {
     let st = app.state::<MsgState>();
@@ -157,7 +197,10 @@ fn spawn(app: &AppHandle, answers: String) -> Result<(), String> {
     // Registro novo a cada abertura, só com avisos (sem -v): nada das conversas
     let out = fs::OpenOptions::new().create(true).write(true).truncate(true).open(&log).map_err(|e| e.to_string())?;
     let err = out.try_clone().map_err(|e| e.to_string())?;
+    // Chave presa ao TPM: só quando ele pediu e o TPM responde (conta já presa liga sozinha)
+    let tpm = Settings::load(app).msg_tpm && tpm_hw() == "available";
     let mut child = Command::new(java)
+        .env("ESTOA_TPM", if tpm { "1" } else { "0" })
         .arg("-Xmx512m")
         .arg("-jar")
         .arg(jar)
@@ -187,7 +230,9 @@ fn wait_start(app: &AppHandle) -> Result<(), String> {
         }
         if !alive(&st) {
             let tail = log_tail(app, 4000);
-            let e = if tail.contains("Password invalid") {
+            let e = if tail.contains("TPM indispon") {
+                TPM_DOWN.to_string()
+            } else if tail.contains("Password invalid") {
                 "Senha errada.".to_string()
             } else if tail.contains("stronger password") {
                 "Escolha uma senha mais forte.".to_string()
@@ -347,6 +392,8 @@ pub async fn msg_status(app: AppHandle) -> Result<serde_json::Value, String> {
         if w > 0 {
             o["waitMs"] = w.into();
         }
+        o["tpm"] = tpm_state(&app).into();
+        o["tpmWanted"] = Settings::load(&app).msg_tpm.into();
         if !alive(&st) {
             o["state"] = if account_exists(&app) { "locked" } else { "no_account" }.into();
             if let Some(e) = st.error.lock().unwrap().clone() {
@@ -399,6 +446,10 @@ pub async fn msg_sign_in(app: AppHandle, password: String) -> Result<(), String>
         if password.contains('\n') || password.contains('\r') {
             return Err("Senha errada.".into());
         }
+        // Conta presa ao TPM e o TPM sumiu: não é senha errada, não conta tentativa
+        if tpm_state(&app) == "on" && tpm_hw() != "available" {
+            return Err(TPM_DOWN.into());
+        }
         spawn(&app, format!("{password}\n"))?;
         match wait_start(&app) {
             Ok(()) => {
@@ -416,6 +467,28 @@ pub async fn msg_sign_in(app: AppHandle, password: String) -> Result<(), String>
             }
             Err(e) => Err(e),
         }
+    })
+}
+
+/// Liga a chave presa ao TPM. Sem volta: vale na próxima vez que a senha for digitada,
+/// por isso tranca agora (quem já tem conta digita a senha e a chave passa para o TPM).
+#[tauri::command]
+pub async fn msg_tpm_enable(app: AppHandle) -> Result<(), String> {
+    blocking!(app, {
+        match tpm_state(&app) {
+            "on" => return Ok(()),
+            "available" => {}
+            "no_tools" => return Err("Falta o tpm2-tools. No terminal: sudo apt install tpm2-tools".into()),
+            "no_access" => return Err("Seu usuário não tem acesso ao TPM. No terminal: sudo usermod -aG tss $USER e depois saia e entre de novo no Linux.".into()),
+            _ => return Err("Este PC não mostra um TPM ligado. Na BIOS, procure Intel PTT (ou fTPM na AMD) e ligue.".into()),
+        }
+        let mut cfg = Settings::load(&app);
+        cfg.msg_tpm = true;
+        cfg.save(&app);
+        if account_exists(&app) {
+            stop(&app);
+        }
+        Ok(())
     })
 }
 
@@ -485,12 +558,27 @@ const MAX_IMAGE: usize = 32 * 1024 - 100;
 /// caber em ~32 KB. Gravar de novo em JPEG tira os metadados (GPS, aparelho, data).
 /// square: recorta o centro em quadrado e começa em 512 px (foto de perfil, igual ao Android).
 fn compress(path: &std::path::Path, square: bool) -> Result<Vec<u8>, String> {
-    use image::{DynamicImage, ImageDecoder, ImageReader};
+    use image::ImageReader;
     let meta = fs::metadata(path).map_err(|e| e.to_string())?;
     if meta.len() > 60 * 1024 * 1024 {
         return Err("Imagem grande demais.".into());
     }
     let reader = ImageReader::open(path).and_then(|r| r.with_guessed_format()).map_err(|_| "Não deu para abrir a imagem".to_string())?;
+    compress_reader(reader, square)
+}
+
+/// Mesmo que compress, para a foto da webcam (fica só na memória, nunca no disco).
+fn compress_bytes(bytes: &[u8], square: bool) -> Result<Vec<u8>, String> {
+    use image::ImageReader;
+    if bytes.len() > 20 * 1024 * 1024 {
+        return Err("Imagem grande demais.".into());
+    }
+    let reader = ImageReader::new(std::io::Cursor::new(bytes)).with_guessed_format().map_err(|_| "Não deu para abrir a imagem".to_string())?;
+    compress_reader(reader, square)
+}
+
+fn compress_reader<R: std::io::BufRead + std::io::Seek>(reader: image::ImageReader<R>, square: bool) -> Result<Vec<u8>, String> {
+    use image::{DynamicImage, ImageDecoder};
     let mut dec = reader.into_decoder().map_err(|_| "Não é uma imagem".to_string())?;
     let orient = dec.orientation().ok();
     let mut img = DynamicImage::from_decoder(dec).map_err(|_| "Não deu para abrir a imagem".to_string())?;
@@ -545,6 +633,24 @@ pub async fn msg_send_image(app: AppHandle, id: i64, text: Option<String>, avata
     blocking!(app, {
         let jpeg = compress(&path, avatar)?;
         let b64 = base64::engine::general_purpose::STANDARD.encode(&jpeg);
+        if avatar {
+            return engine(&app, "setAvatar", serde_json::json!({ "jpeg": b64 }));
+        }
+        let t = text.map(|t| t.trim().to_string()).filter(|t| !t.is_empty());
+        engine(&app, "sendImage", serde_json::json!({ "id": id, "text": t, "jpeg": b64 }))?;
+        Ok(serde_json::json!({}))
+    })
+}
+
+/// PC: foto tirada na webcam (JPEG em base64). Com avatar, vira a foto de perfil.
+#[tauri::command]
+pub async fn msg_send_photo(app: AppHandle, id: i64, text: Option<String>, avatar: Option<bool>, jpeg: String) -> Result<serde_json::Value, String> {
+    use base64::Engine;
+    let avatar = avatar.unwrap_or(false);
+    blocking!(app, {
+        let raw = base64::engine::general_purpose::STANDARD.decode(jpeg).map_err(|_| "Foto inválida".to_string())?;
+        let small = compress_bytes(&raw, avatar)?;
+        let b64 = base64::engine::general_purpose::STANDARD.encode(&small);
         if avatar {
             return engine(&app, "setAvatar", serde_json::json!({ "jpeg": b64 }));
         }

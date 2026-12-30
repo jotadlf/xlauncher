@@ -5,4 +5,12 @@
 .desk .sheet { border-radius: 20px; }
 .desk input, .desk textarea, .desk .mono { -webkit-user-select: text; user-select: text; }
 
-.desk .dock { grid-template-columns: repeat(2, 96px); justify-content: center; justify-items: center; }
+.desk .dock { justify-content: center; justify-items: center; }
+
+/* Webcam (QR e foto) */
+.webcam-scrim { display: flex; align-items: center; justify-content: center; z-index: 9000; }
+.webcam { background: var(--surface, #16171c); border-radius: 20px; padding: 18px; width: min(560px, 92vw); display: flex; flex-direction: column; gap: 12px; }
+.webcam-title { font-size: 15px; color: var(--text-secondary, #a1a1aa); }
+.webcam video { width: 100%; aspect-ratio: 4 / 3; object-fit: cover; border-radius: 14px; background: #000; transform: scaleX(-1); }
+.webcam-msg { font-size: 13px; color: var(--text-secondary, #a1a1aa); }
+.webcam-row { display: flex; flex-direction: column; gap: 8px; }

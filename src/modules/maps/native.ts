@@ -99,8 +99,33 @@ export function mapsOf(i: MapInfo | null): MapFile[] {
 }
 
 /** GPS: nativo no celular; no navegador usa navigator.geolocation. */
+/** PC sem GPS: a posição é a que ele marcou no mapa ("Estou aqui"). Fica só neste PC. */
+const HERE = 'estoa.maps.aqui';
+export function getHere(): Fix | null {
+  try {
+    const v = JSON.parse(localStorage.getItem(HERE) ?? 'null');
+    return v && typeof v.lat === 'number' && typeof v.lon === 'number' ? { lat: v.lat, lon: v.lon, accuracy: 30, heading: null, speed: null } : null;
+  } catch {
+    return null;
+  }
+}
+export function setHere(p: { lat: number; lon: number } | null) {
+  if (p) localStorage.setItem(HERE, JSON.stringify({ lat: p.lat, lon: p.lon }));
+  else localStorage.removeItem(HERE);
+  window.dispatchEvent(new Event('estoaaqui'));
+}
+
 export async function watchLocation(onFix: (f: Fix) => void, onError: (msg: string) => void): Promise<() => void> {
-  if (isDesktop) throw new Error('Sem GPS no PC');
+  if (isDesktop) {
+    const send = () => {
+      const h = getHere();
+      if (h) onFix(h);
+      else onError('O PC não tem GPS. Clique com o botão direito onde você está e escolha Estou aqui.');
+    };
+    send();
+    window.addEventListener('estoaaqui', send);
+    return () => window.removeEventListener('estoaaqui', send);
+  }
   if (isNative) {
     const h = await Maps.addListener('location', onFix);
     try {
