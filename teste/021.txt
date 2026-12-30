@@ -1,0 +1,12 @@
+tela inicial padrão: true (no emulador o Estoa é o único launcher)
+1. não é padrão: grade simples, sem relógio: ok
+2. pasta aparece na grade e o Estoque some de fora: ok
+3. pasta abre com o Estoque dentro: ok
+4. Ajustes com tela inicial, segurança, bateria e módulos: ok
+5. Ajustes > Mapas abre a tela de mapas baixados: ok
+tela inicial padrão agora: true
+6. padrão: relógio e barra: ok
+7. a pasta continua guardada: ok
+8. na tela inicial a pasta pode entrar na grade: ok
+vidro 1: Total frames rendered: 41 Janky frames: 31 (75.61%) Janky frames (legacy): 1 (2.44%) 50th percentile: 16ms 90th percentile: 16ms  | temp 25 °C; com.atx.estoa 590 ms de CPU
+vidro 0: Total frames rendered: 40 Janky frames: 28 (70.00%) Janky frames (legacy): 0 (0.00%) 50th percentile: 16ms 90th percentile: 16ms  | temp 25 °C; com.atx.estoa 490 ms de CPU
