@@ -158,6 +158,23 @@ public class LauncherPlugin extends Plugin {
         call.resolve();
     }
 
+    /** Bateria e calor: temperatura e CPU de cada processo do Estoa agora. */
+    @PluginMethod
+    public void energy(PluginCall call) {
+        call.resolve(com.atx.estoa.energy.Energy.snapshot(getActivity()));
+    }
+
+    /** Tela a 60 Hz enquanto o Estoa está na frente (esquenta menos em celular de 120 Hz). */
+    @PluginMethod
+    public void setTela60(PluginCall call) {
+        boolean v = Boolean.TRUE.equals(call.getBoolean("value", false));
+        com.atx.estoa.energy.Energy.prefs(getContext()).edit().putBoolean("tela60", v).apply();
+        getActivity().runOnUiThread(() -> {
+            com.atx.estoa.energy.Energy.applyFrameRate(getActivity());
+            call.resolve();
+        });
+    }
+
     @PluginMethod
     public void isDefaultHome(PluginCall call) {
         Intent home = new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME);

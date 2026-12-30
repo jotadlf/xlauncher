@@ -51,6 +51,12 @@ public class MainActivity extends BridgeActivity {
      * Briar, notificações, localização compartilhada) é nativo e não para.
      */
     @Override
+    public void onResume() {
+        super.onResume();
+        com.atx.estoa.energy.Energy.applyFrameRate(this);
+    }
+
+    @Override
     public void onStart() {
         super.onStart();
         WebView w = getBridge() != null ? getBridge().getWebView() : null;
