@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useWall, wallProps } from '../modules/messages/wallpaper';
 import { PanicSheet } from '../components/PanicSheet';
 import type { AppEntry } from '../native/launcher';
 import type { EstoaModule } from '../modules/types';
@@ -99,6 +100,7 @@ export function HomeScreen(p: Props) {
     dock: SYS.map((s) => 's:' + s),
     off: [],
   };
+  const homeWall = useWall('home');
   const canDrag = !!p.onLayout;
   const set = (n: HomeLayout) => n !== layout && p.onLayout?.(n);
 
@@ -137,13 +139,15 @@ export function HomeScreen(p: Props) {
     return <IconButton key={id} icon={it.icon} label={it.label} dim={!!it.mod && !it.mod.Screen} sort={bind} onClick={onClick} />;
   };
 
+  const wall = wallProps(homeWall);
   const top = layout.top.map(render).filter(Boolean);
   const dock = layout.dock.map(render).filter(Boolean);
   const dragLabel = dragging ? estoaItem(dragging)?.label ?? p.apps.get(dragging.slice(2))?.label : '';
 
   return (
     <div
-      className={'home' + (dragging ? ' home-dragging' : '')}
+      className={'home ' + wall.className + (dragging ? ' home-dragging' : '')}
+      style={wall.style}
       onTouchStart={(e) => (touch.current = { y: e.touches[0].clientY, t: Date.now() })}
       onTouchEnd={(e) => {
         const s = touch.current;
@@ -173,7 +177,7 @@ export function HomeScreen(p: Props) {
         className="dock home-list"
         data-sort-list="dock"
         data-sort-group="home"
-        style={p.desktop ? { gridTemplateColumns: `repeat(${Math.max(1, dock.length)}, 96px)` } : { gridTemplateColumns: `repeat(${Math.max(4, dock.length)}, 1fr)` }}
+        style={p.desktop ? { gridTemplateColumns: `repeat(${Math.max(1, dock.length)}, 96px)` } : { gridTemplateColumns: `repeat(${Math.max(4, dock.length)}, minmax(0, 1fr))` }}
       >
         {dock}
       </nav>

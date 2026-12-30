@@ -23,10 +23,13 @@ export const bunkerIcons: Record<string, AppIconSpec> = {
     ),
   },
   messages: {
-    bg: 'linear-gradient(160deg, #4cd964, #1fa84a)',
+    // Chat Seguro: escudo com fechadura (fugir do balão de todo app de mensagens)
+    bg: 'linear-gradient(160deg, #7b6cf0, #3d2fa6)',
     glyph: (
       <svg viewBox="0 0 24 24" {...g}>
-        <path d="M12 4c4.7 0 8.5 3.1 8.5 7s-3.8 7-8.5 7c-1 0-2-.1-2.9-.4L5 19.5l1.2-3.6C4.5 14.6 3.5 12.9 3.5 11c0-3.9 3.8-7 8.5-7z" fill="#fff" stroke="none" />
+        <path d="M12 3.2 5 6v5.6c0 4.3 3 8 7 9.2 4-1.2 7-4.9 7-9.2V6z" fill="#fff" stroke="none" />
+        <circle cx="12" cy="10.6" r="2" fill="#3d2fa6" stroke="none" />
+        <path d="M11.1 11.8h1.8l.5 3.6h-2.8z" fill="#3d2fa6" stroke="none" />
       </svg>
     ),
   },

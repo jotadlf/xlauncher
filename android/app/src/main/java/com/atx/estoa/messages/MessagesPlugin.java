@@ -120,12 +120,22 @@ public class MessagesPlugin extends Plugin {
         }, "estoa-panico").start();
     }
 
-    /** Tela protegida: o Estoa inteiro já fica sem print (MainActivity). Aqui só reforça; nunca desliga. */
+    /** Chat Seguro aberto: sem print sempre. Fechado: volta à opção do Estoa (Privacy). */
     @PluginMethod
     public void setSecure(PluginCall call) {
-        getActivity().runOnUiThread(() ->
-            getActivity().getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE));
+        com.atx.estoa.Privacy.chatOpen = call.getBoolean("on", true);
+        getActivity().runOnUiThread(() -> com.atx.estoa.Privacy.apply(getActivity()));
         call.resolve();
+    }
+
+    /** Pedir a senha de novo ao voltar ao Estoa depois de 1 min fora. */
+    @PluginMethod
+    public void lockOptions(PluginCall call) {
+        if (engine == null) { call.reject("Mensagens indisponíveis"); return; }
+        if (call.getData().has("relockOnLeave")) engine.setRelockOnLeave(call.getBoolean("relockOnLeave", true));
+        JSObject o = new JSObject();
+        o.put("relockOnLeave", engine.relockOnLeave());
+        call.resolve(o);
     }
 
     /** Copia marcando como sensível (o teclado não guarda no histórico) e limpa depois de 60 s. */

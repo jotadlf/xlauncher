@@ -21,7 +21,9 @@ import com.getcapacitor.JSObject;
 import com.getcapacitor.Plugin;
 import com.getcapacitor.PluginCall;
 import com.getcapacitor.PluginMethod;
+import com.getcapacitor.annotation.ActivityCallback;
 import com.getcapacitor.annotation.CapacitorPlugin;
+import androidx.activity.result.ActivityResult;
 import java.io.ByteArrayOutputStream;
 import java.util.List;
 import java.util.Map;
@@ -173,6 +175,94 @@ public class LauncherPlugin extends Plugin {
             com.atx.estoa.energy.Energy.applyFrameRate(getActivity());
             call.resolve();
         });
+    }
+
+    // ---------- Papel de parede da galeria (tela inicial e Chat Seguro) ----------
+    // Guarda uma cópia reduzida em files/papel/<alvo>.jpg: não some se a foto for
+    // apagada da galeria. A do Chat Seguro entra no Pânico.
+
+    private static java.io.File wallFile(Context c, String target) {
+        String t = "chat".equals(target) ? "chat" : "home";
+        return new java.io.File(new java.io.File(c.getFilesDir(), "papel"), t + ".jpg");
+    }
+
+    @PluginMethod
+    public void pickWallpaper(PluginCall call) {
+        Intent i = new Intent(Intent.ACTION_GET_CONTENT).setType("image/*").addCategory(Intent.CATEGORY_OPENABLE);
+        startActivityForResult(call, Intent.createChooser(i, "Escolher papel de parede"), "onWallPicked");
+    }
+
+    @ActivityCallback
+    private void onWallPicked(PluginCall call, ActivityResult result) {
+        if (call == null) return;
+        Uri uri = result.getData() == null ? null : result.getData().getData();
+        if (result.getResultCode() != android.app.Activity.RESULT_OK || uri == null) {
+            JSObject o = new JSObject();
+            o.put("cancelled", true);
+            call.resolve(o);
+            return;
+        }
+        String target = call.getString("target", "home");
+        io.execute(() -> {
+            try {
+                java.io.File f = wallFile(getContext(), target);
+                saveWall(uri, f);
+                JSObject o = new JSObject();
+                o.put("path", f.getAbsolutePath());
+                o.put("t", f.lastModified());
+                call.resolve(o);
+            } catch (Throwable e) {
+                call.reject("Não deu para usar essa imagem");
+            }
+        });
+    }
+
+    /** Lê a imagem reduzida (lado maior até 1600 px), endireita pela EXIF e grava JPEG. */
+    private void saveWall(Uri uri, java.io.File out) throws Exception {
+        android.content.ContentResolver cr = getContext().getContentResolver();
+        android.graphics.BitmapFactory.Options b = new android.graphics.BitmapFactory.Options();
+        b.inJustDecodeBounds = true;
+        try (java.io.InputStream in = cr.openInputStream(uri)) { android.graphics.BitmapFactory.decodeStream(in, null, b); }
+        if (b.outWidth <= 0 || b.outHeight <= 0) throw new Exception("imagem");
+        int sample = 1;
+        while (Math.max(b.outWidth, b.outHeight) / (sample * 2) >= 1600) sample *= 2;
+        android.graphics.BitmapFactory.Options o = new android.graphics.BitmapFactory.Options();
+        o.inSampleSize = sample;
+        Bitmap bm;
+        try (java.io.InputStream in = cr.openInputStream(uri)) { bm = android.graphics.BitmapFactory.decodeStream(in, null, o); }
+        if (bm == null) throw new Exception("imagem");
+        int rot = 0;
+        try (java.io.InputStream in = cr.openInputStream(uri)) {
+            int or = new android.media.ExifInterface(in).getAttributeInt(android.media.ExifInterface.TAG_ORIENTATION, 1);
+            rot = or == 6 ? 90 : or == 3 ? 180 : or == 8 ? 270 : 0;
+        } catch (Throwable ignored) { }
+        float k = Math.min(1f, 1600f / Math.max(bm.getWidth(), bm.getHeight()));
+        android.graphics.Matrix m = new android.graphics.Matrix();
+        if (k < 1f) m.postScale(k, k);
+        if (rot != 0) m.postRotate(rot);
+        Bitmap r = Bitmap.createBitmap(bm, 0, 0, bm.getWidth(), bm.getHeight(), m, true);
+        out.getParentFile().mkdirs();
+        java.io.File tmp = new java.io.File(out.getParentFile(), out.getName() + ".tmp");
+        try (java.io.FileOutputStream fo = new java.io.FileOutputStream(tmp)) { r.compress(Bitmap.CompressFormat.JPEG, 85, fo); }
+        if (!tmp.renameTo(out)) throw new Exception("gravar");
+    }
+
+    @PluginMethod
+    public void removeWallpaper(PluginCall call) {
+        //noinspection ResultOfMethodCallIgnored
+        wallFile(getContext(), call.getString("target", "home")).delete();
+        call.resolve();
+    }
+
+    @PluginMethod
+    public void printOptions(PluginCall call) {
+        if (call.getData().has("block")) {
+            com.atx.estoa.Privacy.setBlockAll(getContext(), call.getBoolean("block", true));
+            getActivity().runOnUiThread(() -> com.atx.estoa.Privacy.apply(getActivity()));
+        }
+        JSObject o = new JSObject();
+        o.put("block", com.atx.estoa.Privacy.blockAll(getContext()));
+        call.resolve(o);
     }
 
     @PluginMethod

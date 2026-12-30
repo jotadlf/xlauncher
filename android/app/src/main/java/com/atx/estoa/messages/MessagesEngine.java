@@ -234,7 +234,7 @@ public final class MessagesEngine implements EventListener {
 	/** no_account | locked | starting | running | error */
 	public String state() {
 		LifecycleState s = c.lifecycleManager().getLifecycleState();
-		if (s == LifecycleState.RUNNING) return "running";
+		if (s == LifecycleState.RUNNING) return uiLocked ? "locked" : "running";
 		if (error != null) return "error";
 		if (starting || s.isAfter(LifecycleState.CREATED)) return "starting";
 		return c.accountManager().accountExists() ? "locked" : "no_account";
@@ -303,7 +303,45 @@ public final class MessagesEngine implements EventListener {
 			throw new Exception("Não deu para abrir: " + e.getDecryptionResult());
 		}
 		lockPrefs().edit().remove("fails").remove("fail_at").commit();
+		if (c.lifecycleManager().getLifecycleState() == LifecycleState.RUNNING) {
+			// Bunker trancado ao voltar: a senha conferiu, as Mensagens já estavam ligadas
+			uiLocked = false;
+			changed("state");
+			return;
+		}
 		startService();
+	}
+
+	// ---------- Trava ao sair do Estoa (pedido dele em 30/12) ----------
+	//
+	// Ficou mais de 1 min fora do Estoa (outro app, tela apagada): o Bunker pede a
+	// senha de novo ao voltar. As Mensagens continuam ligadas e recebendo.
+
+	static final long LEAVE_MS = 60_000L;
+	private volatile boolean uiLocked = false;
+	private volatile long leftAt = 0;
+
+	public boolean relockOnLeave() {
+		return lockPrefs().getBoolean("relock_leave", true);
+	}
+
+	public void setRelockOnLeave(boolean v) {
+		lockPrefs().edit().putBoolean("relock_leave", v).apply();
+	}
+
+	public void onLeave() {
+		leftAt = android.os.SystemClock.elapsedRealtime();
+	}
+
+	public void onBack() {
+		long t = leftAt;
+		leftAt = 0;
+		if (t == 0 || !relockOnLeave()) return;
+		if (c.lifecycleManager().getLifecycleState() != LifecycleState.RUNNING) return;
+		if (android.os.SystemClock.elapsedRealtime() - t < LEAVE_MS) return;
+		uiLocked = true;
+		CrashLog.log("Bunker trancado ao voltar ao Estoa");
+		changed("state");
 	}
 
 	private static String waitText(long ms) {
@@ -356,6 +394,8 @@ public final class MessagesEngine implements EventListener {
 		}
 		// 1. a chave presa ao chip do celular: sem ela o arquivo da chave do banco não abre
 		EstoaKeyStrengthener.destroy();
+		// papel de parede do Chat Seguro tirado da galeria
+		deleteTree(new java.io.File(new java.io.File(app.getFilesDir(), "papel"), "chat.jpg"));
 		// 2. o arquivo com a chave do banco e o banco
 		try {
 			c.accountManager().deleteAccount();
@@ -1190,7 +1230,7 @@ public final class MessagesEngine implements EventListener {
 	 */
 	public JSObject joinGroup(String code) throws Exception {
 		String t = code == null ? "" : code.trim();
-		if (!t.startsWith(GROUP_CODE)) throw new Exception("Esse QR não é de um grupo das Mensagens");
+		if (!t.startsWith(GROUP_CODE)) throw new Exception("Esse QR não é de um grupo do Chat Seguro");
 		org.json.JSONObject j;
 		try {
 			j = new org.json.JSONObject(new String(unb64(t.substring(GROUP_CODE.length())), "UTF-8"));
@@ -1704,9 +1744,9 @@ public final class MessagesEngine implements EventListener {
 		if (Build.VERSION.SDK_INT < 26) return;
 		NotificationManager nm = app.getSystemService(NotificationManager.class);
 		if (nm == null) return;
-		nm.createNotificationChannel(new NotificationChannel(CHANNEL_MSG, "Mensagens novas",
+		nm.createNotificationChannel(new NotificationChannel(CHANNEL_MSG, "Chat Seguro: mensagens novas",
 				NotificationManager.IMPORTANCE_HIGH));
-		NotificationChannel svc = new NotificationChannel(CHANNEL_SERVICE, "Mensagens ligadas",
+		NotificationChannel svc = new NotificationChannel(CHANNEL_SERVICE, "Chat Seguro ligado",
 				NotificationManager.IMPORTANCE_MIN);
 		svc.setShowBadge(false);
 		nm.createNotificationChannel(svc);

@@ -25,8 +25,8 @@ public class MainActivity extends BridgeActivity {
         registerPlugin(MessagesPlugin.class);
         registerPlugin(StockPlugin.class);
         registerPlugin(com.atx.estoa.routing.RoutesPlugin.class);
-        // Sem print, sem gravação de tela e sem miniatura nos Recentes, no Estoa inteiro.
-        getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE);
+        // Sem print, gravação e miniatura nos Recentes: opção (ligada por padrão); o Chat Seguro sempre.
+        Privacy.apply(this);
         super.onCreate(savedInstanceState);
         EdgeToEdge.enable(this);
         // Se o motor da tela (WebView) cair, registra e recarrega em vez de ficar preto.
@@ -59,6 +59,13 @@ public class MainActivity extends BridgeActivity {
     @Override
     public void onStart() {
         super.onStart();
+        // Voltou ao Estoa: se ficou fora mais de 1 min, o Bunker pede a senha de novo
+        try {
+            if (((EstoaApp) getApplication()).getMessagesComponent() != null)
+                com.atx.estoa.messages.MessagesEngine.get(this).onBack();
+        } catch (Throwable t) {
+            CrashLog.log("Trava ao voltar: " + t);
+        }
         WebView w = getBridge() != null ? getBridge().getWebView() : null;
         if (w != null) {
             w.onResume();
@@ -68,6 +75,12 @@ public class MainActivity extends BridgeActivity {
 
     @Override
     public void onStop() {
+        try {
+            if (((EstoaApp) getApplication()).getMessagesComponent() != null)
+                com.atx.estoa.messages.MessagesEngine.get(this).onLeave();
+        } catch (Throwable t) {
+            CrashLog.log("Trava ao sair: " + t);
+        }
         WebView w = getBridge() != null ? getBridge().getWebView() : null;
         if (w != null) {
             w.pauseTimers();

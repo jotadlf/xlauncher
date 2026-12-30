@@ -7,8 +7,8 @@ const SECS = 15;
 
 function label(name: string) {
   if (name.includes('syncthing')) return 'Arquivos (Syncthing)';
-  if (name.includes('tor') || name.includes('lyrebird')) return 'Mensagens (Tor)';
-  return 'Estoa (app e Mensagens)';
+  if (name.includes('tor') || name.includes('lyrebird')) return 'Chat Seguro (Tor)';
+  return 'Estoa (app e Chat Seguro)';
 }
 
 export function EnergySheet({ onClose }: { onClose: () => void }) {

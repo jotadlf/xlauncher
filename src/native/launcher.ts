@@ -31,6 +31,11 @@ export interface LauncherPlugin {
   /** Bateria e calor (só Android; versões antigas não têm). */
   energy?(): Promise<EnergySnap>;
   setTela60?(o: { value: boolean }): Promise<void>;
+  /** Bloquear print no Estoa (o Chat Seguro bloqueia sempre). */
+  printOptions?(o?: { block?: boolean }): Promise<{ block: boolean }>;
+  /** Papel de parede da galeria: cópia reduzida guardada no app. */
+  pickWallpaper?(o: { target: 'home' | 'chat' }): Promise<{ path?: string; t?: number; cancelled?: boolean }>;
+  removeWallpaper?(o: { target: 'home' | 'chat' }): Promise<void>;
   addListener(
     event: 'appsChanged',
     fn: (ev: { action: string; packageName: string | null }) => void,

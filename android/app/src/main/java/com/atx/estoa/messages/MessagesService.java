@@ -38,7 +38,7 @@ public class MessagesService extends Service {
         if (sharing.isEmpty()) {
             n = new NotificationCompat.Builder(this, MessagesEngine.CHANNEL_SERVICE)
                     .setSmallIcon(android.R.drawable.stat_notify_chat)
-                    .setContentTitle("Mensagens ligadas")
+                    .setContentTitle("Chat Seguro ligado")
                     .setContentText("Recebendo pelo Tor")
                     .setOngoing(true)
                     .setPriority(NotificationCompat.PRIORITY_MIN)

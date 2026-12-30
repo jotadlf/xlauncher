@@ -1,90 +1,77 @@
 #!/usr/bin/env bash
-# Teste da trava do Bunker num emulador (CI): cria a senha, reinicia o Estoa e
-# confere se Arquivos, Biblioteca, Mapas, Estoque e Mensagens pedem a senha.
-# Resultado em teste/ (prints, telas e trava.txt). Senha só de teste.
+# Teste da trava do Bunker num emulador (CI), com o build de DEPURAÇÃO (DevTools
+# do WebView), nunca publicado. Cria a senha, sai e volta ao Estoa, reinicia, e
+# confere se Arquivos, Biblioteca, Mapas, Estoque e Chat Seguro pedem a senha.
+# Também tira prints da tela inicial com papel de parede. Senha só de teste.
 set -u
-APK=${1:-Estoa.apk}
+APK=${1:-trava.apk}
 OUT=teste
 mkdir -p "$OUT"
+R="$OUT/trava.txt"; : > "$R"
 PKG=com.atx.estoa
 PW='Ab12.,cd'
-shot() { adb exec-out screencap -p > "$OUT/$1.png"; echo "print $1"; }
-dump() { adb shell uiautomator dump /sdcard/ui.xml > /dev/null 2>&1; adb shell cat /sdcard/ui.xml > "$OUT/ui.xml" 2>/dev/null; }
-has() { dump; grep -qi "$1" "$OUT/ui.xml"; }
-tap() {
-  for i in $(seq 1 ${2:-15}); do
-    dump
-    XY=$(python3 - "$1" "$OUT/ui.xml" <<'PY'
-import re, sys, xml.etree.ElementTree as ET
-want = sys.argv[1].lower()
-try: root = ET.parse(sys.argv[2]).getroot()
-except Exception: sys.exit(0)
-for n in root.iter('node'):
-    t = (n.get('text') or '') + ' ' + (n.get('content-desc') or '') + ' ' + (n.get('hint') or '')
-    if want in t.lower():
-        a, b, c, d = map(int, re.findall(r'\d+', n.get('bounds')))
-        if c > a and d > b:
-            print((a + c) // 2, (b + d) // 2); break
-PY
-)
-    if [ -n "$XY" ]; then adb shell input tap $XY; echo "tocou '$1' em $XY"; return 0; fi
-    sleep 2
-  done
-  echo "NÃO achou '$1'"; return 1
+log() { echo "$*" | tee -a "$R"; }
+shot() { adb exec-out screencap -p > "$OUT/$1.png"; }
+cdp() {
+  PID=$(adb shell pidof $PKG | tr -d '\r')
+  adb forward --remove-all >/dev/null 2>&1
+  adb forward tcp:9222 localabstract:webview_devtools_remote_$PID >/dev/null
+  node scripts/cdp.mjs "$1"
 }
-start() { adb shell monkey -p $PKG -c android.intent.category.LAUNCHER 1 > /dev/null; sleep 15; }
-home() { adb shell input keyevent KEYCODE_BACK; sleep 2; adb shell input keyevent KEYCODE_BACK; sleep 2; }
+start() { adb shell monkey -p $PKG -c android.intent.category.LAUNCHER 1 > /dev/null; sleep 12; }
+leave() { adb shell am start -a android.settings.SETTINGS > /dev/null; sleep ${1:-70}; }
+L='const L=(m,o={})=>window.Capacitor.nativePromise("Launcher",m,o); const sleep=(t)=>new Promise(r=>setTimeout(r,t));'
+# Abre cada módulo como um toque no ícone e diz se aparece a tela da senha
+OPEN="$L"' const out=[]; for (const [id,n] of [["sync","Arquivos"],["library","Biblioteca"],["maps","Mapas"],["stock","Estoque"],["messages","Chat Seguro"]]) { window.dispatchEvent(new CustomEvent("estoaopen",{detail:{module:id}})); await sleep(4500); const t=document.body.innerText; out.push(n+"="+(/Bunker está trancado|Digite a senha|crie a senha/.test(t)?"trancado":"aberto")); window.dispatchEvent(new Event("estoahome")); await sleep(800);} return out.join(" ");'
+expect() { # $1 etapa, $2 esperado, $3 resultado
+  case "$3" in
+    *"$( [ "$2" = trancado ] && echo aberto || echo trancado )"*) log "$1: $3  (ESPERADO tudo $2) FALHOU";;
+    *) log "$1: $3  (ok)";;
+  esac
+}
 
 adb install -r "$APK" | tee "$OUT/install.txt"
 adb shell pm grant $PKG android.permission.POST_NOTIFICATIONS || true
-adb logcat -c
 start
+log "print liberado para o teste: $(cdp "$L"' const r=await L("printOptions",{block:false}); return String(!r.block)')"
 shot 1-inicio
+log "versão: $(adb shell dumpsys package $PKG | grep -m1 versionName | tr -d ' \r')"
 
-# 1. Cria a senha (abre o Bunker pela primeira vez)
-tap "Mensagens" 20
-sleep 4
-shot 2-criar
-tap "Seu nome" 10 && adb shell input text "Teste"
-tap "Senha do Estoa" 10 && adb shell input text "$PW"
-tap "Repita a senha" 10 && adb shell input text "$PW"
-adb shell input keyevent KEYCODE_BACK; sleep 1
-tap "Criar perfil" 10
-for i in $(seq 1 60); do has "Tor\|Nenhum contato" && break; sleep 3; done
-shot 3-mensagens-abertas
-home
+log "senha criada: $(cdp 'await M("createAccount",{name:"Teste",password:"'"$PW"'"}); for (let i=0;i<120;i++){const s=await M("status"); if(s.state==="running") return "ligado em "+i+" s"; await new Promise(r=>setTimeout(r,1000));} return JSON.stringify(await M("status"))')"
+expect "1. logo depois da senha" aberto "$(cdp "$OPEN")"
 
-R="$OUT/trava.txt"; : > "$R"
-check() { # $1 rótulo, $2 esperado (trancado|aberto), $3 etapa
-  tap "$1" 15 > /dev/null || { echo "$3 $1: NÃO ACHOU O ÍCONE" | tee -a "$R"; return; }
-  sleep 5
-  if has "Bunker está trancado\|Digite a senha do Estoa"; then got=trancado; else got=aberto; fi
-  shot "$3-$1"
-  if [ "$got" = "$2" ]; then echo "$3 $1: $got (ok)" | tee -a "$R"; else echo "$3 $1: $got (ESPERADO $2)" | tee -a "$R"; fi
-  home
-}
-
-# 2. Logo depois da senha: tudo aberto
-for m in Arquivos Biblioteca Mapas Estoque Mensagens; do check "$m" aberto 4-depois-da-senha; done
-
-# 3. Estoa reiniciado (como depois de reiniciar o celular): tudo trancado
-adb shell am force-stop $PKG
-sleep 3
+leave 20
 start
-for m in Arquivos Biblioteca Mapas Estoque Mensagens; do check "$m" trancado 5-reiniciado; done
+expect "2. fora 20 s e voltou" aberto "$(cdp "$OPEN")"
 
-# 4. Abre pela senha nos Arquivos, sai do Estoa e volta (registra o que acontece)
-tap "Arquivos" 15
-sleep 4
-tap "Senha" 10 && adb shell input text "$PW" && adb shell input keyevent KEYCODE_ENTER
-for i in $(seq 1 60); do has "Bunker está trancado\|Abrindo" || break; sleep 3; done
-shot 6-arquivos-pela-senha
-home
-adb shell am start -a android.settings.SETTINGS > /dev/null; sleep 5
+leave 75
 start
-for m in Arquivos Mensagens; do check "$m" aberto 7-voltou; done
+log "estado ao voltar: $(cdp 'const s=await M("status"); return s.state+" (lifecycle "+s.lifecycle+")"')"
+expect "3. fora 75 s e voltou" trancado "$(cdp "$OPEN")"
+cdp 'window.dispatchEvent(new CustomEvent("estoaopen",{detail:{module:"sync"}})); return "ok"' > /dev/null; sleep 3; shot 2-arquivos-trancado
+log "senha errada: $(cdp 'try{await M("signIn",{password:"Zz99..xx"}); return "ENTROU (falha)"}catch(e){return "recusada: "+e.message}')"
+log "senha certa: $(cdp 'await M("signIn",{password:"'"$PW"'"}); return (await M("status")).state')"
+expect "4. depois da senha de novo" aberto "$(cdp "$OPEN")"
 
+log "opção desligada: $(cdp 'const r=await M("lockOptions",{relockOnLeave:false}); return "pedir ao voltar="+r.relockOnLeave')"
+leave 75
+start
+expect "5. opção desligada, fora 75 s" aberto "$(cdp "$OPEN")"
+cdp 'await M("lockOptions",{relockOnLeave:true}); return "ok"' > /dev/null
+
+adb shell am force-stop $PKG; sleep 3
+start
+cdp "$L"' await L("printOptions",{block:false}); return "ok"' > /dev/null
+expect "6. Estoa reiniciado" trancado "$(cdp "$OPEN")"
+
+# Tela inicial com papel de parede (sem print bloqueado só neste teste)
+for w in noite mata cerrado; do
+  cdp 'localStorage.setItem("estoa.home.papel","'"$w"'"); window.dispatchEvent(new Event("estoamsgpapel")); window.dispatchEvent(new Event("estoahome")); return "ok"' > /dev/null
+  sleep 2; shot "3-inicio-$w"
+done
+log "print bloqueado de novo: $(cdp "$L"' const r=await L("printOptions",{block:true}); return String(r.block)')"
 adb logcat -d > "$OUT/logcat.txt"
-grep -iE "chromium|Capacitor|estoa|AndroidRuntime|FATAL" "$OUT/logcat.txt" | tail -300 > "$OUT/logcat-filtrado.txt"
+grep -iE "Bunker|Trava|AndroidRuntime|FATAL" "$OUT/logcat.txt" | tail -100 > "$OUT/logcat-filtrado.txt"
 cat "$R"
+grep -q FALHOU "$R" && exit 1
 echo fim

@@ -9,7 +9,7 @@ import { CreateAccount, SignIn } from '../modules/messages/MessagesScreen';
 export function BunkerLock({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }) {
   const [st, setSt] = useState<MsgStatus | null>(null);
   const refresh = useCallback(() => {
-    Messages.status().then(setSt).catch(() => setSt({ state: 'error', error: 'Mensagens indisponíveis' }));
+    Messages.status().then(setSt).catch(() => setSt({ state: 'error', error: 'Chat Seguro indisponível' }));
   }, []);
   useEffect(() => {
     refresh();
@@ -28,7 +28,7 @@ export function BunkerLock({ title, onClose, children }: { title: string; onClos
         <div className="msg-center">Carregando…</div>
       ) : st.state === 'no_account' ? (
         <>
-          <p className="msg-dim msg-form">Para abrir o Bunker, crie a senha do Estoa. Ela também é o seu perfil das Mensagens.</p>
+          <p className="msg-dim msg-form">Para abrir o Bunker, crie a senha do Estoa. Ela também é o seu perfil do Chat Seguro.</p>
           <CreateAccount onDone={refresh} />
         </>
       ) : st.state === 'locked' ? (

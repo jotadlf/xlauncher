@@ -10,7 +10,7 @@ export const MapIcon = () => (
   <svg viewBox="0 0 24 24" {...s}><path d="M9 4 3 6v14l6-2 6 2 6-2V4l-6 2z" /><path d="M9 4v14M15 6v14" /></svg>
 );
 export const ChatIcon = () => (
-  <svg viewBox="0 0 24 24" {...s}><path d="M4 5h16v11H9l-5 4z" /><rect x="10" y="8" width="4" height="4" rx="1" /></svg>
+  <svg viewBox="0 0 24 24" {...s}><path d="M12 3.2 5 6v5.6c0 4.3 3 8 7 9.2 4-1.2 7-4.9 7-9.2V6z" /><circle cx="12" cy="10.5" r="1.8" /><path d="M12 12.3v2.7" /></svg>
 );
 export const GearIcon = () => (
   <svg viewBox="0 0 24 24" {...s}><circle cx="12" cy="12" r="3" /><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9 7 7M17 17l2.1 2.1M4.9 19.1 7 17M17 7l2.1-2.1" /></svg>

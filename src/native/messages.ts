@@ -190,6 +190,8 @@ export interface MessagesPlugin {
   panic(o: { confirm: string; all: boolean }): Promise<void>;
   /** Sem print e sem miniatura nos apps recentes. */
   setSecure(o: { on: boolean }): Promise<void>;
+  /** Pedir a senha ao voltar ao Estoa depois de 1 min fora (só no celular). */
+  lockOptions?(o?: { relockOnLeave?: boolean }): Promise<{ relockOnLeave: boolean }>;
   /** Copia marcando como sensível e limpa depois de 60 s. */
   copy(o: { text: string }): Promise<void>;
   addListener(
@@ -289,7 +291,7 @@ function makeMock(): MessagesPlugin {
     async groupLink(o) { return { code: 'estoa-grupo:' + btoa(JSON.stringify({ g: o.group })), name: groups.find((g) => g.id === o.group)?.name ?? '' }; },
     async resetGroupLink() {},
     async joinGroup(o) {
-      if (!o.code.startsWith('estoa-grupo:')) throw new Error('Esse QR não é de um grupo das Mensagens');
+      if (!o.code.startsWith('estoa-grupo:')) throw new Error('Esse QR não é de um grupo do Chat Seguro');
       return { state: 'pending', name: 'Família' };
     },
     async debugLog() { return { crash: null, recent: '(navegador)', logcat: '' }; },
