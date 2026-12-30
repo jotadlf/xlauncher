@@ -20,6 +20,19 @@ jobs:
         with:
           # android/briar: núcleo do Briar (etapa 5, Mensagens)
           submodules: true
+          # histórico inteiro: a versão conta os commits da main
+          fetch-depth: 0
+
+      # Versão 0.2.N (pedido dele em 30/12): N = commits na main depois do início da 0.2.
+      # O versionCode continua sendo o número do build e sempre sobe.
+      - name: Versão
+        shell: bash
+        run: |
+          BASE=33da45606a897ef33a8e664341771ecf826df428
+          N=$(git rev-list --count "$BASE"..HEAD)
+          [ "$N" -gt 0 ] && N=$((N - 1))
+          echo "ESTOA_VERSION_NAME=0.2.$N" >> "$GITHUB_ENV"
+          echo "versão 0.2.$N, código ${{ github.run_number }}"
 
       - uses: actions/setup-node@v5
         with:
@@ -108,8 +121,8 @@ jobs:
       - uses: softprops/action-gh-release@v2
         if: github.ref == 'refs/heads/main'
         with:
-          tag_name: v0.1.${{ github.run_number }}
-          name: Estoa 0.1.${{ github.run_number }}
+          tag_name: v${{ env.ESTOA_VERSION_NAME }}
+          name: Estoa ${{ env.ESTOA_VERSION_NAME }}
           prerelease: true
           body: "APK de teste. Chave de assinatura: ${{ env.ESTOA_SIGN }}."
           files: Estoa.apk
@@ -187,4 +200,45 @@ jobs:
           rm -rf teste && cp -r /tmp/res teste
           git add -f teste
           git commit -m "teste no emulador ${{ github.event.pull_request.head.sha }}"
+          git push -f origin "$B"
+
+  # Teste da trava do Bunker num emulador (só no PR da trava): cria a senha,
+  # reinicia o Estoa e confere quais módulos pedem a senha. Resultado no ramo
+  # teste-<ramo do PR>.
+  trava:
+    needs: build
+    if: github.event_name == 'pull_request' && github.head_ref == 'estoa-trava'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/download-artifact@v4
+        with:
+          name: Estoa
+      - name: KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          target: google_apis
+          arch: x86_64
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
+          script: bash scripts/teste-trava.sh Estoa.apk
+      - name: Guardar resultado
+        if: always()
+        shell: bash
+        env:
+          B: teste-${{ github.head_ref }}
+        run: |
+          mkdir -p /tmp/res && cp -r teste/. /tmp/res/ 2>/dev/null || true
+          git config user.name ci
+          git config user.email ci@users.noreply.github.com
+          git checkout --orphan "$B"
+          git rm -rf --cached . > /dev/null
+          rm -rf teste && cp -r /tmp/res teste
+          git add -f teste
+          git commit -m "teste da trava ${{ github.event.pull_request.head.sha }}"
           git push -f origin "$B"
