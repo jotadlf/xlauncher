@@ -333,7 +333,7 @@ function ContactList(p: { status: MsgStatus; tick: number; onOpen: (c: Contact) 
         </div>
       </div>
       {contacts.length === 0 && pending.length === 0 && (
-        <p className="msg-center msg-dim">Nenhum contato ainda. Toque em 💬+ e leiam o QR um do outro.</p>
+        <p className="msg-center msg-dim">Nenhum contato ainda. Toque em 💬+: um mostra o QR e o outro lê.</p>
       )}
       {invites.length > 0 && <div className="msg-section">Convites de grupo</div>}
       {gErr && <p className="msg-err">{gErr}</p>}
@@ -406,7 +406,7 @@ function ContactList(p: { status: MsgStatus; tick: number; onOpen: (c: Contact) 
         <div key={x.id} className="msg-row static">
           <span className="msg-row-name">
             {x.alias}
-            <span className="msg-dim msg-small">{x.invite && x.state === 'WAITING_FOR_CONNECTION' ? INVITE_TEXT[x.invite] : PENDING_TEXT[x.state]}</span>
+            <span className="msg-dim msg-small">{x.invite && x.state !== 'ADDING_CONTACT' && x.state !== 'FAILED' && (x.invite !== 'sent' || x.state === 'WAITING_FOR_CONNECTION' || x.state === 'OFFLINE') ? INVITE_TEXT[x.invite] : PENDING_TEXT[x.state]}</span>
           </span>
           <button className="text-btn" data-nav onClick={() => Messages.removePending({ id: x.id })}>Remover</button>
         </div>
@@ -539,6 +539,8 @@ function AddContact({ onDone }: { onDone: () => void }) {
     }
   };
   const invited = link.startsWith('estoa-convite:');
+  // Só mostra o nome quando o link está completo (colado ou lido), não no meio da digitação
+  const ready = /^briar:\/\/[a-z2-7]{53}$/i.test(link) || (invited && !!inviteLink(link));
   return (
     <div className="msg-body msg-form">
       <p className="msg-dim">
@@ -560,11 +562,11 @@ function AddContact({ onDone }: { onDone: () => void }) {
       )}
       {used && <p className="msg-ok">{used} leu o seu QR ✓ Vocês viram contato quando os dois conectarem.</p>}
       <div className="msg-section">{single ? 'Ou leia o QR da outra pessoa' : '2. QR da outra pessoa'}</div>
-      {!link ? (
+      {!ready ? (
         <button className={single ? 'msg-btn ghost' : 'msg-btn'} data-nav onClick={scan}>Ler o QR da outra pessoa</button>
       ) : (
         <>
-          <p className="msg-ok">QR lido ✓</p>
+          <p className="msg-ok">{manual ? 'Link pronto ✓' : 'QR lido ✓'}</p>
           {invited && <p className="msg-dim msg-small">É um convite único: a outra pessoa não precisa ler o seu.</p>}
           <input className="search" data-nav autoFocus placeholder="Nome para essa pessoa" value={alias} maxLength={50} onChange={(e) => setAlias(e.target.value)} />
           <button className="msg-btn" data-nav disabled={!alias.trim()} onClick={add}>Adicionar</button>
@@ -582,7 +584,7 @@ function AddContact({ onDone }: { onDone: () => void }) {
           <div className="msg-link" onClick={copy}>{mine || '…'}</div>
           <button className="msg-btn ghost" data-nav onClick={copy}>{copied ? 'Copiado' : 'Copiar meu link'}</button>
           <div className="msg-inline">
-            <input className="search" data-nav placeholder="briar://… da outra pessoa" value={invited ? '' : link} onChange={(e) => setLink(e.target.value)} />
+            <input className="search" data-nav placeholder="briar://… da outra pessoa" value={link} onChange={(e) => setLink(e.target.value.trim())} />
             <button className="text-btn" data-nav onClick={paste}>Colar</button>
           </div>
         </>
