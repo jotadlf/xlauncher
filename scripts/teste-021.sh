@@ -23,7 +23,9 @@ check() { case "$2" in true*) log "$1: ok";; *) log "$1: FALHOU ($2)";; esac; }
 adb install -r "$APK" > /dev/null
 start
 cdp "$L"' await L("printOptions",{block:false}); return "ok"' > /dev/null
-log "tela inicial padrão: $(cdp "$L"' return String((await L("isDefaultHome")).value)')"
+log "tela inicial padrão: $(cdp "$L"' return String((await L("isDefaultHome")).value)') (no emulador o Estoa é o único launcher)"
+# O emulador não tem outro launcher; o modo grade é forçado aqui como se o Estoa não fosse o padrão
+cdp 'localStorage.setItem("estoa.modo","grade"); location.reload(); return "ok"' > /dev/null; sleep 8
 check "1. não é padrão: grade simples, sem relógio" "$(cdp 'return String(!!document.querySelector(".grid-home") && !document.querySelector(".clock"))')"
 shot 1-grade-simples
 
@@ -38,14 +40,15 @@ check "4. Ajustes com tela inicial, segurança, bateria e módulos" "$(cdp 'cons
 cdp 'const b=[...document.querySelectorAll(".aj-row")].find(e=>e.innerText.startsWith("Mapas")); b.click(); return "ok"' > /dev/null; sleep 4; shot 4-mapas-pelos-ajustes
 check "5. Ajustes > Mapas abre a tela de mapas baixados" "$(cdp 'return String(/Baixar|baixad|Goiás/.test(document.body.innerText))')"
 
-# Vira a tela inicial padrão: a mesma instalação muda sozinha para relógio e barra
-adb shell cmd package set-home-activity $PKG/.MainActivity > /dev/null 2>&1
-adb shell input keyevent KEYCODE_HOME; sleep 8
-cdp "$L"' await L("printOptions",{block:false}); return "ok"' > /dev/null
+# Como tela inicial padrão (detecção automática): relógio e barra, a pasta continua
+cdp 'localStorage.removeItem("estoa.modo"); location.reload(); return "ok"' > /dev/null; sleep 10
 log "tela inicial padrão agora: $(cdp "$L"' return String((await L("isDefaultHome")).value)')"
 check "6. padrão: relógio e barra" "$(cdp 'return String(!!document.querySelector(".home .clock") && !!document.querySelector(".home .dock"))')"
 shot 5-tela-inicial
 check "7. a pasta continua guardada" "$(cdp 'return String(!!JSON.parse(localStorage.getItem("estoa.prefs.v1")).folders["f:t"])')"
+# Pasta pelo caminho do menu (Pôr numa pasta) também na tela inicial: o Estoque entra na pasta e a pasta fica no lugar dele
+check "8. na tela inicial a pasta pode entrar na grade" "$(cdp 'const p=JSON.parse(localStorage.getItem("estoa.prefs.v1")); p.home=p.home||{top:["m:sync","m:library","m:maps","m:messages"],dock:["s:apps","s:settings","s:panic"],off:[]}; if(!p.home.top.includes("f:t")) p.home.top.push("f:t"); localStorage.setItem("estoa.prefs.v1",JSON.stringify(p)); location.reload(); await new Promise(r=>setTimeout(r,7000)); return String(!!document.querySelector(".home .folder-tile"))')"
+shot 5b-tela-inicial-pasta
 
 # Custo do efeito vidro: abre e fecha a gaveta 8 vezes, com e sem vidro
 cdp 'localStorage.setItem("estoa.home.papel","noite"); window.dispatchEvent(new Event("estoamsgpapel")); return "ok"' > /dev/null

@@ -45,7 +45,9 @@ export default function App() {
   const [overlay, setOverlay] = useState<Overlay>({ kind: 'none' });
   const [isHome, setIsHome] = useState<boolean | null>(null);
   // Não é a tela inicial padrão: grade simples, sem relógio nem barra (detecta sozinho)
-  const simple = isHome === false && !isDesktop;
+  // (estoa.modo = "grade" ou "inicio" força um dos dois: usado no teste do emulador)
+  const forced = typeof localStorage !== 'undefined' ? localStorage.getItem('estoa.modo') : null;
+  const simple = forced ? forced === 'grade' : isHome === false && !isDesktop;
   const simpleRef = useRef(simple);
   simpleRef.current = simple;
   const glass = useGlass();
