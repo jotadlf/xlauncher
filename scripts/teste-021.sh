@@ -28,13 +28,14 @@ log "tela inicial padrão: $(cdp "$L"' return String((await L("isDefaultHome")).
 cdp 'localStorage.setItem("estoa.modo","grade"); location.reload(); return "ok"' > /dev/null; sleep 8
 check "1. não é padrão: grade simples, sem relógio" "$(cdp 'return String(!!document.querySelector(".grid-home") && !document.querySelector(".clock"))')"
 shot 1-grade-simples
+check "1b. sem apps do celular na grade, só o Estoa" "$(cdp 'return String(document.querySelectorAll(".grid-all .tile").length===0 && document.querySelectorAll(".grid-all .home-app").length>=5)')"
 
 # Pasta com dois apps do sistema, como se ele tivesse criado pelo menu
-cdp 'const p=JSON.parse(localStorage.getItem("estoa.prefs.v1")||"{}"); const apps=[...document.querySelectorAll(".grid-all .tile .tile-label")].map(e=>e.textContent); p.folders={"f:t":{name:"Teste",items:["m:stock"]}}; localStorage.setItem("estoa.prefs.v1",JSON.stringify({favorites:[],pinned:[],forceGame:[],forceApp:[],recent:[],...p})); location.reload(); return apps.length+" apps"' > /dev/null
+cdp 'const p=JSON.parse(localStorage.getItem("estoa.prefs.v1")||"{}"); const apps=[...document.querySelectorAll(".grid-all .tile .tile-label")].map(e=>e.textContent); p.folders={"f:t":{name:"Teste",items:["m:stock","a:com.android.settings"]}}; localStorage.setItem("estoa.prefs.v1",JSON.stringify({favorites:[],pinned:[],forceGame:[],forceApp:[],recent:[],...p})); location.reload(); return apps.length+" apps"' > /dev/null
 sleep 6
 check "2. pasta aparece na grade e o Estoque some de fora" "$(cdp 'const labels=[...document.querySelectorAll(".grid-all .home-app-label")].map(e=>e.textContent); return String(!!document.querySelector(".folder-tile") && !labels.includes("Estoque"))')"
 cdp 'document.querySelector(".folder-tile").click(); return "ok"' > /dev/null; sleep 2; shot 2-pasta
-check "3. pasta abre com o Estoque dentro" "$(cdp 'return String(!!document.querySelector(".folder-view") && document.querySelector(".folder-view").innerText.includes("Estoque"))')"
+check "3. pasta abre com o Estoque dentro e sem o app do celular" "$(cdp 'const v=document.querySelector(".folder-view"); return String(!!v && v.innerText.includes("Estoque") && !v.innerText.includes("Settings"))')"
 cdp 'window.dispatchEvent(new Event("estoahome")); await new Promise(r=>setTimeout(r,500)); document.querySelector(".grid-head .icon-btn").click(); return "ok"' > /dev/null; sleep 2; shot 3-ajustes
 check "4. Ajustes com tela inicial, segurança, bateria e módulos" "$(cdp 'const t=document.body.innerText; return String(["Efeito vidro","Bloquear print","Pedir a senha ao voltar","Bateria e calor","Arquivos","Chat Seguro","Estoque"].every(x=>t.includes(x)))')"
 # O Bunker ficou trancado no teste anterior (Estoa reiniciado): abre com a senha de teste
@@ -52,6 +53,9 @@ check "7. a pasta continua guardada" "$(cdp 'return String(!!JSON.parse(localSto
 cdp 'const p=JSON.parse(localStorage.getItem("estoa.prefs.v1")); p.home=p.home||{top:["m:sync","m:library","m:maps","m:messages"],dock:["s:apps","s:settings","s:panic"],off:[]}; if(!p.home.top.includes("f:t")) p.home.top.push("f:t"); localStorage.setItem("estoa.prefs.v1",JSON.stringify(p)); location.reload(); return "ok"' > /dev/null; sleep 8
 check "8. na tela inicial a pasta pode entrar na grade" "$(cdp 'return String(!!document.querySelector(".home .folder-tile"))')"
 shot 5b-tela-inicial-pasta
+cdp 'document.querySelector(".home .folder-tile").click(); return "ok"' > /dev/null; sleep 2
+check "9. como tela inicial, a pasta mostra também o app do celular" "$(cdp 'const v=document.querySelector(".folder-view"); return String(!!v && v.innerText.includes("Settings"))')"
+cdp 'window.dispatchEvent(new Event("estoahome")); return "ok"' > /dev/null; sleep 1
 
 # Custo do efeito vidro: abre e fecha a gaveta 8 vezes, com e sem vidro
 cdp 'localStorage.setItem("estoa.home.papel","noite"); window.dispatchEvent(new Event("estoamsgpapel")); return "ok"' > /dev/null

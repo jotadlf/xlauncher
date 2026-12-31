@@ -114,22 +114,27 @@ export default function App() {
   const layout = useMemo(() => getLayout(prefs, moduleIds), [prefs, moduleIds]);
   const setLayout = useCallback((l: HomeLayout) => update((p) => withLayout(p, l)), [update]);
 
-  // Grade simples: tudo numa grade (módulos, Ajustes, Pânico, pastas, apps), ordem salva à parte.
+  // Grade simples (sem ser a tela inicial padrão): só o que é do Estoa (módulos, Ajustes,
+  // Pânico e pastas). Os apps do celular só aparecem quando ele é a tela inicial (pedido dele em 31/12).
+  const simpleFolders = useMemo(() => {
+    const out: Record<string, { name: string; items: string[] }> = {};
+    for (const [fid, f] of Object.entries(prefs.folders ?? {})) {
+      const items = f.items.filter((x) => !x.startsWith('a:'));
+      if (items.length) out[fid] = { ...f, items };
+    }
+    return out;
+  }, [prefs.folders]);
   const gridOrder = useMemo(() => {
     const inF = inFolders(prefs);
-    const fids = Object.keys(prefs.folders ?? {});
-    const universe = new Set<string>([
-      ...moduleIds.map((m) => 'm:' + m),
-      's:settings',
-      's:panic',
-      ...fids,
-      ...apps.map((a) => 'a:' + a.packageName),
-    ]);
-    const seed = [...layout.top, ...layout.dock, ...layout.off, ...fids, ...drawerApps.map((a) => 'a:' + a.packageName)];
+    const fids = Object.keys(simpleFolders);
+    const universe = new Set<string>([...moduleIds.map((m) => 'm:' + m), 's:settings', 's:panic', ...fids]);
+    const seed = [...layout.top, ...layout.dock, ...layout.off, ...fids];
     const out: string[] = [];
     for (const id of [...(prefs.grid ?? []), ...seed]) if (universe.has(id) && !inF.has(id) && !out.includes(id)) out.push(id);
     return out;
-  }, [prefs, moduleIds, apps, layout, drawerApps]);
+  }, [prefs, moduleIds, layout, simpleFolders]);
+  // Guarda a ordem da grade simples sem perder a posição de apps que estavam nela antes da 0.2.2.
+  const keepGrid = (p: Prefs) => p.grid ?? gridOrder;
 
   const runItem = (id: string) => {
     if (id.startsWith('a:')) {
@@ -172,14 +177,14 @@ export default function App() {
         <GridHome
           order={gridOrder}
           apps={byPkg}
-          folders={prefs.folders ?? {}}
-          loading={loading}
+          folders={simpleFolders}
           glass={glass}
           onOrder={(ids) => update((p) => ({ ...p, grid: ids }))}
           onOpenApp={open}
           onAppMenu={menu}
           onOpenModule={(mod) => setOverlay({ kind: 'module', mod })}
           onOpenFolder={(fid) => setOverlay({ kind: 'folder', fid })}
+          onItemMenu={(id) => setOverlay({ kind: 'putFolder', id })}
           onSettings={() => setOverlay({ kind: 'settings' })}
         />
       ) : (
@@ -201,15 +206,15 @@ export default function App() {
 
       {overlay.kind === 'folder' && prefs.folders?.[overlay.fid] && (
         <FolderView
-          folder={prefs.folders[overlay.fid]}
+          folder={simple ? { ...prefs.folders[overlay.fid], items: prefs.folders[overlay.fid].items.filter((x) => !x.startsWith('a:')) } : prefs.folders[overlay.fid]}
           apps={byPkg}
-          candidates={[...moduleIds.map((m) => 'm:' + m), 's:settings', 's:panic', ...drawerApps.map((a) => 'a:' + a.packageName)]}
+          candidates={[...moduleIds.map((m) => 'm:' + m), 's:settings', 's:panic', ...(simple ? [] : drawerApps.map((a) => 'a:' + a.packageName))]}
           onOpenItem={runItem}
           onAppMenu={menu}
           onRename={(name) => update((p) => renameFolder(p, overlay.fid, name))}
-          onRemove={(id) => update((p) => takeOut({ ...withLayout(p, layout), grid: p.grid ?? gridOrder }, overlay.fid, id))}
-          onAdd={(ids) => update((p) => ids.reduce<Prefs>((acc, id) => putInFolder(acc, id, { fid: overlay.fid }), { ...withLayout(p, layout), grid: p.grid ?? gridOrder }))}
-          onDissolve={() => { update((p) => dissolve({ ...withLayout(p, layout), grid: p.grid ?? gridOrder }, overlay.fid)); close(); }}
+          onRemove={(id) => update((p) => takeOut({ ...withLayout(p, layout), grid: keepGrid(p) }, overlay.fid, id))}
+          onAdd={(ids) => update((p) => ids.reduce<Prefs>((acc, id) => putInFolder(acc, id, { fid: overlay.fid }), { ...withLayout(p, layout), grid: keepGrid(p) }))}
+          onDissolve={() => { update((p) => dissolve({ ...withLayout(p, layout), grid: keepGrid(p) }, overlay.fid)); close(); }}
           onClose={close}
         />
       )}
@@ -220,7 +225,7 @@ export default function App() {
           folders={prefs.folders ?? {}}
           onPick={(target) => {
             // Guarda a grade e a tela inicial como estão antes de mexer, para a pasta entrar no lugar certo
-            update((p) => putInFolder({ ...withLayout(p, layout), grid: p.grid ?? gridOrder }, overlay.id, target));
+            update((p) => putInFolder({ ...withLayout(p, layout), grid: keepGrid(p) }, overlay.id, target));
             close();
           }}
           onClose={close}
