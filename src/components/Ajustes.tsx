@@ -75,11 +75,11 @@ export function Ajustes(p: Props) {
       <div className="aj-scroll">
         <div className="aj-group-title">Tela inicial</div>
         <div className="aj-group glass-card">
-          <Row title={p.isHome ? 'O Estoa é a tela inicial' : 'Usar o Estoa como tela inicial'} sub={p.isHome ? 'Relógio, barra e gaveta.' : 'Hoje ele abre como uma grade de apps.'} onClick={() => Launcher.openHomeSettings()} />
+          <Row title={p.isHome ? 'O Estoa é a tela inicial' : 'Usar o Estoa como tela inicial'} sub={p.isHome ? 'Relógio, barra e gaveta.' : 'Hoje ele mostra só o Estoa. Como tela inicial, mostra também os apps do celular.'} onClick={() => Launcher.openHomeSettings()} />
           <Row title="Papel de parede" sub="Tela inicial e Chat Seguro: 9 prontos ou uma foto" onClick={p.onWall} />
           <Row title="Efeito vidro" sub="Barra, pastas e gaveta translúcidas, sem pesar na bateria" value={onOff(glass)} onClick={() => setGlass(!glass)} />
-          {p.customDrawer && <Row title="Gaveta em ordem alfabética" sub="Desfaz a ordem que você arrumou" onClick={p.onDrawerAlpha} />}
-          <Row title="Reler apps" sub={`${p.apps} apps no celular`} onClick={p.onReload} />
+          {p.isHome && p.customDrawer && <Row title="Gaveta em ordem alfabética" sub="Desfaz a ordem que você arrumou" onClick={p.onDrawerAlpha} />}
+          {p.isHome !== false && <Row title="Reler apps" sub={`${p.apps} apps no celular`} onClick={p.onReload} />}
         </div>
 
         <div className="aj-group-title">Segurança</div>

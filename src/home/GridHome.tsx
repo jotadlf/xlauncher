@@ -10,24 +10,26 @@ import { PanicSheet } from '../components/PanicSheet';
 import { GearIcon } from '../modules/icons';
 
 interface Props {
-  /** Ordem já montada: módulos, botões, pastas e apps (sem os que estão dentro de pastas). */
+  /** Ordem já montada: módulos, botões e pastas (sem os que estão dentro de pastas). Sem apps do celular. */
   order: string[];
   apps: Map<string, AppEntry>;
   folders: Record<string, Folder>;
-  loading: boolean;
   glass: boolean;
   onOrder: (ids: string[]) => void;
   onOpenApp: (a: AppEntry) => void;
   onAppMenu: (a: AppEntry) => void;
   onOpenModule: (m: EstoaModule) => void;
   onOpenFolder: (fid: string) => void;
+  /** Segurar um item do Estoa: "Pôr numa pasta". */
+  onItemMenu: (id: string) => void;
   onSettings: () => void;
 }
 
 /**
  * Quando o Estoa não é a tela inicial padrão (pedido dele em 30/12): sem relógio
- * nem barra, só uma grade com tudo (módulos, pastas e apps). Segurar e arrastar
- * muda a ordem, que fica salva separada da tela inicial.
+ * nem barra, só uma grade com o que é do Estoa (módulos, Ajustes, Pânico e pastas).
+ * Os apps do celular só aparecem quando ele é a tela inicial (31/12). Segurar e
+ * arrastar muda a ordem, que fica salva separada da tela inicial.
  */
 export function GridHome(p: Props) {
   const wall = wallProps(useWall('home'));
@@ -45,8 +47,10 @@ export function GridHome(p: Props) {
   const sort = useSortable('grid', {
     onMove: (id, over) => p.onOrder(moveInList(p.order, id, over)),
     onLongPress: (id) => {
-      const a = id.startsWith('a:') ? p.apps.get(id.slice(2)) : undefined;
-      if (a) p.onAppMenu(a);
+      if (id.startsWith('a:')) {
+        const a = p.apps.get(id.slice(2));
+        if (a) p.onAppMenu(a);
+      } else if (!id.startsWith('f:')) p.onItemMenu(id);
     },
   });
   const sys: Record<string, () => void> = { settings: p.onSettings, panic: () => setPanic(true) };
@@ -75,7 +79,6 @@ export function GridHome(p: Props) {
             return onClick ? <IconButton key={id} icon={it.icon} label={it.label} sort={bind} onClick={onClick} /> : null;
           })}
         </div>
-        {p.loading && <div className="home-hint">Carregando apps…</div>}
       </div>
       {panic && <PanicSheet onClose={() => setPanic(false)} />}
     </div>
