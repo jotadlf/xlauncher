@@ -1,0 +1,14 @@
+print liberado para o teste: true
+versão: versionName=0.2.0-dev0
+senha criada: ligado em 2 s
+1. logo depois da senha: Arquivos=aberto Biblioteca=aberto Mapas=aberto Estoque=aberto Chat Seguro=aberto  (ok)
+2. fora 20 s e voltou: Arquivos=aberto Biblioteca=aberto Mapas=aberto Estoque=aberto Chat Seguro=aberto  (ok)
+estado ao voltar: locked (lifecycle RUNNING)
+3. fora 75 s e voltou: Arquivos=trancado Biblioteca=trancado Mapas=trancado Estoque=trancado Chat Seguro=trancado  (ok)
+senha errada: recusada: Senha errada
+senha certa: running
+4. depois da senha de novo: Arquivos=aberto Biblioteca=aberto Mapas=aberto Estoque=aberto Chat Seguro=aberto  (ok)
+opção desligada: pedir ao voltar=false
+5. opção desligada, fora 75 s: Arquivos=aberto Biblioteca=aberto Mapas=aberto Estoque=aberto Chat Seguro=aberto  (ok)
+6. Estoa reiniciado: Arquivos=trancado Biblioteca=trancado Mapas=trancado Estoque=trancado Chat Seguro=trancado  (ok)
+print bloqueado de novo: true
