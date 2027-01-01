@@ -286,6 +286,17 @@ public class LauncherPlugin extends Plugin {
         call.resolve(o);
     }
 
+    /** Navegação no Mapa: tela acesa enquanto navega (só com o Estoa na frente). */
+    @PluginMethod
+    public void keepScreenOn(PluginCall call) {
+        boolean on = call.getBoolean("on", false);
+        getActivity().runOnUiThread(() -> {
+            if (on) getActivity().getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+            else getActivity().getWindow().clearFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        });
+        call.resolve();
+    }
+
     @PluginMethod
     public void isDefaultHome(PluginCall call) {
         Intent home = new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME);

@@ -19,6 +19,7 @@ import com.atx.estoa.CrashLog;
 
 import org.briarproject.bramble.api.Cancellable;
 import org.briarproject.bramble.api.system.TaskScheduler;
+import org.json.JSONArray;
 import org.json.JSONObject;
 
 import java.util.HashSet;
@@ -330,14 +331,14 @@ final class LocationShare {
 		return t != null && (t.startsWith(MARK) || t.startsWith(MARK_STOP));
 	}
 
-	/** Guarda a última posição recebida do contato. */
-	void received(int contactId, String text, long time) {
+	/** Guarda a última posição recebida do contato. Devolve a posição nova, ou null se não mudou. */
+	double[] received(int contactId, String text, long time) {
 		if (text.startsWith(MARK_STOP)) {
-			prefs.edit().remove("loc_" + contactId).apply();
-			return;
+			prefs.edit().remove("loc_" + contactId).remove("at_" + contactId).apply();
+			return null;
 		}
 		double[] pos = EstoaRules.parseLocation(text);
-		if (pos == null) return;
+		if (pos == null) return null;
 		try {
 			JSONObject o = new JSONObject();
 			o.put("lat", pos[0]);
@@ -346,12 +347,81 @@ final class LocationShare {
 			o.put("time", time);
 			String k = "loc_" + contactId;
 			String old = engine.open(k, prefs.getString(k, null));
-			if (old != null && new JSONObject(old).optLong("time") > time) return;
+			if (old != null && new JSONObject(old).optLong("time") > time) return null;
 			// Posição cifrada com a chave do banco, como o resto das Mensagens
 			prefs.edit().putString(k, engine.seal(k, o.toString())).apply();
+			return pos;
 		} catch (Exception e) {
 			CrashLog.log("Localização recebida inválida: " + e);
+			return null;
 		}
+	}
+
+	// ---------- locais marcados (pedido dele em 31/12) ----------
+	//
+	// Casa, Trabalho, Casa da mãe... marcados no Mapa. Quando a posição que um
+	// contato compartilha entra num desses locais, o Estoa avisa. A conta é feita
+	// aqui no celular, com a posição que já chega pelo Chat Seguro: sem servidor e
+	// sem internet além do que o compartilhamento já usa. Os locais ficam cifrados.
+
+	synchronized void setPlaces(String json) {
+		prefs.edit().putString("places", engine.seal("places", json)).commit();
+	}
+
+	private JSONArray places() {
+		try {
+			String s = engine.open("places", prefs.getString("places", null));
+			return s == null ? new JSONArray() : new JSONArray(s);
+		} catch (Exception e) {
+			return new JSONArray();
+		}
+	}
+
+	static double meters(double lat1, double lon1, double lat2, double lon2) {
+		double r = Math.PI / 180, dLat = (lat2 - lat1) * r, dLon = (lon2 - lon1) * r;
+		double a = Math.sin(dLat / 2) * Math.sin(dLat / 2) + Math.cos(lat1 * r) * Math.cos(lat2 * r) * Math.sin(dLon / 2) * Math.sin(dLon / 2);
+		return 2 * 6371000 * Math.asin(Math.min(1, Math.sqrt(a)));
+	}
+
+	/**
+	 * O contato entrou ou saiu de um local marcado? Devolve {nome do local, "in" ou "out"}
+	 * ou null. Para sair precisa ficar 50 m além do raio (o GPS oscila na borda).
+	 */
+	synchronized String[] placeChange(int contactId, double[] pos) {
+		JSONArray list = places();
+		String key = "at_" + contactId;
+		String cur = engine.open(key, prefs.getString(key, null));
+		if (cur == null) cur = "";
+		double acc = pos.length > 2 && pos[2] >= 0 ? Math.min(pos[2], 100) : 0;
+		String inside = null, insideName = null, curName = null;
+		double best = Double.MAX_VALUE;
+		boolean stillCur = false;
+		for (int i = 0; i < list.length(); i++) {
+			JSONObject pl = list.optJSONObject(i);
+			if (pl == null) continue;
+			String id = pl.optString("id");
+			double r = Math.max(50, pl.optDouble("r", 200));
+			double d = meters(pos[0], pos[1], pl.optDouble("lat"), pl.optDouble("lon"));
+			if (id.equals(cur)) {
+				curName = pl.optString("name");
+				if (d <= r + 50 + acc) stillCur = true;
+			}
+			if (d <= r + Math.min(acc, r) && d < best) {
+				best = d;
+				inside = id;
+				insideName = pl.optString("name");
+			}
+		}
+		if (stillCur) return null;
+		if (inside != null && !inside.equals(cur)) {
+			prefs.edit().putString(key, engine.seal(key, inside)).apply();
+			return new String[]{insideName, "in"};
+		}
+		if (!cur.isEmpty()) {
+			prefs.edit().remove(key).apply();
+			return curName != null ? new String[]{curName, "out"} : null;
+		}
+		return null;
 	}
 
 	JSONObject lastFrom(int contactId) {

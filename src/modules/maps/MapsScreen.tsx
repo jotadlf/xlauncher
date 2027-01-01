@@ -10,9 +10,11 @@ import { Sheet, SheetItem } from '../../components/Sheet';
 import { getHere, isNative, Maps, mapsOf, setHere, watchLocation, type BulkState, type DownloadState, type Fix, type MapFile, type MapInfo, type StorageInfo } from './native';
 import { buildStyle, transformRequest, registerLocalMaps } from './mapSource';
 import catalogo, { urlDoMapa, type MapaCatalogo } from './catalogo';
-import { loadPoints, loadView, savePoints, saveView, type SavedPoint } from './storage';
+import { loadPoints, loadView, RAIOS, savePoints, saveView, syncPlaces, type SavedPoint } from './storage';
+import { Launcher } from '../../native/launcher';
 import { search, type Hit } from './search';
 import { isDesktop } from '../../platform';
+import { dist, distText, makeLine, offLimit, snap, split, type Snap } from './progress';
 import { arquivosDoPacote, km, pacotesRotas, PERFIS, Routes, routesSupported, tempo, type PacoteRotas, type Perfil, type RouteDownload, type RouteFile, type RouteResult } from './routes';
 
 const mb = (n: number) => (n >= 1e9 ? (n / 1073741824).toFixed(1).replace('.', ',') + ' GB' : Math.max(1, Math.round(n / 1048576)) + ' MB');
@@ -461,6 +463,9 @@ function MapView({ ids, file }: { ids: string[]; file?: File }) {
   const [pending, setPending] = useState<{ lat: number; lon: number } | null>(null);
   const [selected, setSelected] = useState<SavedPoint | null>(null);
   const [name, setName] = useState('');
+  // Ponto novo como local marcado: avisa quando um contato chega ou sai
+  const [alertNew, setAlertNew] = useState(false);
+  const [raioNew, setRaioNew] = useState(250);
   const [showList, setShowList] = useState(false);
   const [mapError, setMapError] = useState<string | null>(null);
 
@@ -541,7 +546,7 @@ function MapView({ ids, file }: { ids: string[]; file?: File }) {
     pointMarkers.current.forEach((m) => m.remove());
     pointMarkers.current = points.map((p) => {
       const el = document.createElement('button');
-      el.className = 'maps-pin';
+      el.className = 'maps-pin' + (p.alert ? ' place' : '');
       el.title = p.name;
       el.onclick = (ev) => {
         ev.stopPropagation();
@@ -551,11 +556,20 @@ function MapView({ ids, file }: { ids: string[]; file?: File }) {
     });
   }, [points]);
 
+  // Os locais marcados vão para o Chat Seguro ao abrir o Mapa (ele é quem recebe as posições)
+  useEffect(() => syncPlaces(points), []); // eslint-disable-line react-hooks/exhaustive-deps
+
   // Pessoas que compartilham a localização pelas Mensagens (+ "Ver no mapa")
   const people = useRef<Marker[]>([]);
   const [peopleList, setPeopleList] = useState<PersonLoc[]>([]);
   const [showPeople, setShowPeople] = useState(false);
   const [person, setPerson] = useState<PersonLoc | null>(null);
+  // Etiqueta de cada pessoa (nome · distância de você · há quanto tempo), atualizada quando você anda
+  const peopleLabels = useRef<{ el: HTMLElement; c: PersonLoc }[]>([]);
+  const pointsRef = useRef(points);
+  pointsRef.current = points;
+  // Veio de "Ver no mapa": quando a sua posição chegar, enquadra você e a pessoa juntos
+  const fitMe = useRef<{ lat?: number; lon?: number; all?: boolean } | null>(null);
   useEffect(() => {
     const map = mapRef.current;
     if (!map) return;
@@ -567,6 +581,7 @@ function MapView({ ids, file }: { ids: string[]; file?: File }) {
       follow.current = false;
       map.jumpTo({ center: [focus.lon, focus.lat], zoom: 15 });
     }
+    if (focus) fitMe.current = focus;
     let first = true;
     const load = () =>
       Messages.contacts()
@@ -575,6 +590,7 @@ function MapView({ ids, file }: { ids: string[]; file?: File }) {
           const list = r.contacts.filter((c) => c.loc).map((c) => ({ id: c.id, name: c.name, lat: c.loc!.lat, lon: c.loc!.lon, acc: c.loc!.acc, time: c.loc!.time, avatar: c.avatar }));
           setPeopleList(list);
           people.current.forEach((m) => m.remove());
+          peopleLabels.current = [];
           people.current = list.map((c) => {
             const el = document.createElement('button');
             el.className = 'maps-person';
@@ -596,8 +612,9 @@ function MapView({ ids, file }: { ids: string[]; file?: File }) {
             };
             const label = document.createElement('span');
             label.className = 'maps-person-label';
-            label.textContent = `${c.name} · ${agoText(c.time)}`;
+            label.textContent = personText(c, fixRef.current, pointsRef.current);
             el.appendChild(label);
+            peopleLabels.current.push({ el: label, c });
             return new maplibregl.Marker({ element: el }).setLngLat([c.lon, c.lat]).addTo(map);
           });
           // "Ver todos no mapa": enquadra todo mundo
@@ -628,10 +645,35 @@ function MapView({ ids, file }: { ids: string[]; file?: File }) {
     if (!meRef.current) {
       const el = document.createElement('div');
       el.className = 'maps-me';
+      const you = document.createElement('span');
+      you.className = 'maps-person-label maps-me-label';
+      you.textContent = 'Você';
+      el.appendChild(you);
       meRef.current = new maplibregl.Marker({ element: el }).setLngLat([fix.lon, fix.lat]).addTo(map);
     } else meRef.current.setLngLat([fix.lon, fix.lat]);
-    if (follow.current) map.easeTo({ center: [fix.lon, fix.lat], zoom: Math.max(map.getZoom(), 15), duration: 500 });
+    if (follow.current) map.easeTo({ center: [fix.lon, fix.lat], zoom: Math.max(map.getZoom(), navRef.current ? 17 : 15), duration: 500 });
+    peopleLabels.current.forEach(({ el, c }) => (el.textContent = personText(c, fix, points)));
+    // Você e quem compartilhou, juntos na tela, para ver se está perto ou longe
+    const f = fitMe.current;
+    if (f && peopleList.length) {
+      fitMe.current = null;
+      const who = f.all ? peopleList : peopleList.filter((c) => c.lat === f.lat && c.lon === f.lon);
+      if (who.length) {
+        const b = new maplibregl.LngLatBounds();
+        who.forEach((c) => b.extend([c.lon, c.lat]));
+        b.extend([fix.lon, fix.lat]);
+        follow.current = false;
+        map.fitBounds(b, { padding: 90, maxZoom: 16, duration: 600 });
+      }
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [fix]);
+
+  // Com gente compartilhando a localização, liga o GPS (sem seguir) para mostrar você no mapa também
+  useEffect(() => {
+    if (peopleList.length && gps === 'off' && !isDesktop) startGps(false);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [peopleList.length]);
 
   const locate = () => startGps(true);
   const startGps = async (follows: boolean) => {
@@ -676,12 +718,20 @@ function MapView({ ids, file }: { ids: string[]; file?: File }) {
 
   const savePending = () => {
     if (!pending) return;
-    const p: SavedPoint = { id: Date.now().toString(36), name: name.trim() || 'Ponto salvo', lat: pending.lat, lon: pending.lon };
+    const p: SavedPoint = { id: Date.now().toString(36), name: name.trim() || (alertNew ? 'Local' : 'Ponto salvo'), lat: pending.lat, lon: pending.lon, ...(alertNew ? { alert: true, r: raioNew } : {}) };
     const next = [...points, p];
     setPoints(next);
     savePoints(next);
     setPending(null);
     setName('');
+    setAlertNew(false);
+  };
+
+  const updatePoint = (id: string, ch: Partial<SavedPoint>) => {
+    const next = points.map((x) => (x.id === id ? { ...x, ...ch } : x));
+    setPoints(next);
+    savePoints(next);
+    setSelected((s) => (s && s.id === id ? { ...s, ...ch } : s));
   };
 
   const removePoint = (p: SavedPoint) => {
@@ -697,9 +747,26 @@ function MapView({ ids, file }: { ids: string[]; file?: File }) {
   const hasFix = !!fix;
   const fixRef = useRef<Fix | null>(null);
   fixRef.current = fix;
+  // Navegação: onde você está na rota, recálculo ao sair do caminho
+  const [prog, setProg] = useState<Snap | null>(null);
+  const [reroute, setReroute] = useState(0);
+  const [arrived, setArrived] = useState(false);
+  const [nav, setNav] = useState(false);
+  const navRef = useRef(false);
+  navRef.current = nav;
+  const navInfo = useRef({ seg: 0, off: 0, calcAt: 0 });
+  const line = useMemo(() => (route ? makeLine(route.coords) : null), [route]);
+  // Navegando: tela acesa (o GPS do Mapa pausa com a tela apagada, para poupar bateria)
+  useEffect(() => {
+    const on = nav && !!dest && !arrived;
+    Launcher.keepScreenOn?.({ on }).catch(() => {});
+    return () => void Launcher.keepScreenOn?.({ on: false }).catch(() => {});
+  }, [nav, dest, arrived]);
   const routeTo = (p: RoutePoint) => {
     setRouteErr(null);
     setRoute(null);
+    setArrived(false);
+    setNav(false);
     setDest(p);
     // No PC não tem GPS: sai do "Estou aqui" marcado; sem ele, a partida é um ponto no mapa
     if (origin === 'gps' && !fixRef.current) {
@@ -710,6 +777,9 @@ function MapView({ ids, file }: { ids: string[]; file?: File }) {
   const closeRoute = () => {
     setDest(null);
     setRoute(null);
+    setProg(null);
+    setArrived(false);
+    setNav(false);
     setRouteErr(null);
     setPickOrigin(false);
     setOrigin('gps');
@@ -729,15 +799,18 @@ function MapView({ ids, file }: { ids: string[]; file?: File }) {
       return;
     }
     let live = true;
+    const again = reroute > 0 && navInfo.current.calcAt > 0;
+    navInfo.current = { seg: 0, off: 0, calcAt: Date.now() };
     setRouting(true);
     setRouteErr(null);
     Routes.route({ from, to: { lat: dest.lat, lon: dest.lon }, profile: perfil })
       .then((r) => {
         if (!live) return;
         setRoute(r);
-        // Mostra a rota inteira
+        setProg(null);
+        // Mostra a rota inteira (no recálculo, continua seguindo você)
         const map = mapRef.current;
-        if (map && r.coords.length >= 4) {
+        if (map && r.coords.length >= 4 && !again && !navRef.current) {
           const b = new maplibregl.LngLatBounds();
           for (let i = 0; i < r.coords.length; i += 2) b.extend([r.coords[i], r.coords[i + 1]]);
           follow.current = false;
@@ -750,25 +823,45 @@ function MapView({ ids, file }: { ids: string[]; file?: File }) {
       live = false;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [dest, origin, perfil, origin === 'gps' && hasFix]);
+  }, [dest, origin, perfil, origin === 'gps' && hasFix, reroute]);
+
+  // A cada posição: consome o trecho já andado, vê se chegou e se saiu do caminho
+  useEffect(() => {
+    if (!line || !fix || origin !== 'gps' || routing) return;
+    const s = snap(line, fix.lat, fix.lon, navInfo.current.seg);
+    if (!s) return;
+    const ni = navInfo.current;
+    if (s.off > offLimit(perfil, fix.accuracy)) {
+      ni.off++;
+      // Duas posições seguidas fora do caminho: recalcula daqui (sem internet, com os pacotes de rotas)
+      if (ni.off >= 2 && Date.now() - ni.calcAt > 12000) setReroute((n) => n + 1);
+      return;
+    }
+    ni.off = 0;
+    ni.seg = s.seg;
+    setProg(s);
+    if (line.total - s.along < 25 || dist(fix.lat, fix.lon, dest!.lat, dest!.lon) < 25) setArrived(true);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [fix, line]);
 
   // Desenha a linha da rota e os marcadores de partida e chegada
   useEffect(() => {
     const map = mapRef.current;
     if (!map) return;
     const draw = () => {
-      const data = {
+      const [done, rest] = route && line && prog ? split(line, prog) : [[], route ? pairs(route.coords) : []];
+      const fc = (c: [number, number][]) => ({
         type: 'FeatureCollection' as const,
-        features: route
-          ? [
-              {
-                type: 'Feature' as const,
-                properties: {},
-                geometry: { type: 'LineString' as const, coordinates: pairs(route.coords) },
-              },
-            ]
-          : [],
-      };
+        features: c.length >= 2 ? [{ type: 'Feature' as const, properties: {}, geometry: { type: 'LineString' as const, coordinates: c } }] : [],
+      });
+      const data = fc(rest);
+      // Trecho já andado: cinza, por baixo
+      const feito = map.getSource('estoa-rota-feita') as maplibregl.GeoJSONSource | undefined;
+      if (feito) feito.setData(fc(done));
+      else {
+        map.addSource('estoa-rota-feita', { type: 'geojson', data: fc(done) });
+        map.addLayer({ id: 'estoa-rota-feita', type: 'line', source: 'estoa-rota-feita', layout: { 'line-join': 'round', 'line-cap': 'round' }, paint: { 'line-color': '#8a8f98', 'line-width': 5, 'line-opacity': 0.7 } });
+      }
       const src = map.getSource('estoa-rota') as maplibregl.GeoJSONSource | undefined;
       if (src) src.setData(data);
       else {
@@ -800,12 +893,12 @@ function MapView({ ids, file }: { ids: string[]; file?: File }) {
       el.className = 'maps-origin';
       routeMarkers.current.push(new maplibregl.Marker({ element: el }).setLngLat([origin.lon, origin.lat]).addTo(map));
     }
-  }, [route, dest, origin]);
+  }, [route, dest, origin, prog]);
 
   const sorted = useMemo(() => [...points].sort((a, b) => a.name.localeCompare(b.name, 'pt-BR')), [points]);
 
   return (
-    <div className="maps-wrap">
+    <div className={'maps-wrap' + (peopleList.length ? ' people' : '')}>
       <div ref={box} className="maps-map" />
 
       <div className="maps-top">
@@ -869,14 +962,24 @@ function MapView({ ids, file }: { ids: string[]; file?: File }) {
           </div>
           {pickOrigin ? (
             <div className="row-sub">{isDesktop ? 'Clique com o botão direito no mapa onde a rota começa.' : 'Segure o dedo no mapa onde a rota começa.'}</div>
+          ) : arrived ? (
+            <div className="maps-route-sum"><b>Você chegou</b></div>
           ) : routing ? (
-            <div className="row-sub">Calculando a rota…</div>
+            <div className="row-sub">{reroute > 0 && route === null && prog === null && nav ? 'Recalculando a rota…' : 'Calculando a rota…'}</div>
           ) : routeErr ? (
             <div className="row-sub warn-text">{routeErr}</div>
           ) : route ? (
             <div className="maps-route-sum">
-              <b>{tempo(route.seconds)}</b> · {km(route.meters)}
-              {route.ascend > 20 ? <span className="row-sub"> · sobe {route.ascend} m</span> : null}
+              {prog && line && line.total > 0 ? (
+                <>
+                  <b>{tempo(Math.round((route.seconds * Math.max(0, line.total - prog.along)) / line.total))}</b> · faltam {km(Math.max(0, line.total - prog.along))}
+                </>
+              ) : (
+                <>
+                  <b>{tempo(route.seconds)}</b> · {km(route.meters)}
+                  {route.ascend > 20 ? <span className="row-sub"> · sobe {route.ascend} m</span> : null}
+                </>
+              )}
             </div>
           ) : origin === 'gps' && !hasFix ? (
             <div className="row-sub">{gpsMsg ?? 'Procurando o GPS para saber de onde sair…'}</div>
@@ -892,6 +995,20 @@ function MapView({ ids, file }: { ids: string[]; file?: File }) {
             ) : (
               <button className="text-btn" data-nav onClick={() => { setOrigin('gps'); if (!fixRef.current) startGps(false); }}>Sair da minha posição</button>
             )}
+            {route && origin === 'gps' && hasFix && !arrived && (
+              <button
+                className="text-btn"
+                data-nav
+                onClick={() => {
+                  const n = !nav;
+                  setNav(n);
+                  follow.current = n;
+                  if (n && fixRef.current) mapRef.current?.easeTo({ center: [fixRef.current.lon, fixRef.current.lat], zoom: 17, duration: 500 });
+                }}
+              >
+                {nav ? 'Ver a rota toda' : 'Navegar'}
+              </button>
+            )}
             <button className="text-btn" data-nav onClick={closeRoute}>Fechar rota</button>
           </div>
         </div>
@@ -905,6 +1022,16 @@ function MapView({ ids, file }: { ids: string[]; file?: File }) {
               <button className="btn ghost" data-nav onClick={() => { setHere(pending); startGps(false); setPending(null); setName(''); }}>Estou aqui (minha posição neste PC)</button>
             )}
             <input className="input" data-nav placeholder="Nome para salvar (ex.: casa, água, ponto de encontro)" value={name} onChange={(e) => setName(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && savePending()} />
+            {!isDesktop && (
+              <div className="maps-route-modes">
+                <button className={'maps-chip' + (alertNew ? ' on' : '')} data-nav onClick={() => setAlertNew(!alertNew)}>
+                  {alertNew ? 'Avisar quando um contato chegar: sim' : 'Avisar quando um contato chegar'}
+                </button>
+                {alertNew && RAIOS.map((r) => (
+                  <button key={r} className={'maps-chip' + (raioNew === r ? ' on' : '')} data-nav onClick={() => setRaioNew(r)}>{r} m</button>
+                ))}
+              </div>
+            )}
             <div className="btns">
               <button className="btn ghost" data-nav onClick={savePending}>Salvar ponto</button>
               <button className="btn ghost" data-nav onClick={() => setPending(null)}>Cancelar</button>
@@ -917,6 +1044,16 @@ function MapView({ ids, file }: { ids: string[]; file?: File }) {
         <Sheet title={`${selected.name} · ${selected.lat.toFixed(5)}, ${selected.lon.toFixed(5)}`} onClose={() => setSelected(null)}>
           <SheetItem onClick={() => { go({ kind: 'Ponto salvo', name: selected.name, lat: selected.lat, lon: selected.lon, zoom: 16 }); setSelected(null); }}>Centralizar</SheetItem>
           <SheetItem onClick={() => { routeTo({ lat: selected.lat, lon: selected.lon, name: selected.name }); setSelected(null); }}>Rota até aqui</SheetItem>
+          {!isDesktop && (
+            <SheetItem onClick={() => updatePoint(selected.id, { alert: !selected.alert, r: selected.r ?? 250 })}>
+              {selected.alert ? 'Parar de avisar quando um contato chegar' : 'Avisar quando um contato chegar aqui'}
+            </SheetItem>
+          )}
+          {!isDesktop && selected.alert && (
+            <SheetItem onClick={() => updatePoint(selected.id, { r: RAIOS[(RAIOS.indexOf(selected.r ?? 250) + 1) % RAIOS.length] })}>
+              Tamanho do local: {selected.r ?? 250} m (toque para mudar)
+            </SheetItem>
+          )}
           <SheetItem onClick={() => removePoint(selected)}>Apagar ponto</SheetItem>
         </Sheet>
       )}
@@ -926,14 +1063,14 @@ function MapView({ ids, file }: { ids: string[]; file?: File }) {
           <div className="maps-list">
             {peopleList.map((c) => (
               <SheetItem key={c.id} onClick={() => { setShowPeople(false); setPerson(c); centerOn(c); }}>
-                {c.name} · {agoText(c.time)}{c.acc ? ` · ±${c.acc} m` : ''}
+                {personText(c, fix, points)}{c.acc ? ` · ±${c.acc} m` : ''}
               </SheetItem>
             ))}
           </div>
         </Sheet>
       )}
       {person && (
-        <Sheet title={`${person.name} · ${agoText(person.time)}${person.acc ? ` · ±${person.acc} m` : ''}`} onClose={() => setPerson(null)}>
+        <Sheet title={`${personText(person, fix, points)}${person.acc ? ` · ±${person.acc} m` : ''}`} onClose={() => setPerson(null)}>
           <SheetItem onClick={() => { centerOn(person); setPerson(null); }}>Centralizar</SheetItem>
           <SheetItem onClick={() => { routeTo({ lat: person.lat, lon: person.lon, name: person.name }); setPerson(null); }}>Rota até aqui</SheetItem>
           <SheetItem onClick={() => { openChat(person.id); setPerson(null); }}>Abrir conversa</SheetItem>
@@ -944,7 +1081,7 @@ function MapView({ ids, file }: { ids: string[]; file?: File }) {
           <div className="maps-list">
             {sorted.map((p) => (
               <SheetItem key={p.id} onClick={() => { setShowList(false); go({ kind: 'Ponto salvo', name: p.name, lat: p.lat, lon: p.lon, zoom: 16 }); }}>
-                {p.name}
+                {p.name}{p.alert ? ` · avisa em ${p.r ?? 250} m` : ''}
               </SheetItem>
             ))}
           </div>
@@ -975,6 +1112,13 @@ interface PersonLoc {
   lon: number;
   acc?: number;
   time: number;
+}
+
+/** "Ana · 2,4 km de você · há 3 min" (sem a distância enquanto o GPS não acha você). */
+function personText(c: PersonLoc, me: { lat: number; lon: number } | null, pts: SavedPoint[] = []) {
+  const at = pts.filter((p) => p.alert).find((p) => dist(p.lat, p.lon, c.lat, c.lon) <= (p.r ?? 250));
+  const d = me ? ` · ${distText(dist(me.lat, me.lon, c.lat, c.lon))} de você` : '';
+  return `${c.name}${at ? ` · em ${at.name}` : ''}${d} · ${agoText(c.time)}`;
 }
 
 function agoText(t: number) {

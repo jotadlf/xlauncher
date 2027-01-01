@@ -33,6 +33,8 @@ export interface LauncherPlugin {
   setTela60?(o: { value: boolean }): Promise<void>;
   /** Bloquear print no Estoa (o Chat Seguro bloqueia sempre). */
   printOptions?(o?: { block?: boolean }): Promise<{ block: boolean }>;
+  /** Tela acesa enquanto navega no Mapa. */
+  keepScreenOn?(o: { on: boolean }): Promise<void>;
   /** Papel de parede da galeria: cópia reduzida guardada no app. */
   pickWallpaper?(o: { target: 'home' | 'chat' }): Promise<{ path?: string; blurPath?: string; t?: number; cancelled?: boolean }>;
   removeWallpaper?(o: { target: 'home' | 'chat' }): Promise<void>;

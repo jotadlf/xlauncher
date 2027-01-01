@@ -134,6 +134,7 @@ public final class MessagesEngine implements EventListener {
 	static final String CHANNEL_MSG = "estoa_messages";
 	static final String CHANNEL_SERVICE = "estoa_messages_service";
 	static final String CHANNEL_LOC = "estoa_location";
+	static final String CHANNEL_PLACE = "estoa_locais";
 
 	private static MessagesEngine instance;
 
@@ -312,21 +313,23 @@ public final class MessagesEngine implements EventListener {
 		startService();
 	}
 
-	// ---------- Trava ao sair do Estoa (pedido dele em 30/12) ----------
+	// ---------- Trava ao sair do Estoa (opcional, desligada) ----------
 	//
-	// Ficou mais de 1 min fora do Estoa (outro app, tela apagada): o Bunker pede a
-	// senha de novo ao voltar. As Mensagens continuam ligadas e recebendo.
+	// A regra dele é a senha a cada 24 h e a cada reinício do celular (31/12: "a
+	// senha do app está sendo solicitada toda hora"). Pedir de novo depois de 1 min
+	// fora do Estoa fica só como opção nos Ajustes, desligada. A chave nova
+	// (relock_leave2) ignora o "ligado" que a 0.2.0 deixava por padrão.
 
 	static final long LEAVE_MS = 60_000L;
 	private volatile boolean uiLocked = false;
 	private volatile long leftAt = 0;
 
 	public boolean relockOnLeave() {
-		return lockPrefs().getBoolean("relock_leave", true);
+		return lockPrefs().getBoolean("relock_leave2", false);
 	}
 
 	public void setRelockOnLeave(boolean v) {
-		lockPrefs().edit().putBoolean("relock_leave", v).commit();
+		lockPrefs().edit().putBoolean("relock_leave2", v).remove("relock_leave").commit();
 	}
 
 	public void onLeave() {
@@ -1680,7 +1683,8 @@ public final class MessagesEngine implements EventListener {
 						}
 						if (LocationShare.isLocationText(text)) {
 							CrashLog.log("Localização: chegou de um contato");
-							location.received(from.getInt(), text, mh.getTimestamp());
+							double[] pos = location.received(from.getInt(), text, mh.getTimestamp());
+							if (pos != null) notifyPlace(from, location.placeChange(from.getInt(), pos));
 							c.conversationManager().setReadFlag(mh.getGroupId(), mh.getId(), true);
 							keepOnlyLatestLocation(from, "in", mh.getId());
 							changed("contacts");
@@ -1755,6 +1759,49 @@ public final class MessagesEngine implements EventListener {
 				NotificationManager.IMPORTANCE_LOW);
 		loc.setShowBadge(false);
 		nm.createNotificationChannel(loc);
+		nm.createNotificationChannel(new NotificationChannel(CHANNEL_PLACE, "Locais marcados: quem chegou e saiu",
+				NotificationManager.IMPORTANCE_DEFAULT));
+	}
+
+	/** Locais marcados no Mapa (Casa, Trabalho...), cifrados. */
+	public void setPlaces(String json) throws Exception {
+		if (c.lifecycleManager().getLifecycleState() != LifecycleState.RUNNING) throw new Exception("Abra o Bunker com a senha");
+		new org.json.JSONArray(json); // confere o formato
+		location.setPlaces(json);
+	}
+
+	/** "Ana chegou em Casa da mãe". Na tela de bloqueio, só "Aviso de local" (como as mensagens). */
+	private void notifyPlace(ContactId cid, String[] ch) {
+		if (ch == null) return;
+		worker.execute(() -> notifyPlaceNow(cid, ch));
+	}
+
+	private void notifyPlaceNow(ContactId cid, String[] ch) {
+		String name;
+		try {
+			Contact ct = c.contactManager().getContact(cid);
+			name = ct.getAlias() != null ? ct.getAlias() : ct.getAuthor().getName();
+		} catch (Exception ex) {
+			name = "Um contato";
+		}
+		String text = "in".equals(ch[1]) ? name + " chegou em " + ch[0] : name + " saiu de " + ch[0];
+		CrashLog.log("Local marcado: aviso de " + ("in".equals(ch[1]) ? "chegada" : "saída"));
+		NotificationCompat.Builder b = new NotificationCompat.Builder(app, CHANNEL_PLACE)
+				.setSmallIcon(android.R.drawable.ic_dialog_map)
+				.setContentTitle(text)
+				.setContentText("Toque para ver no mapa")
+				.setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
+				.setPublicVersion(new NotificationCompat.Builder(app, CHANNEL_PLACE)
+						.setSmallIcon(android.R.drawable.ic_dialog_map)
+						.setContentTitle("Aviso de local").build())
+				.setAutoCancel(true)
+				.setContentIntent(openApp());
+		NotificationManager nm = app.getSystemService(NotificationManager.class);
+		try {
+			if (nm != null) nm.notify(6000 + cid.getInt(), b.build());
+		} catch (Throwable t) {
+			CrashLog.log("Notificação recusada: " + t);
+		}
 	}
 
 	PendingIntent openApp() {
