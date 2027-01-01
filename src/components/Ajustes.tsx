@@ -5,6 +5,7 @@ import { modules } from '../modules/registry';
 import type { EstoaModule } from '../modules/types';
 import { askSection } from '../settingsLink';
 import { setGlass, useGlass } from '../modules/messages/wallpaper';
+import { CodeSetup } from '../modules/messages/CodeSetup';
 
 interface Props {
   isHome: boolean | null;
@@ -51,6 +52,12 @@ export function Ajustes(p: Props) {
   const glass = useGlass();
   const [print, setPrint] = useState<boolean | null>(null);
   const [relock, setRelock] = useState<boolean | null>(null);
+  // Código secreto das conversas trancadas (só aparece depois de criado, ao trancar a primeira)
+  const [hasCode, setHasCode] = useState(false);
+  const [codeSheet, setCodeSheet] = useState(false);
+  useEffect(() => {
+    Messages.lockCode?.().then((r) => setHasCode(r.has)).catch(() => {});
+  }, []);
   useEffect(() => {
     Launcher.printOptions?.().then((r) => setPrint(r.block)).catch(() => {});
     Messages.lockOptions?.().then((r) => setRelock(r.relockOnLeave)).catch(() => {});
@@ -92,6 +99,9 @@ export function Ajustes(p: Props) {
               onClick={() => Messages.lockOptions!({ relockOnLeave: !relock }).then((r) => setRelock(r.relockOnLeave)).catch(() => {})}
             />
           )}
+          {hasCode && (
+            <Row title="Código das conversas trancadas" sub="Digitado na busca do Chat, mostra as conversas trancadas" onClick={() => setCodeSheet(true)} />
+          )}
           {print !== null && (
             <Row
               title="Bloquear print no Estoa"
@@ -116,6 +126,7 @@ export function Ajustes(p: Props) {
         </div>
         <div className="sheet-foot">Estoa 0.2 · GPLv3</div>
       </div>
+      {codeSheet && <CodeSetup change onDone={() => setCodeSheet(false)} onClose={() => setCodeSheet(false)} />}
     </div>
   );
 }

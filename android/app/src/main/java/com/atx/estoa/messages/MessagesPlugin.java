@@ -155,6 +155,41 @@ public class MessagesPlugin extends Plugin {
         }
     }
 
+    /** Código secreto das trancadas: { has } / { code, old } cria ou troca. */
+    @PluginMethod
+    public void lockCode(PluginCall call) {
+        if (engine == null) { call.reject("Mensagens indisponíveis"); return; }
+        String code = call.getString("code");
+        new Thread(() -> {
+            try {
+                if (code != null) engine.setLockCode(code, call.getString("old"));
+                JSObject o = new JSObject();
+                o.put("has", engine.hasLockCode());
+                call.resolve(o);
+            } catch (Exception e) {
+                call.reject(e.getMessage());
+            }
+        }).start();
+    }
+
+    /** Busca: com o código certo as trancadas aparecem ({ ok }); errado, nada muda. */
+    @PluginMethod
+    public void revealLocked(PluginCall call) {
+        if (engine == null) { call.reject("Mensagens indisponíveis"); return; }
+        String code = call.getString("code");
+        new Thread(() -> {
+            JSObject o = new JSObject();
+            o.put("ok", engine.revealLocked(code));
+            call.resolve(o);
+        }).start();
+    }
+
+    @PluginMethod
+    public void hideLocked(PluginCall call) {
+        if (engine != null) engine.hideLocked();
+        call.resolve();
+    }
+
     @PluginMethod
     public void sendPlace(PluginCall call) {
         if (engine == null) { call.reject("Mensagens indisponíveis"); return; }

@@ -200,6 +200,11 @@ export interface MessagesPlugin {
   setPlaces?(o: { places: { id: string; name: string; lat: number; lon: number; r: number }[] }): Promise<void>;
   /** Tranca ou destranca uma conversa: key "c:<contato>" ou "g:<grupo>". Android. */
   lockChat?(o: { key: string; on: boolean }): Promise<void>;
+  /** Código secreto das trancadas: sem code, só diz se existe; com code (e old para trocar), grava. */
+  lockCode?(o?: { code?: string; old?: string }): Promise<{ has: boolean }>;
+  /** Busca: código certo mostra as trancadas até hideLocked. */
+  revealLocked?(o: { code: string }): Promise<{ ok: boolean }>;
+  hideLocked?(): Promise<void>;
   /** Local marcado mandado a um contato pelo Chat Seguro (del: apagou). Android. */
   sendPlace?(o: { contactId: number; place: { id: string; name?: string; lat?: number; lon?: number; r?: number; del?: boolean } }): Promise<void>;
   /** Locais que os contatos compartilharam comigo (ofertas e aceitos). */

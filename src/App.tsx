@@ -143,7 +143,8 @@ export default function App() {
   const simpleFolders = useMemo(() => {
     const out: Record<string, { name: string; items: string[] }> = {};
     for (const [fid, f] of Object.entries(prefs.folders ?? {})) {
-      const items = f.items.filter((x) => !x.startsWith('a:'));
+      // Sem apps do celular e sem o que já está no menu de baixo (Chat, Arquivos, Mapas, Biblioteca)
+      const items = f.items.filter((x) => !x.startsWith('a:') && !(x.startsWith('m:') && isTabMod(x.slice(2))));
       if (items.length) out[fid] = { ...f, items };
     }
     return out;
@@ -151,7 +152,8 @@ export default function App() {
   const gridOrder = useMemo(() => {
     const inF = inFolders(prefs);
     const fids = Object.keys(simpleFolders);
-    const universe = new Set<string>([...moduleIds.map((m) => 'm:' + m), 's:settings', 's:panic', ...fids]);
+    // Os módulos do menu de baixo não se repetem na aba Mais (pedido dele em 1/1)
+    const universe = new Set<string>([...moduleIds.filter((m) => !isTabMod(m)).map((m) => 'm:' + m), 's:settings', 's:panic', ...fids]);
     const seed = [...layout.top, ...layout.dock, ...layout.off, ...fids];
     const out: string[] = [];
     for (const id of [...(prefs.grid ?? []), ...seed]) if (universe.has(id) && !inF.has(id) && !out.includes(id)) out.push(id);
@@ -237,9 +239,9 @@ export default function App() {
 
       {overlay.kind === 'folder' && prefs.folders?.[overlay.fid] && (
         <FolderView
-          folder={simple ? { ...prefs.folders[overlay.fid], items: prefs.folders[overlay.fid].items.filter((x) => !x.startsWith('a:')) } : prefs.folders[overlay.fid]}
+          folder={simple ? { ...prefs.folders[overlay.fid], items: prefs.folders[overlay.fid].items.filter((x) => !x.startsWith('a:') && !(x.startsWith('m:') && isTabMod(x.slice(2)))) } : prefs.folders[overlay.fid]}
           apps={byPkg}
-          candidates={[...moduleIds.map((m) => 'm:' + m), 's:settings', 's:panic', ...(simple ? [] : drawerApps.map((a) => 'a:' + a.packageName))]}
+          candidates={[...moduleIds.filter((m) => !simple || !isTabMod(m)).map((m) => 'm:' + m), 's:settings', 's:panic', ...(simple ? [] : drawerApps.map((a) => 'a:' + a.packageName))]}
           onOpenItem={runItem}
           onAppMenu={menu}
           onRename={(name) => update((p) => renameFolder(p, overlay.fid, name))}
