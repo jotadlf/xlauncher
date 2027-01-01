@@ -192,6 +192,8 @@ export interface MessagesPlugin {
   setSecure(o: { on: boolean }): Promise<void>;
   /** Pedir a senha ao voltar ao Estoa depois de 1 min fora (só no celular). */
   lockOptions?(o?: { relockOnLeave?: boolean }): Promise<{ relockOnLeave: boolean }>;
+  /** Locais marcados no Mapa (Casa, Trabalho...): avisa quando um contato entra ou sai. Android. */
+  setPlaces?(o: { places: { id: string; name: string; lat: number; lon: number; r: number }[] }): Promise<void>;
   /** Copia marcando como sensível e limpa depois de 60 s. */
   copy(o: { text: string }): Promise<void>;
   addListener(

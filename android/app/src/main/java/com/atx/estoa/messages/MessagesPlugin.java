@@ -128,11 +128,24 @@ public class MessagesPlugin extends Plugin {
         call.resolve();
     }
 
-    /** Pedir a senha de novo ao voltar ao Estoa depois de 1 min fora. */
+    /** Locais marcados no Mapa: avisa quando um contato que compartilha a localização entra ou sai. */
+    @PluginMethod
+    public void setPlaces(PluginCall call) {
+        if (engine == null) { call.reject("Mensagens indisponíveis"); return; }
+        try {
+            com.getcapacitor.JSArray a = call.getArray("places");
+            engine.setPlaces(a == null ? "[]" : a.toString());
+            call.resolve();
+        } catch (Exception e) {
+            call.reject(e.getMessage());
+        }
+    }
+
+    /** Pedir a senha de novo ao voltar ao Estoa depois de 1 min fora (opcional, desligado). */
     @PluginMethod
     public void lockOptions(PluginCall call) {
         if (engine == null) { call.reject("Mensagens indisponíveis"); return; }
-        if (call.getData().has("relockOnLeave")) engine.setRelockOnLeave(call.getBoolean("relockOnLeave", true));
+        if (call.getData().has("relockOnLeave")) engine.setRelockOnLeave(call.getBoolean("relockOnLeave", false));
         JSObject o = new JSObject();
         o.put("relockOnLeave", engine.relockOnLeave());
         call.resolve(o);

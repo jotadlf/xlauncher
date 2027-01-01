@@ -20,6 +20,7 @@ start() { adb shell monkey -p $PKG -c android.intent.category.LAUNCHER 1 > /dev/
 L='const L=(m,o={})=>window.Capacitor.nativePromise("Launcher",m,o); const sleep=(t)=>new Promise(r=>setTimeout(r,t));'
 check() { case "$2" in true*) log "$1: ok";; *) log "$1: FALHOU ($2)";; esac; }
 
+npx -y tsx scripts/teste-rota.ts | tee -a "$R"
 adb install -r "$APK" > /dev/null
 start
 cdp "$L"' await L("printOptions",{block:false}); return "ok"' > /dev/null
@@ -41,6 +42,8 @@ check "4. Ajustes com tela inicial, segurança, bateria e módulos" "$(cdp 'cons
 # O Bunker ficou trancado no teste anterior (Estoa reiniciado): abre com a senha de teste
 cdp 'await M("signIn",{password:"Ab12.,cd"}); return (await M("status")).state' > /dev/null
 cdp 'const b=[...document.querySelectorAll(".aj-row")].find(e=>e.innerText.startsWith("Mapas")); b.click(); return "ok"' > /dev/null; sleep 5; shot 4-mapas-pelos-ajustes
+check "10. locais marcados vão para o Chat Seguro" "$(cdp 'await M("setPlaces",{places:[{id:"c",name:"Casa",lat:-17.88,lon:-51.72,r:250}]}); return "true"')"
+check "11. tela acesa ao navegar (liga e desliga)" "$(cdp "$L"' await L("keepScreenOn",{on:true}); await L("keepScreenOn",{on:false}); return "true"')"
 check "5. Ajustes > Mapas abre a tela de mapas baixados" "$(cdp 'return String(/Baixar|baixad|Goiás/.test(document.body.innerText))')"
 
 # Como tela inicial padrão (detecção automática): relógio e barra, a pasta continua

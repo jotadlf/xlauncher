@@ -87,7 +87,7 @@ export function Ajustes(p: Props) {
           {relock !== null && (
             <Row
               title="Pedir a senha ao voltar"
-              sub="Depois de 1 minuto fora do Estoa, o Bunker pede a senha. O Chat Seguro continua recebendo."
+              sub="Desligado: a senha é pedida a cada 24 h e quando o celular reinicia. Ligado: também depois de 1 minuto fora do Estoa."
               value={onOff(relock)}
               onClick={() => Messages.lockOptions!({ relockOnLeave: !relock }).then((r) => setRelock(r.relockOnLeave)).catch(() => {})}
             />

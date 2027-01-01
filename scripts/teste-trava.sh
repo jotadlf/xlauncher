@@ -46,18 +46,19 @@ expect "2. fora 20 s e voltou" aberto "$(cdp "$OPEN")"
 
 leave 75
 start
+log "padrão (senha a cada 24 h e reinício): $(cdp 'const r=await M("lockOptions",{}); return "pedir ao voltar="+r.relockOnLeave')"
+expect "3. padrão, fora 75 s e voltou: continua aberto" aberto "$(cdp "$OPEN")"
+
+log "opção ligada nos Ajustes: $(cdp 'const r=await M("lockOptions",{relockOnLeave:true}); return "pedir ao voltar="+r.relockOnLeave')"
+leave 75
+start
 log "estado ao voltar: $(cdp 'const s=await M("status"); return s.state+" (lifecycle "+s.lifecycle+")"')"
-expect "3. fora 75 s e voltou" trancado "$(cdp "$OPEN")"
+expect "4. opção ligada, fora 75 s" trancado "$(cdp "$OPEN")"
 cdp 'window.dispatchEvent(new CustomEvent("estoaopen",{detail:{module:"sync"}})); return "ok"' > /dev/null; sleep 3; shot 2-arquivos-trancado
 log "senha errada: $(cdp 'try{await M("signIn",{password:"Zz99..xx"}); return "ENTROU (falha)"}catch(e){return "recusada: "+e.message}')"
 log "senha certa: $(cdp 'await M("signIn",{password:"'"$PW"'"}); return (await M("status")).state')"
-expect "4. depois da senha de novo" aberto "$(cdp "$OPEN")"
-
-log "opção desligada: $(cdp 'const r=await M("lockOptions",{relockOnLeave:false}); return "pedir ao voltar="+r.relockOnLeave')"
-leave 75
-start
-expect "5. opção desligada, fora 75 s" aberto "$(cdp "$OPEN")"
-cdp 'await M("lockOptions",{relockOnLeave:true}); return "ok"' > /dev/null
+expect "5. depois da senha de novo" aberto "$(cdp "$OPEN")"
+cdp 'await M("lockOptions",{relockOnLeave:false}); return "ok"' > /dev/null
 
 adb shell am force-stop $PKG; sleep 3
 start
