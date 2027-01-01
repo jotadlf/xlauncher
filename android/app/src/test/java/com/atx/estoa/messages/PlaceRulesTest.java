@@ -18,8 +18,8 @@ public class PlaceRulesTest {
 
     @Test
     public void idaEVolta() throws Exception {
-        String t = EstoaRules.placeText(casa());
-        JSONObject q = EstoaRules.parsePlace(t);
+        String t = PlaceRules.placeText(casa());
+        JSONObject q = PlaceRules.parsePlace(t);
         assertNotNull(q);
         assertEquals("Casa da mãe", q.getString("name"));
         assertEquals(250, q.getInt("r"));
@@ -28,17 +28,17 @@ public class PlaceRulesTest {
 
     @Test
     public void recusaOQueNaoPresta() throws Exception {
-        assertNull(EstoaRules.parsePlace(EstoaRules.placeText(casa().put("id", "../x"))));
-        assertNull(EstoaRules.parsePlace(EstoaRules.placeText(casa().put("lat", 200))));
-        assertNull(EstoaRules.parsePlace("oi"));
+        assertNull(PlaceRules.parsePlace(PlaceRules.placeText(casa().put("id", "../x"))));
+        assertNull(PlaceRules.parsePlace(PlaceRules.placeText(casa().put("lat", 200))));
+        assertNull(PlaceRules.parsePlace("oi"));
     }
 
     @Test
     public void apagarELimpar() throws Exception {
-        JSONObject d = EstoaRules.parsePlace(EstoaRules.placeText(new JSONObject().put("id", "abc1").put("del", true)));
+        JSONObject d = PlaceRules.parsePlace(PlaceRules.placeText(new JSONObject().put("id", "abc1").put("del", true)));
         assertNotNull(d);
         assertTrue(d.optBoolean("del"));
-        JSONObject b = EstoaRules.parsePlace(EstoaRules.placeText(casa().put("r", 99999).put("name", "x\u202Ey")));
+        JSONObject b = PlaceRules.parsePlace(PlaceRules.placeText(casa().put("r", 99999).put("name", "x\u202Ey")));
         assertNotNull(b);
         assertEquals(250, b.getInt("r"));
         assertFalse(b.getString("name").contains("\u202E"));

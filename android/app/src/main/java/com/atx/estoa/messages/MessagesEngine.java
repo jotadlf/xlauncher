@@ -1684,7 +1684,7 @@ public final class MessagesEngine implements EventListener {
 						if (EstoaRules.isPlaceText(text)) {
 							// Local marcado que o contato compartilhou: vai para o Mapa, não para a conversa
 							c.conversationManager().setReadFlag(mh.getGroupId(), mh.getId(), true);
-							org.json.JSONObject pl = EstoaRules.parsePlace(text);
+							org.json.JSONObject pl = PlaceRules.parsePlace(text);
 							if (pl != null) {
 								String who;
 								try {
@@ -1797,10 +1797,10 @@ public final class MessagesEngine implements EventListener {
 	public void sendPlace(int contactId, String json) throws Exception {
 		if (c.lifecycleManager().getLifecycleState() != LifecycleState.RUNNING) throw new Exception("Abra o Bunker com a senha");
 		org.json.JSONObject in = new org.json.JSONObject(json);
-		String text = EstoaRules.placeText(in);
-		org.json.JSONObject ok = EstoaRules.parsePlace(text);
+		String text = PlaceRules.placeText(in);
+		org.json.JSONObject ok = PlaceRules.parsePlace(text);
 		if (ok == null) throw new Exception("Local inválido");
-		sendWith(contactId, EstoaRules.placeText(ok), emptyList());
+		sendWith(contactId, PlaceRules.placeText(ok), emptyList());
 	}
 
 	public org.json.JSONArray sharedPlaces() {
