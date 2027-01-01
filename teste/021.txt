@@ -1,0 +1,25 @@
+r1. no meio da primeira reta: metade feita: ok
+r2. depois da curva: o trecho feito inclui a curva: ok
+r3. falta menos depois de andar: ok
+r4. 1 km fora da rota: saiu do caminho: ok
+r5. a 15 m da rota: não conta como fora: ok
+r6. renomeado por quem marcou: muda aqui, e a oferta nova aparece: ok
+r7. apagado por quem marcou: some daqui: ok
+r8. sem novidade: nada muda: ok
+tela inicial padrão: true (no emulador o Estoa é o único launcher)
+1. não é padrão: grade simples, sem relógio: ok
+1b. sem apps do celular na grade, só o Estoa: ok
+2. pasta aparece na grade e o Estoque some de fora: ok
+3. pasta abre com o Estoque dentro e sem o app do celular: ok
+4. Ajustes com tela inicial, segurança, bateria e módulos: ok
+10. locais marcados vão para o Chat Seguro: ok
+12. locais compartilhados: lista e envio conferido: ok
+11. tela acesa ao navegar (liga e desliga): ok
+5. Ajustes > Mapas abre a tela de mapas baixados: ok
+tela inicial padrão agora: true
+6. padrão: relógio e barra: ok
+7. a pasta continua guardada: ok
+8. na tela inicial a pasta pode entrar na grade: ok
+9. como tela inicial, a pasta mostra também o app do celular: ok
+vidro 1: Total frames rendered: 41 Janky frames: 27 (65.85%) Janky frames (legacy): 3 (7.32%) 50th percentile: 16ms 90th percentile: 16ms  | temp 25 °C; com.atx.estoa 730 ms de CPU
+vidro 0: Total frames rendered: 40 Janky frames: 25 (62.50%) Janky frames (legacy): 0 (0.00%) 50th percentile: 16ms 90th percentile: 16ms  | temp 25 °C; com.atx.estoa 550 ms de CPU

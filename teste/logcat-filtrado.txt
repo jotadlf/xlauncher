@@ -1,0 +1,29 @@
+01-01 00:49:18.030   337   337 D AndroidRuntime: >>>>>> START com.android.internal.os.ZygoteInit uid 0 <<<<<<
+01-01 00:49:18.039   337   337 I AndroidRuntime: Using default boot image
+01-01 00:49:18.039   337   337 I AndroidRuntime: Leaving lock profiling enabled
+01-01 00:49:36.949   958   958 I AndroidRuntime: VM exiting with result code 0, cleanup skipped.
+01-01 00:49:53.361  3360  3360 D AndroidRuntime: >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+01-01 00:49:53.382  3360  3360 I AndroidRuntime: Using default boot image
+01-01 00:49:53.382  3360  3360 I AndroidRuntime: Leaving lock profiling enabled
+01-01 00:49:53.836  3360  3360 D AndroidRuntime: Calling main entry com.android.commands.monkey.Monkey
+01-01 00:49:54.273  3360  3360 I AndroidRuntime: VM exiting with result code 0.
+01-01 00:51:01.121  6127  6127 D AndroidRuntime: >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+01-01 00:51:01.140  6127  6127 I AndroidRuntime: Using default boot image
+01-01 00:51:01.140  6127  6127 I AndroidRuntime: Leaving lock profiling enabled
+01-01 00:51:01.578  6127  6127 D AndroidRuntime: Calling main entry com.android.commands.monkey.Monkey
+01-01 00:51:01.763  6127  6127 I AndroidRuntime: VM exiting with result code 0.
+01-01 00:52:55.554  6391  6391 D AndroidRuntime: >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+01-01 00:52:55.560  6391  6391 I AndroidRuntime: Using default boot image
+01-01 00:52:55.560  6391  6391 I AndroidRuntime: Leaving lock profiling enabled
+01-01 00:52:55.696  6391  6391 D AndroidRuntime: Calling main entry com.android.commands.monkey.Monkey
+01-01 00:52:55.783  6391  6391 I AndroidRuntime: VM exiting with result code 0.
+01-01 00:54:49.738  6468  6468 D AndroidRuntime: >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+01-01 00:54:49.742  6468  6468 I AndroidRuntime: Using default boot image
+01-01 00:54:49.742  6468  6468 I AndroidRuntime: Leaving lock profiling enabled
+01-01 00:54:49.831  6468  6468 D AndroidRuntime: Calling main entry com.android.commands.monkey.Monkey
+01-01 00:54:49.896  6468  6468 I AndroidRuntime: VM exiting with result code 0.
+01-01 00:56:03.145  6562  6562 D AndroidRuntime: >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+01-01 00:56:03.149  6562  6562 I AndroidRuntime: Using default boot image
+01-01 00:56:03.149  6562  6562 I AndroidRuntime: Leaving lock profiling enabled
+01-01 00:56:03.230  6562  6562 D AndroidRuntime: Calling main entry com.android.commands.monkey.Monkey
+01-01 00:56:03.255  6562  6562 I AndroidRuntime: VM exiting with result code 0.
