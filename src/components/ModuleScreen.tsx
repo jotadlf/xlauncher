@@ -3,12 +3,15 @@ import { ErrorBoundary } from './ErrorBoundary';
 import { BunkerLock } from './BunkerLock';
 import { isDesktop } from '../platform';
 import { Capacitor } from '@capacitor/core';
+import { useInShell } from '../shellMode';
 
 /** O Bunker inteiro fica atrás da senha do Estoa, no celular e no PC. */
 const LOCKED = new Set(['sync', 'library', 'maps', 'messages', 'stock']);
 
 /** Abre o módulo; enquanto a etapa não chega, mostra o que está planejado. */
 export function ModuleScreen({ mod, onClose }: { mod: EstoaModule; onClose: () => void }) {
+  // No menu de baixo o Chat Seguro se chama só "Chat"
+  const title = useInShell() && mod.id === 'messages' ? 'Chat' : mod.title;
   if (mod.Screen) {
     const screen = (
       <ErrorBoundary name={mod.title} onClose={onClose}>
@@ -16,7 +19,7 @@ export function ModuleScreen({ mod, onClose }: { mod: EstoaModule; onClose: () =
       </ErrorBoundary>
     );
     if ((isDesktop || Capacitor.isNativePlatform()) && LOCKED.has(mod.id))
-      return <BunkerLock title={mod.title} onClose={onClose}>{screen}</BunkerLock>;
+      return <BunkerLock title={title} onClose={onClose}>{screen}</BunkerLock>;
     return screen;
   }
   const Icon = mod.icon;

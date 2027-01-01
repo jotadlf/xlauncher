@@ -27,12 +27,12 @@ cdp "$L"' await L("printOptions",{block:false}); return "ok"' > /dev/null
 log "tela inicial padrão: $(cdp "$L"' return String((await L("isDefaultHome")).value)') (no emulador o Estoa é o único launcher)"
 # O emulador não tem outro launcher; o modo grade é forçado aqui como se o Estoa não fosse o padrão
 cdp 'localStorage.setItem("estoa.modo","grade"); location.reload(); return "ok"' > /dev/null; sleep 8
-check "1. não é padrão: menu de baixo, Chat Seguro primeiro, sem relógio" "$(cdp 'const on=document.querySelector(".tab-btn.on"); return String(!!document.querySelector(".tab-bar") && !!on && on.innerText.includes("Chat Seguro") && !document.querySelector(".clock"))')"
+check "1. não é padrão: menu de baixo, Chat Seguro primeiro, sem relógio" "$(cdp 'const on=document.querySelector(".tab-btn.on"); return String(!!document.querySelector(".tab-bar") && !!on && on.innerText.trim()==="Chat" && !document.querySelector(".clock"))')"
 shot 0-chat-primeiro
 cdp 'document.querySelector(".tab-btn:last-child").click(); return "ok"' > /dev/null; sleep 2
 check "1a. aba Mais: a grade do Estoa" "$(cdp 'return String(!!document.querySelector(".grid-home") && document.querySelector(".tab-btn.on").innerText.includes("Mais"))')"
 shot 1-grade-simples
-check "1b. sem apps do celular na grade, só o Estoa" "$(cdp 'return String(document.querySelectorAll(".grid-all .tile").length===0 && document.querySelectorAll(".grid-all .home-app").length>=5)')"
+check "1b. aba Mais: sem apps do celular e sem o que já está no menu (fica Estoque, Ajustes, Pânico)" "$(cdp 'const l=[...document.querySelectorAll(".grid-all .home-app-label")].map(e=>e.textContent); return String(document.querySelectorAll(".grid-all .tile").length===0 && ["Estoque","Ajustes","Pânico"].every(x=>l.includes(x)) && !["Arquivos","Mapas","Biblioteca","Chat Seguro","Chat"].some(x=>l.includes(x)))')"
 
 # Pasta com dois apps do sistema, como se ele tivesse criado pelo menu
 cdp 'const p=JSON.parse(localStorage.getItem("estoa.prefs.v1")||"{}"); const apps=[...document.querySelectorAll(".grid-all .tile .tile-label")].map(e=>e.textContent); p.folders={"f:t":{name:"Teste",items:["m:stock","a:com.android.settings"]}}; localStorage.setItem("estoa.prefs.v1",JSON.stringify({favorites:[],pinned:[],forceGame:[],forceApp:[],recent:[],...p})); location.reload(); return apps.length+" apps"' > /dev/null
@@ -56,7 +56,7 @@ check "5. Ajustes > Mapas abre a tela de mapas baixados" "$(cdp 'return String(/
 cdp 'window.dispatchEvent(new Event("estoahome")); await new Promise(r=>setTimeout(r,500)); [...document.querySelectorAll(".tab-btn")].find(b=>b.innerText.includes("Arquivos")).click(); return "ok"' > /dev/null; sleep 4; shot 6-aba-arquivos
 check "14. aba Arquivos abre e o menu continua embaixo" "$(cdp 'const p=document.querySelector(".tab-pane:not([hidden]) .panel"); const bar=document.querySelector(".tab-bar").getBoundingClientRect(); return String(!!p && p.getBoundingClientRect().bottom <= bar.top + 1)')"
 adb shell input keyevent KEYCODE_BACK; sleep 2
-check "15. Voltar na aba Arquivos leva ao Chat Seguro" "$(cdp 'return String(document.querySelector(".tab-btn.on").innerText.includes("Chat Seguro"))')"
+check "15. Voltar na aba Arquivos leva ao Chat" "$(cdp 'return String(document.querySelector(".tab-btn.on").innerText.trim()==="Chat" && /\bChat\b/.test(document.querySelector(".tab-pane:not([hidden]) .panel-title").innerText))')"
 
 # Como tela inicial padrão (detecção automática): relógio e barra, a pasta continua
 cdp 'localStorage.removeItem("estoa.modo"); location.reload(); return "ok"' > /dev/null; sleep 10

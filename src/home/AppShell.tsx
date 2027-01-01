@@ -2,13 +2,14 @@ import { useEffect, useState, type ReactNode } from 'react';
 import { App as CapApp } from '@capacitor/app';
 import { modules } from '../modules/registry';
 import { ModuleScreen } from '../components/ModuleScreen';
+import { ShellContext } from '../shellMode';
 
 /** Abas do menu de baixo quando o Estoa não é a tela inicial (pedido dele em 1/1). */
 export const TAB_MODS = ['messages', 'sync', 'maps', 'library'] as const;
 export type TabId = (typeof TAB_MODS)[number] | 'mais';
 export const isTabMod = (id: string): id is (typeof TAB_MODS)[number] => (TAB_MODS as readonly string[]).includes(id);
 
-const LABEL: Record<TabId, string> = { messages: 'Chat Seguro', sync: 'Arquivos', maps: 'Mapas', library: 'Biblioteca', mais: 'Mais' };
+const LABEL: Record<TabId, string> = { messages: 'Chat', sync: 'Arquivos', maps: 'Mapas', library: 'Biblioteca', mais: 'Mais' };
 
 function MoreIcon() {
   return (
@@ -40,6 +41,7 @@ export function AppShell(p: Props) {
   const [seen, setSeen] = useState<TabId[]>([p.tab]);
   useEffect(() => setSeen((s) => (s.includes(p.tab) ? s : [...s, p.tab])), [p.tab]);
   return (
+    <ShellContext.Provider value={true}>
     <div className="app-shell">
       {TAB_MODS.map((id) => {
         if (!seen.includes(id)) return null;
@@ -63,5 +65,6 @@ export function AppShell(p: Props) {
         })}
       </nav>
     </div>
+    </ShellContext.Provider>
   );
 }

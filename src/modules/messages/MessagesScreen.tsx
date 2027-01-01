@@ -1,3 +1,4 @@
+import { useInShell } from '../../shellMode';
 import { Fragment, useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { takeSection } from '../../settingsLink';
 import { isDesktop } from '../../platform';
@@ -64,6 +65,7 @@ export function MessagesScreen({ onClose }: { onClose: () => void }) {
   const [view, setView] = useState<View>(() => (takeSection('messages') ? { kind: 'more' } : { kind: 'list' }));
   // Conversas trancadas abertas com a senha: valem até sair do Chat Seguro (ou tocar em Trancar de novo)
   const [lockedOpen, setLockedOpen] = useState(false);
+  const inShell = useInShell();
   const [tick, setTick] = useState(0);
   const [crashed, setCrashed] = useState(false);
   useEffect(() => {
@@ -120,7 +122,7 @@ export function MessagesScreen({ onClose }: { onClose: () => void }) {
 
   const back = () => (view.kind === 'list' ? onClose() : setView({ kind: 'list' }));
   const title =
-    view.kind === 'chat' ? view.contact.name : view.kind === 'add' ? 'Adicionar contato' : view.kind === 'newGroup' ? 'Novo grupo' : view.kind === 'joinGroup' ? 'Entrar em grupo' : view.kind === 'mailbox' ? 'Caixa postal' : view.kind === 'more' ? 'Configurações' : 'Chat Seguro';
+    view.kind === 'chat' ? view.contact.name : view.kind === 'add' ? 'Adicionar contato' : view.kind === 'newGroup' ? 'Novo grupo' : view.kind === 'joinGroup' ? 'Entrar em grupo' : view.kind === 'mailbox' ? 'Caixa postal' : view.kind === 'more' ? 'Configurações' : inShell ? 'Chat' : 'Chat Seguro';
 
   if (status?.state === 'running' && view.kind === 'chat')
     return (
