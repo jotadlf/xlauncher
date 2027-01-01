@@ -141,6 +141,20 @@ public class MessagesPlugin extends Plugin {
         }
     }
 
+    /** Conversa trancada: some da lista, não avisa e só abre com a senha. key = "c:<contato>" ou "g:<grupo>". */
+    @PluginMethod
+    public void lockChat(PluginCall call) {
+        if (engine == null) { call.reject("Mensagens indisponíveis"); return; }
+        String key = call.getString("key");
+        if (key == null) { call.reject("Faltou a conversa"); return; }
+        try {
+            engine.setChatLocked(key, call.getBoolean("on", true));
+            call.resolve();
+        } catch (Exception e) {
+            call.reject(e.getMessage());
+        }
+    }
+
     @PluginMethod
     public void sendPlace(PluginCall call) {
         if (engine == null) { call.reject("Mensagens indisponíveis"); return; }

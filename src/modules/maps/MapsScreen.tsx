@@ -580,7 +580,7 @@ function MapView({ ids, file }: { ids: string[]; file?: File }) {
   }, []);
   useEffect(() => {
     loadShared();
-    Messages.contacts().then((r) => setContactsAll(r.contacts.map((c) => ({ id: c.id, name: c.name })))).catch(() => {});
+    Messages.contacts().then((r) => setContactsAll(r.contacts.filter((c) => !c.locked).map((c) => ({ id: c.id, name: c.name })))).catch(() => {});
     const sub = Messages.addListener('changed', (ev) => ev.what === 'places' && loadShared());
     return () => void sub.then((h) => h.remove());
   }, [loadShared]);
@@ -632,7 +632,8 @@ function MapView({ ids, file }: { ids: string[]; file?: File }) {
       Messages.contacts()
         .then((r) => {
           if (!live) return;
-          const list = r.contacts.filter((c) => c.loc).map((c) => ({ id: c.id, name: c.name, lat: c.loc!.lat, lon: c.loc!.lon, acc: c.loc!.acc, time: c.loc!.time, avatar: c.avatar }));
+          // Conversa trancada não aparece no mapa
+          const list = r.contacts.filter((c) => c.loc && !c.locked).map((c) => ({ id: c.id, name: c.name, lat: c.loc!.lat, lon: c.loc!.lon, acc: c.loc!.acc, time: c.loc!.time, avatar: c.avatar }));
           setPeopleList(list);
           people.current.forEach((m) => m.remove());
           peopleLabels.current = [];

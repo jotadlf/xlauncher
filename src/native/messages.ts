@@ -46,6 +46,8 @@ export interface Contact {
   shareProblem?: string;
   /** Última localização que essa pessoa mandou */
   loc?: { lat: number; lon: number; acc?: number; time: number };
+  /** Conversa trancada: fora da lista e sem aviso (abre com a senha) */
+  locked?: boolean;
   /** Foto de perfil que a pessoa mandou pelo Briar */
   avatar?: ImageRef;
 }
@@ -66,6 +68,8 @@ export interface Group {
   unread: number;
   count: number;
   last: number;
+  /** Conversa trancada */
+  locked?: boolean;
 }
 
 export interface GroupInvite {
@@ -194,6 +198,8 @@ export interface MessagesPlugin {
   lockOptions?(o?: { relockOnLeave?: boolean }): Promise<{ relockOnLeave: boolean }>;
   /** Locais marcados no Mapa (Casa, Trabalho...): avisa quando um contato entra ou sai. Android. */
   setPlaces?(o: { places: { id: string; name: string; lat: number; lon: number; r: number }[] }): Promise<void>;
+  /** Tranca ou destranca uma conversa: key "c:<contato>" ou "g:<grupo>". Android. */
+  lockChat?(o: { key: string; on: boolean }): Promise<void>;
   /** Local marcado mandado a um contato pelo Chat Seguro (del: apagou). Android. */
   sendPlace?(o: { contactId: number; place: { id: string; name?: string; lat?: number; lon?: number; r?: number; del?: boolean } }): Promise<void>;
   /** Locais que os contatos compartilharam comigo (ofertas e aceitos). */
