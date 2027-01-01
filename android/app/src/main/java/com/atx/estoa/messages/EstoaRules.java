@@ -67,6 +67,8 @@ public final class EstoaRules {
 	public static final String JOIN_MARK = "👥 Estoa · pedido para entrar no grupo";
 	public static final String LOC_MARK = "📍 Estoa · localização";
 	public static final String LOC_STOP = "📍 Estoa · parou de compartilhar a localização";
+	/** Local marcado compartilhado (Casa, Casa da mãe...): quem marcou manda, o contato aceita (31/12). */
+	public static final String PLACE_MARK = "📌 Estoa · local marcado";
 
 	/** Pendências de apagar/editar guardadas por contato (mensagem que ainda não chegou). */
 	public static final int MAX_PENDING_PER_CONTACT = 50;
@@ -79,8 +81,14 @@ public final class EstoaRules {
 
 	public static boolean isControlText(String t) {
 		return t != null && (t.startsWith(DEL_MARK) || t.startsWith(EDIT_MARK) || t.startsWith(JOIN_MARK)
-				|| isLocationText(t));
+				|| isLocationText(t) || isPlaceText(t));
 	}
+
+	public static boolean isPlaceText(String t) {
+		return t != null && t.startsWith(PLACE_MARK);
+	}
+
+
 
 	/** Pedido de apagar/editar já lido. kind: "del" ou "edit". */
 	public static final class Control {

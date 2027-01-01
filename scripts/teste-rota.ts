@@ -13,3 +13,15 @@ const c = snap(l, -15.98, -49.005, b.seg)!;
 ok('r4. 1 km fora da rota: saiu do caminho', c.off > offLimit('car', 10));
 const d = snap(l, -15.9951, -49.0001, b.seg)!;
 ok('r5. a 15 m da rota: não conta como fora', d.off < offLimit('foot', 10));
+
+// Locais compartilhados (0.2.4): quem marcou renomeia, muda ou apaga, e muda no mapa de quem aceitou
+import { reconcileShared } from '../src/modules/maps/storage';
+const pts = [{ id: 'a', name: 'Meu', lat: 1, lon: 1 }, { id: 'b', name: 'Casa mãe', lat: 2, lon: 2, alert: true, r: 250, src: '5:x' }];
+const acc = { key: '5:x', from: 5, fromName: 'Ana', id: 'x', name: 'Casa da mãe', lat: 2, lon: 2.1, r: 500, state: 'accepted' as const };
+const off = { key: '5:y', from: 5, fromName: 'Ana', id: 'y', name: 'Trabalho', lat: 3, lon: 3, r: 250, state: 'offer' as const };
+const r6 = reconcileShared(pts, [acc, off]);
+ok('r6. renomeado por quem marcou: muda aqui, e a oferta nova aparece', r6.points[1].name === 'Casa da mãe' && r6.points[1].r === 500 && r6.offers.length === 1 && r6.points[0].name === 'Meu');
+const r7 = reconcileShared(pts, [{ ...acc, del: true }]);
+ok('r7. apagado por quem marcou: some daqui', r7.points.length === 1 && r7.gone.includes('5:x'));
+const r8 = reconcileShared(pts, []);
+ok('r8. sem novidade: nada muda', !r8.changed && r8.points.length === 2);

@@ -128,6 +128,7 @@ button:focus-visible, input:focus-visible { outline: 2px solid var(--accent); ou
 .btn { background: var(--accent); color: #06121c; font-weight: 600; padding: 10px 16px; border-radius: 12px; }
 .btn.ghost { background: var(--card-hi); color: var(--text); }
 .text-btn.danger { color: #ff8a8a; align-self: flex-start; }
+.btn.ghost.danger { color: #ff8a8a; }
 .text-btn.more { align-self: flex-start; margin-top: 8px; }
 .warn { background: #2a2218; color: #ffd08a; border-radius: 12px; padding: 12px 14px; font-size: 14px; line-height: 1.4; }
 .field { display: flex; flex-direction: column; gap: 8px; }

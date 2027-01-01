@@ -141,6 +141,44 @@ public class MessagesPlugin extends Plugin {
         }
     }
 
+    @PluginMethod
+    public void sendPlace(PluginCall call) {
+        if (engine == null) { call.reject("Mensagens indisponíveis"); return; }
+        JSObject pl = call.getObject("place");
+        Integer id = call.getInt("contactId");
+        if (pl == null || id == null) { call.reject("Faltou o local ou o contato"); return; }
+        new Thread(() -> {
+            try {
+                engine.sendPlace(id, pl.toString());
+                call.resolve();
+            } catch (Exception e) {
+                call.reject(e.getMessage());
+            }
+        }).start();
+    }
+
+    @PluginMethod
+    public void sharedPlaces(PluginCall call) {
+        if (engine == null) { call.reject("Mensagens indisponíveis"); return; }
+        JSObject o = new JSObject();
+        try {
+            o.put("places", new com.getcapacitor.JSArray(engine.sharedPlaces().toString()));
+        } catch (Exception e) {
+            call.reject(e.getMessage());
+            return;
+        }
+        call.resolve(o);
+    }
+
+    @PluginMethod
+    public void answerPlace(PluginCall call) {
+        if (engine == null) { call.reject("Mensagens indisponíveis"); return; }
+        String key = call.getString("key");
+        if (key == null) { call.reject("Faltou o local"); return; }
+        engine.answerPlace(key, call.getBoolean("accept", false), call.getBoolean("forget", false));
+        call.resolve();
+    }
+
     /** Pedir a senha de novo ao voltar ao Estoa depois de 1 min fora (opcional, desligado). */
     @PluginMethod
     public void lockOptions(PluginCall call) {

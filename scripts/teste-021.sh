@@ -43,6 +43,7 @@ check "4. Ajustes com tela inicial, segurança, bateria e módulos" "$(cdp 'cons
 cdp 'await M("signIn",{password:"Ab12.,cd"}); return (await M("status")).state' > /dev/null
 cdp 'const b=[...document.querySelectorAll(".aj-row")].find(e=>e.innerText.startsWith("Mapas")); b.click(); return "ok"' > /dev/null; sleep 5; shot 4-mapas-pelos-ajustes
 check "10. locais marcados vão para o Chat Seguro" "$(cdp 'await M("setPlaces",{places:[{id:"c",name:"Casa",lat:-17.88,lon:-51.72,r:250}]}); return "true"')"
+check "12. locais compartilhados: lista e envio conferido" "$(cdp 'const r=await M("sharedPlaces"); let rej=false; try{await M("sendPlace",{contactId:999,place:{id:"x",name:"Casa",lat:-17,lon:-51,r:250}})}catch(e){rej=true} return String(Array.isArray(r.places) && rej)')"
 check "11. tela acesa ao navegar (liga e desliga)" "$(cdp "$L"' await L("keepScreenOn",{on:true}); await L("keepScreenOn",{on:false}); return "true"')"
 check "5. Ajustes > Mapas abre a tela de mapas baixados" "$(cdp 'return String(/Baixar|baixad|Goiás/.test(document.body.innerText))')"
 

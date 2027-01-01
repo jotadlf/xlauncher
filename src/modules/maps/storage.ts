@@ -1,4 +1,4 @@
-import { Messages } from '../../native/messages';
+import { Messages, type SharedPlace } from '../../native/messages';
 export interface SavedPoint {
   id: string;
   name: string;
@@ -8,6 +8,11 @@ export interface SavedPoint {
   alert?: boolean;
   /** Raio do local em metros. */
   r?: number;
+  /** Veio de um contato ("contato:id"): quem marcou pode renomear, mudar ou apagar. */
+  src?: string;
+  fromName?: string;
+  /** Contatos com quem compartilhei este local. */
+  sharedWith?: number[];
 }
 
 export const RAIOS = [100, 250, 500];
@@ -45,4 +50,37 @@ export function loadView(): { lat: number; lon: number; zoom: number } | null {
 
 export function saveView(v: { lat: number; lon: number; zoom: number }) {
   localStorage.setItem(VK, JSON.stringify(v));
+}
+
+/**
+ * Junta os locais que os contatos compartilharam: atualiza os aceitos (nome,
+ * lugar e tamanho vêm de quem marcou; o aviso é de cada um) e tira os apagados.
+ * Devolve os pontos novos e as ofertas ainda sem resposta.
+ */
+export function reconcileShared(points: SavedPoint[], shared: SharedPlace[]): { points: SavedPoint[]; offers: SharedPlace[]; gone: string[]; changed: boolean } {
+  let changed = false;
+  const gone: string[] = [];
+  const byKey = new Map(shared.map((x) => [x.key, x]));
+  const out: SavedPoint[] = [];
+  for (const p of points) {
+    const s = p.src ? byKey.get(p.src) : undefined;
+    if (!p.src || !s) {
+      out.push(p);
+      continue;
+    }
+    if (s.del) {
+      gone.push(s.key);
+      changed = true;
+      continue;
+    }
+    const n = { ...p, name: s.name ?? p.name, lat: s.lat ?? p.lat, lon: s.lon ?? p.lon, r: p.alert ? s.r ?? p.r : p.r, fromName: s.fromName };
+    if (n.name !== p.name || n.lat !== p.lat || n.lon !== p.lon || n.r !== p.r) changed = true;
+    out.push(n);
+  }
+  const have = new Set(out.map((p) => p.src).filter(Boolean));
+  // Aceito que não está no mapa (apagado aqui): deixa de acompanhar
+  for (const s of shared) if (s.state === 'accepted' && !have.has(s.key) && !s.del && !points.some((p) => p.src === s.key)) gone.push(s.key);
+  for (const s of shared) if (s.state === 'accepted' && s.del && !points.some((p) => p.src === s.key)) gone.push(s.key);
+  const offers = shared.filter((s) => s.state === 'offer' && !s.del);
+  return { points: out, offers, gone: [...new Set(gone)], changed };
 }
