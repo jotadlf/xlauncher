@@ -1681,6 +1681,29 @@ public final class MessagesEngine implements EventListener {
 							}
 							return;
 						}
+						if (EstoaRules.isPlaceText(text)) {
+							// Local marcado que o contato compartilhou: vai para o Mapa, não para a conversa
+							c.conversationManager().setReadFlag(mh.getGroupId(), mh.getId(), true);
+							org.json.JSONObject pl = EstoaRules.parsePlace(text);
+							if (pl != null) {
+								String who;
+								try {
+									Contact ct = c.contactManager().getContact(from);
+									who = ct.getAlias() != null ? ct.getAlias() : ct.getAuthor().getName();
+								} catch (Exception ex) {
+									who = "Um contato";
+								}
+								CrashLog.log("Local marcado: chegou de um contato");
+								if (location.placeIncoming(from.getInt(), who, pl)) notifyPlaceOffer(who);
+								changed("places");
+							}
+							try {
+								c.conversationManager().deleteMessages(from, Collections.singletonList(mh.getId()));
+							} catch (Throwable t) {
+								CrashLog.log("Local marcado: não apagou a mensagem: " + t);
+							}
+							return;
+						}
 						if (LocationShare.isLocationText(text)) {
 							CrashLog.log("Localização: chegou de um contato");
 							double[] pos = location.received(from.getInt(), text, mh.getTimestamp());
@@ -1768,6 +1791,44 @@ public final class MessagesEngine implements EventListener {
 		if (c.lifecycleManager().getLifecycleState() != LifecycleState.RUNNING) throw new Exception("Abra o Bunker com a senha");
 		new org.json.JSONArray(json); // confere o formato
 		location.setPlaces(json);
+	}
+
+	/** Manda um local marcado (ou a remoção) para um contato, pelo Chat Seguro. */
+	public void sendPlace(int contactId, String json) throws Exception {
+		if (c.lifecycleManager().getLifecycleState() != LifecycleState.RUNNING) throw new Exception("Abra o Bunker com a senha");
+		org.json.JSONObject in = new org.json.JSONObject(json);
+		String text = EstoaRules.placeText(in);
+		org.json.JSONObject ok = EstoaRules.parsePlace(text);
+		if (ok == null) throw new Exception("Local inválido");
+		sendWith(contactId, EstoaRules.placeText(ok), emptyList());
+	}
+
+	public org.json.JSONArray sharedPlaces() {
+		return location.sharedPlaces();
+	}
+
+	public void answerPlace(String key, boolean accept, boolean forget) {
+		location.answerPlace(key, accept, forget);
+		changed("places");
+	}
+
+	private void notifyPlaceOffer(String who) {
+		NotificationCompat.Builder b = new NotificationCompat.Builder(app, CHANNEL_PLACE)
+				.setSmallIcon(android.R.drawable.ic_dialog_map)
+				.setContentTitle(who + " compartilhou um local")
+				.setContentText("Abra o Mapa para aceitar")
+				.setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
+				.setPublicVersion(new NotificationCompat.Builder(app, CHANNEL_PLACE)
+						.setSmallIcon(android.R.drawable.ic_dialog_map)
+						.setContentTitle("Aviso de local").build())
+				.setAutoCancel(true)
+				.setContentIntent(openApp());
+		NotificationManager nm = app.getSystemService(NotificationManager.class);
+		try {
+			if (nm != null) nm.notify(7000, b.build());
+		} catch (Throwable t) {
+			CrashLog.log("Notificação recusada: " + t);
+		}
 	}
 
 	/** "Ana chegou em Casa da mãe". Na tela de bloqueio, só "Aviso de local" (como as mensagens). */

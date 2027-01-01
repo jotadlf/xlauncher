@@ -194,12 +194,30 @@ export interface MessagesPlugin {
   lockOptions?(o?: { relockOnLeave?: boolean }): Promise<{ relockOnLeave: boolean }>;
   /** Locais marcados no Mapa (Casa, Trabalho...): avisa quando um contato entra ou sai. Android. */
   setPlaces?(o: { places: { id: string; name: string; lat: number; lon: number; r: number }[] }): Promise<void>;
+  /** Local marcado mandado a um contato pelo Chat Seguro (del: apagou). Android. */
+  sendPlace?(o: { contactId: number; place: { id: string; name?: string; lat?: number; lon?: number; r?: number; del?: boolean } }): Promise<void>;
+  /** Locais que os contatos compartilharam comigo (ofertas e aceitos). */
+  sharedPlaces?(): Promise<{ places: SharedPlace[] }>;
+  answerPlace?(o: { key: string; accept?: boolean; forget?: boolean }): Promise<void>;
   /** Copia marcando como sensível e limpa depois de 60 s. */
   copy(o: { text: string }): Promise<void>;
   addListener(
     event: 'changed',
     fn: (ev: { what: string; contactId?: number; state?: string }) => void,
   ): Promise<PluginListenerHandle>;
+}
+
+export interface SharedPlace {
+  key: string;
+  from: number;
+  fromName: string;
+  id: string;
+  name?: string;
+  lat?: number;
+  lon?: number;
+  r?: number;
+  del?: boolean;
+  state: 'offer' | 'accepted';
 }
 
 /** Versão de navegador, para ver a tela no PC com `npm run dev`. */

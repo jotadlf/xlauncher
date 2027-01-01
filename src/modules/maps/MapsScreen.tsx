@@ -1,16 +1,16 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { takeSection } from '../../settingsLink';
 import * as maplibregl from 'maplibre-gl';
 import type { Map as MLMap, Marker } from 'maplibre-gl';
 import 'maplibre-gl/dist/maplibre-gl.css';
 import { loadImage } from '../messages/images';
-import { Messages } from '../../native/messages';
+import { Messages, type SharedPlace } from '../../native/messages';
 import './maps.css';
 import { Sheet, SheetItem } from '../../components/Sheet';
 import { getHere, isNative, Maps, mapsOf, setHere, watchLocation, type BulkState, type DownloadState, type Fix, type MapFile, type MapInfo, type StorageInfo } from './native';
 import { buildStyle, transformRequest, registerLocalMaps } from './mapSource';
 import catalogo, { urlDoMapa, type MapaCatalogo } from './catalogo';
-import { loadPoints, loadView, RAIOS, savePoints, saveView, syncPlaces, type SavedPoint } from './storage';
+import { loadPoints, loadView, RAIOS, reconcileShared, savePoints, saveView, syncPlaces, type SavedPoint } from './storage';
 import { Launcher } from '../../native/launcher';
 import { search, type Hit } from './search';
 import { isDesktop } from '../../platform';
@@ -460,12 +460,9 @@ function MapView({ ids, file }: { ids: string[]; file?: File }) {
   const [gpsMsg, setGpsMsg] = useState<string | null>(null);
   const [q, setQ] = useState('');
   const [hits, setHits] = useState<Hit[]>([]);
-  const [pending, setPending] = useState<{ lat: number; lon: number } | null>(null);
+  const [pending, setPending] = useState<{ lat: number; lon: number; where?: string } | null>(null);
+  const [editing, setEditing] = useState<SavedPoint | null>(null);
   const [selected, setSelected] = useState<SavedPoint | null>(null);
-  const [name, setName] = useState('');
-  // Ponto novo como local marcado: avisa quando um contato chega ou sai
-  const [alertNew, setAlertNew] = useState(false);
-  const [raioNew, setRaioNew] = useState(250);
   const [showList, setShowList] = useState(false);
   const [mapError, setMapError] = useState<string | null>(null);
 
@@ -511,13 +508,18 @@ function MapView({ ids, file }: { ids: string[]; file?: File }) {
     // Segurar o dedo (ou botão direito) salva um ponto
     let timer: ReturnType<typeof setTimeout> | undefined;
     const clear = () => timer && clearTimeout(timer);
+    // O dedo treme um pouco no celular de verdade: só cancela se andar mais de 12 px
+    let start: { x: number; y: number } | null = null;
     map.on('touchstart', (e) => {
       clear();
       if (e.originalEvent.touches.length !== 1) return;
       const at = e.lngLat;
+      start = { x: e.point.x, y: e.point.y };
       timer = setTimeout(() => pressAt(at.lat, at.lng), 600);
     });
-    map.on('touchmove', clear);
+    map.on('touchmove', (e) => {
+      if (!start || e.originalEvent.touches.length !== 1 || Math.hypot(e.point.x - start.x, e.point.y - start.y) > 12) clear();
+    });
     map.on('touchend', clear);
     map.on('contextmenu', (e) => pressAt(e.lngLat.lat, e.lngLat.lng));
     // Escolhendo a partida da rota: o ponto segurado vira a partida
@@ -558,6 +560,49 @@ function MapView({ ids, file }: { ids: string[]; file?: File }) {
 
   // Os locais marcados vão para o Chat Seguro ao abrir o Mapa (ele é quem recebe as posições)
   useEffect(() => syncPlaces(points), []); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Locais que os contatos compartilharam: ofertas para aceitar e atualizações dos aceitos
+  const [offers, setOffers] = useState<SharedPlace[]>([]);
+  const [contactsAll, setContactsAll] = useState<{ id: number; name: string }[]>([]);
+  const loadShared = useCallback(() => {
+    if (!Messages.sharedPlaces) return;
+    Messages.sharedPlaces()
+      .then((r) => {
+        const rec = reconcileShared(loadPoints(), r.places);
+        if (rec.changed) {
+          setPoints(rec.points);
+          savePoints(rec.points);
+        }
+        rec.gone.forEach((key) => Messages.answerPlace?.({ key, forget: true }).catch(() => {}));
+        setOffers(rec.offers);
+      })
+      .catch(() => {});
+  }, []);
+  useEffect(() => {
+    loadShared();
+    Messages.contacts().then((r) => setContactsAll(r.contacts.map((c) => ({ id: c.id, name: c.name })))).catch(() => {});
+    const sub = Messages.addListener('changed', (ev) => ev.what === 'places' && loadShared());
+    return () => void sub.then((h) => h.remove());
+  }, [loadShared]);
+  const acceptOffer = (o: SharedPlace) => {
+    const p: SavedPoint = { id: 's' + Date.now().toString(36), name: o.name ?? 'Local', lat: o.lat!, lon: o.lon!, alert: true, r: o.r ?? 250, src: o.key, fromName: o.fromName };
+    const next = [...loadPoints(), p];
+    setPoints(next);
+    savePoints(next);
+    setOffers((l) => l.filter((x) => x.key !== o.key));
+    Messages.answerPlace?.({ key: o.key, accept: true }).catch(() => {});
+  };
+  const declineOffer = (o: SharedPlace) => {
+    setOffers((l) => l.filter((x) => x.key !== o.key));
+    Messages.answerPlace?.({ key: o.key, accept: false }).catch(() => {});
+  };
+  /** Manda o local (ou a remoção) para os contatos; quem saiu da lista recebe "apagar". */
+  const sendShares = (p: SavedPoint, before: number[] = []) => {
+    if (!Messages.sendPlace) return;
+    const now = p.sharedWith ?? [];
+    for (const id of now) Messages.sendPlace({ contactId: id, place: { id: p.id, name: p.name, lat: p.lat, lon: p.lon, r: p.r ?? 250 } }).catch(() => {});
+    for (const id of before) if (!now.includes(id)) Messages.sendPlace({ contactId: id, place: { id: p.id, del: true } }).catch(() => {});
+  };
 
   // Pessoas que compartilham a localização pelas Mensagens (+ "Ver no mapa")
   const people = useRef<Marker[]>([]);
@@ -716,19 +761,31 @@ function MapView({ ids, file }: { ids: string[]; file?: File }) {
     mapRef.current?.flyTo({ center: [h.lon, h.lat], zoom: h.zoom });
   };
 
-  const savePending = () => {
+  const savePending = (v: PlaceValues) => {
     if (!pending) return;
-    const p: SavedPoint = { id: Date.now().toString(36), name: name.trim() || (alertNew ? 'Local' : 'Ponto salvo'), lat: pending.lat, lon: pending.lon, ...(alertNew ? { alert: true, r: raioNew } : {}) };
+    const p: SavedPoint = { id: Date.now().toString(36), name: v.name || (v.alert ? 'Local' : 'Ponto salvo'), lat: pending.lat, lon: pending.lon, ...(v.alert ? { alert: true, r: v.r } : {}), ...(v.sharedWith.length ? { sharedWith: v.sharedWith, r: v.r } : {}) };
     const next = [...points, p];
     setPoints(next);
     savePoints(next);
     setPending(null);
-    setName('');
-    setAlertNew(false);
+    sendShares(p);
+  };
+
+  // Botão "Marcar local": na sua posição (GPS) ou no centro do mapa
+  const markHere = () => {
+    const f = fixRef.current;
+    if (f) return setPending({ lat: f.lat, lon: f.lon, where: 'sua posição' });
+    const c = mapRef.current?.getCenter();
+    if (c) setPending({ lat: c.lat, lon: c.lng, where: 'centro do mapa' });
   };
 
   const updatePoint = (id: string, ch: Partial<SavedPoint>) => {
-    const next = points.map((x) => (x.id === id ? { ...x, ...ch } : x));
+    const next = points.map((x) => {
+      if (x.id !== id) return x;
+      const n = { ...x, ...ch };
+      if (!n.alert && !n.sharedWith?.length && !n.src) delete n.r;
+      return n;
+    });
     setPoints(next);
     savePoints(next);
     setSelected((s) => (s && s.id === id ? { ...s, ...ch } : s));
@@ -739,6 +796,9 @@ function MapView({ ids, file }: { ids: string[]; file?: File }) {
     setPoints(next);
     savePoints(next);
     setSelected(null);
+    // Compartilhado por mim: some também nos contatos. Recebido: deixa de acompanhar.
+    if (p.sharedWith?.length) sendShares({ ...p, sharedWith: [] }, p.sharedWith);
+    if (p.src) Messages.answerPlace?.({ key: p.src, forget: true }).catch(() => {});
   };
 
   const zoom = (d: number) => mapRef.current?.easeTo({ zoom: mapRef.current.getZoom() + d, duration: 250 });
@@ -922,9 +982,24 @@ function MapView({ ids, file }: { ids: string[]; file?: File }) {
         )}
       </div>
 
+      {offers.length > 0 && !dest && (
+        <div className="maps-offer">
+          <div>
+            <b>{offers[0].fromName}</b> compartilhou o local <b>{offers[0].name}</b>
+            {offers.length > 1 ? <span className="row-sub"> · e mais {offers.length - 1}</span> : null}
+          </div>
+          <div className="btns">
+            <button className="btn" data-nav onClick={() => acceptOffer(offers[0])}>Aceitar</button>
+            <button className="btn ghost" data-nav onClick={() => { follow.current = false; mapRef.current?.flyTo({ center: [offers[0].lon!, offers[0].lat!], zoom: 15 }); }}>Ver no mapa</button>
+            <button className="btn ghost" data-nav onClick={() => declineOffer(offers[0])}>Recusar</button>
+          </div>
+        </div>
+      )}
+
       <div className="maps-fabs">
         <button className="maps-fab" data-nav aria-label="Aproximar" onClick={() => zoom(1)}>+</button>
         <button className="maps-fab" data-nav aria-label="Afastar" onClick={() => zoom(-1)}>−</button>
+        <button className="maps-fab" data-nav aria-label="Marcar local" title="Marcar local" onClick={markHere}>📍</button>
         <button className="maps-fab" data-nav aria-label="Pontos salvos" onClick={() => setShowList(true)}>★</button>
         {peopleList.length > 0 && (
           <button className="maps-fab maps-fab-people" data-nav aria-label="Pessoas" onClick={() => setShowPeople(true)}>
@@ -1015,46 +1090,46 @@ function MapView({ ids, file }: { ids: string[]; file?: File }) {
       )}
 
       {pending && (
-        <Sheet title={`Ponto · ${pending.lat.toFixed(5)}, ${pending.lon.toFixed(5)}`} onClose={() => setPending(null)}>
-          <div className="pad-sheet field">
-            <button className="btn" data-nav autoFocus onClick={() => { routeTo({ lat: pending.lat, lon: pending.lon, name: name.trim() || 'Ponto no mapa' }); setPending(null); setName(''); }}>Rota até aqui</button>
-            {isDesktop && (
-              <button className="btn ghost" data-nav onClick={() => { setHere(pending); startGps(false); setPending(null); setName(''); }}>Estou aqui (minha posição neste PC)</button>
-            )}
-            <input className="input" data-nav placeholder="Nome para salvar (ex.: casa, água, ponto de encontro)" value={name} onChange={(e) => setName(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && savePending()} />
-            {!isDesktop && (
-              <div className="maps-route-modes">
-                <button className={'maps-chip' + (alertNew ? ' on' : '')} data-nav onClick={() => setAlertNew(!alertNew)}>
-                  {alertNew ? 'Avisar quando um contato chegar: sim' : 'Avisar quando um contato chegar'}
-                </button>
-                {alertNew && RAIOS.map((r) => (
-                  <button key={r} className={'maps-chip' + (raioNew === r ? ' on' : '')} data-nav onClick={() => setRaioNew(r)}>{r} m</button>
-                ))}
-              </div>
-            )}
-            <div className="btns">
-              <button className="btn ghost" data-nav onClick={savePending}>Salvar ponto</button>
-              <button className="btn ghost" data-nav onClick={() => setPending(null)}>Cancelar</button>
-            </div>
-          </div>
-        </Sheet>
+        <PlaceEditor
+          title={pending.where ? `Marcar local · ${pending.where}` : 'Marcar local'}
+          sub={`${pending.lat.toFixed(5)}, ${pending.lon.toFixed(5)}`}
+          initial={{ name: '', alert: !isDesktop, r: 250, sharedWith: [] }}
+          contacts={contactsAll}
+          onSave={(v) => savePending(v)}
+          onClose={() => setPending(null)}
+        >
+          <button className="btn ghost" data-nav onClick={() => { routeTo({ lat: pending.lat, lon: pending.lon, name: 'Ponto no mapa' }); setPending(null); }}>Rota até aqui</button>
+          {isDesktop && (
+            <button className="btn ghost" data-nav onClick={() => { setHere(pending); startGps(false); setPending(null); }}>Estou aqui (minha posição neste PC)</button>
+          )}
+        </PlaceEditor>
+      )}
+
+      {editing && (
+        <PlaceEditor
+          title="Editar local"
+          sub={`${editing.lat.toFixed(5)}, ${editing.lon.toFixed(5)}`}
+          initial={{ name: editing.name, alert: !!editing.alert, r: editing.r ?? 250, sharedWith: editing.sharedWith ?? [] }}
+          contacts={editing.src ? undefined : contactsAll}
+          from={editing.fromName}
+          onSave={(v) => {
+            const ch: Partial<SavedPoint> = { name: v.name || editing.name, alert: v.alert, r: v.r, sharedWith: v.sharedWith.length ? v.sharedWith : undefined };
+            updatePoint(editing.id, ch);
+            if (!editing.src) sendShares({ ...editing, ...ch }, editing.sharedWith ?? []);
+            setEditing(null);
+          }}
+          onClose={() => setEditing(null)}
+        >
+          <button className="btn ghost danger" data-nav onClick={() => { removePoint(editing); setEditing(null); }}>Apagar local</button>
+        </PlaceEditor>
       )}
 
       {selected && (
-        <Sheet title={`${selected.name} · ${selected.lat.toFixed(5)}, ${selected.lon.toFixed(5)}`} onClose={() => setSelected(null)}>
+        <Sheet title={`${selected.name}${selected.alert ? ` · avisa em ${selected.r ?? 250} m` : ''}${selected.fromName ? ` · marcado por ${selected.fromName}` : ''}${selected.sharedWith?.length ? ` · compartilhado com ${selected.sharedWith.length}` : ''}`} onClose={() => setSelected(null)}>
           <SheetItem onClick={() => { go({ kind: 'Ponto salvo', name: selected.name, lat: selected.lat, lon: selected.lon, zoom: 16 }); setSelected(null); }}>Centralizar</SheetItem>
           <SheetItem onClick={() => { routeTo({ lat: selected.lat, lon: selected.lon, name: selected.name }); setSelected(null); }}>Rota até aqui</SheetItem>
-          {!isDesktop && (
-            <SheetItem onClick={() => updatePoint(selected.id, { alert: !selected.alert, r: selected.r ?? 250 })}>
-              {selected.alert ? 'Parar de avisar quando um contato chegar' : 'Avisar quando um contato chegar aqui'}
-            </SheetItem>
-          )}
-          {!isDesktop && selected.alert && (
-            <SheetItem onClick={() => updatePoint(selected.id, { r: RAIOS[(RAIOS.indexOf(selected.r ?? 250) + 1) % RAIOS.length] })}>
-              Tamanho do local: {selected.r ?? 250} m (toque para mudar)
-            </SheetItem>
-          )}
-          <SheetItem onClick={() => removePoint(selected)}>Apagar ponto</SheetItem>
+          <SheetItem onClick={() => { setEditing(selected); setSelected(null); }}>{selected.src ? 'Renomear e mudar o aviso' : 'Renomear, aviso e compartilhar'}</SheetItem>
+          <SheetItem onClick={() => removePoint(selected)}>Apagar</SheetItem>
         </Sheet>
       )}
 
@@ -1088,6 +1163,66 @@ function MapView({ ids, file }: { ids: string[]; file?: File }) {
         </Sheet>
       )}
     </div>
+  );
+}
+
+interface PlaceValues {
+  name: string;
+  alert: boolean;
+  r: number;
+  /** Contatos com quem o local é compartilhado (pelo Chat Seguro). */
+  sharedWith: number[];
+}
+
+/** Marcar ou editar um local: nome em primeiro lugar, aviso de chegada e tamanho. */
+function PlaceEditor(p: { title: string; sub: string; initial: PlaceValues; contacts?: { id: number; name: string }[]; from?: string; onSave: (v: PlaceValues) => void; onClose: () => void; children?: ReactNode }) {
+  const [name, setName] = useState(p.initial.name);
+  const [alert, setAlert] = useState(p.initial.alert);
+  const [r, setR] = useState(p.initial.r);
+  const [share, setShare] = useState<number[]>(p.initial.sharedWith);
+  const save = () => p.onSave({ name: name.trim().slice(0, 40), alert, r, sharedWith: share });
+  const toggle = (id: number) => setShare((l) => (l.includes(id) ? l.filter((x) => x !== id) : [...l, id]));
+  return (
+    <Sheet title={p.title} onClose={p.onClose}>
+      <div className="pad-sheet field">
+        <div className="row-sub">{p.sub}</div>
+        <label className="maps-label" htmlFor="maps-place-name">Nome do local</label>
+        <input id="maps-place-name" className="input" data-nav autoFocus placeholder="Ex.: Casa, Trabalho, Casa da mãe" value={name} maxLength={40} onChange={(e) => setName(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && save()} />
+        {!isDesktop && (
+          <>
+            <div className="maps-route-modes">
+              <button className={'maps-chip' + (alert ? ' on' : '')} data-nav onClick={() => setAlert(!alert)}>
+                {alert ? 'Avisar quando um contato chegar ou sair: sim' : 'Avisar quando um contato chegar ou sair: não'}
+              </button>
+            </div>
+            {(alert || share.length > 0) && (
+              <div className="maps-route-modes">
+                {RAIOS.map((x) => (
+                  <button key={x} className={'maps-chip' + (r === x ? ' on' : '')} data-nav onClick={() => setR(x)}>{x} m</button>
+                ))}
+              </div>
+            )}
+            {p.from && <div className="row-sub">Marcado por {p.from}. Se {p.from} renomear, mudar ou apagar, muda aqui também. O aviso é só seu.</div>}
+            {p.contacts && p.contacts.length > 0 && (
+              <>
+                <div className="maps-label">Compartilhar com (pelo Chat Seguro)</div>
+                <div className="maps-route-modes">
+                  {p.contacts.map((c) => (
+                    <button key={c.id} className={'maps-chip' + (share.includes(c.id) ? ' on' : '')} data-nav onClick={() => toggle(c.id)}>{c.name}</button>
+                  ))}
+                </div>
+                {share.length > 0 && <div className="row-sub">Quem receber aceita antes de entrar no mapa dele. Renomear, mudar ou apagar aqui muda lá também.</div>}
+              </>
+            )}
+          </>
+        )}
+        <div className="btns">
+          <button className="btn" data-nav onClick={save}>Salvar</button>
+          <button className="btn ghost" data-nav onClick={p.onClose}>Cancelar</button>
+        </div>
+        {p.children}
+      </div>
+    </Sheet>
   );
 }
 

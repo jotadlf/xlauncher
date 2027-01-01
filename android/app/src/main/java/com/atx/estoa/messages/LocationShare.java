@@ -364,6 +364,83 @@ final class LocationShare {
 	// aqui no celular, com a posição que já chega pelo Chat Seguro: sem servidor e
 	// sem internet além do que o compartilhamento já usa. Os locais ficam cifrados.
 
+	// ---------- locais que os contatos compartilham comigo ----------
+	//
+	// Guardados cifrados em "shared_in": chave "contato:id" -> {from, fromName, id,
+	// name, lat, lon, r, state (offer | accepted | declined)}. O Mapa lê a lista,
+	// mostra as ofertas e atualiza os locais aceitos. Quem marcou pode renomear,
+	// mudar ou apagar: a atualização chega aqui e vale nos aceitos.
+
+	private JSONObject sharedIn() {
+		try {
+			String s = engine.open("shared_in", prefs.getString("shared_in", null));
+			return s == null ? new JSONObject() : new JSONObject(s);
+		} catch (Exception e) {
+			return new JSONObject();
+		}
+	}
+
+	private void saveSharedIn(JSONObject o) {
+		prefs.edit().putString("shared_in", engine.seal("shared_in", o.toString())).commit();
+	}
+
+	/** Chegou um local (ou a remoção dele). Devolve true se é uma oferta nova (vale avisar). */
+	synchronized boolean placeIncoming(int contactId, String fromName, JSONObject p) {
+		try {
+			JSONObject all = sharedIn();
+			String key = contactId + ":" + p.getString("id");
+			JSONObject old = all.optJSONObject(key);
+			if (p.optBoolean("del")) {
+				if (old == null) return false;
+				if ("accepted".equals(old.optString("state"))) {
+					old.put("del", true);
+					all.put(key, old);
+				} else all.remove(key);
+				saveSharedIn(all);
+				return false;
+			}
+			String state = old == null ? "offer" : old.optString("state", "offer");
+			JSONObject n = new JSONObject(p.toString());
+			n.put("key", key);
+			n.put("from", contactId);
+			n.put("fromName", fromName);
+			n.put("state", state);
+			all.put(key, n);
+			saveSharedIn(all);
+			return old == null;
+		} catch (Exception e) {
+			CrashLog.log("Local recebido inválido: " + e);
+			return false;
+		}
+	}
+
+	synchronized org.json.JSONArray sharedPlaces() {
+		org.json.JSONArray out = new org.json.JSONArray();
+		JSONObject all = sharedIn();
+		for (java.util.Iterator<String> it = all.keys(); it.hasNext(); ) {
+			JSONObject o = all.optJSONObject(it.next());
+			if (o != null && !"declined".equals(o.optString("state"))) out.put(o);
+		}
+		return out;
+	}
+
+	/** accept: aceita a oferta. !accept: recusa (as atualizações dela são ignoradas). forget: tira da lista (apagado no Mapa). */
+	synchronized void answerPlace(String key, boolean accept, boolean forget) {
+		try {
+			JSONObject all = sharedIn();
+			JSONObject o = all.optJSONObject(key);
+			if (o == null) return;
+			if (forget) all.remove(key);
+			else {
+				o.put("state", accept ? "accepted" : "declined");
+				all.put(key, o);
+			}
+			saveSharedIn(all);
+		} catch (Exception e) {
+			CrashLog.log("Local: resposta: " + e);
+		}
+	}
+
 	synchronized void setPlaces(String json) {
 		prefs.edit().putString("places", engine.seal("places", json)).commit();
 	}
