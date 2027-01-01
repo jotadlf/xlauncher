@@ -215,3 +215,7 @@
 .wall-gallery.on { border-style: solid; }
 .wall-plus { font-size: 30px; color: var(--accent); line-height: 1; margin-bottom: 14px; }
 .wall-name { position: absolute; left: 0; right: 0; bottom: 0; padding: 4px 6px; font-size: 12px; background: rgba(0,0,0,0.45); color: #fff; text-align: center; }
+
+/* Conversas trancadas (1/1) */
+.msg-locked-row .msg-locked-icon { width: 44px; height: 44px; border-radius: 50%; display: grid; place-items: center; background: var(--card); font-size: 20px; flex: none; }
+.msg-locked-head { display: flex; align-items: center; justify-content: space-between; padding: 8px 4px; font-weight: 600; }

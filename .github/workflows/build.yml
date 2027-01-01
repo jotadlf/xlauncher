@@ -206,7 +206,7 @@ jobs:
   # DEPURAÇÃO feito aqui (DevTools do WebView), nunca publicado. Resultado no ramo
   # teste-<ramo do PR>.
   trava:
-    if: github.event_name == 'pull_request' && (github.head_ref == 'estoa-trava' || github.head_ref == 'estoa-021' || github.head_ref == 'estoa-022' || github.head_ref == 'estoa-023' || github.head_ref == 'estoa-024')
+    if: github.event_name == 'pull_request' && (github.head_ref == 'estoa-trava' || github.head_ref == 'estoa-021' || github.head_ref == 'estoa-022' || github.head_ref == 'estoa-023' || github.head_ref == 'estoa-024' || github.head_ref == 'estoa-025')
     runs-on: ubuntu-latest
     timeout-minutes: 90
     env:
@@ -256,7 +256,7 @@ jobs:
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
           script: |
             bash scripts/teste-trava.sh trava.apk
-            if [ "${{ github.head_ref }}" = "estoa-021" ] || [ "${{ github.head_ref }}" = "estoa-022" ] || [ "${{ github.head_ref }}" = "estoa-023" ] || [ "${{ github.head_ref }}" = "estoa-024" ]; then bash scripts/teste-021.sh trava.apk; fi
+            if [ "${{ github.head_ref }}" = "estoa-021" ] || [ "${{ github.head_ref }}" = "estoa-022" ] || [ "${{ github.head_ref }}" = "estoa-023" ] || [ "${{ github.head_ref }}" = "estoa-024" ] || [ "${{ github.head_ref }}" = "estoa-025" ]; then bash scripts/teste-021.sh trava.apk; fi
       - name: Guardar resultado
         if: always()
         shell: bash

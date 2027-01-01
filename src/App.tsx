@@ -19,6 +19,7 @@ import { GridHome } from './home/GridHome';
 import { FolderView } from './home/FolderUI';
 import { dissolve, folderOf, inFolders, putInFolder, renameFolder, takeOut } from './home/folders';
 import { Ajustes } from './components/Ajustes';
+import { AppShell, isTabMod, type TabId } from './home/AppShell';
 import { isDesktop } from './platform';
 import './home/home.css';
 
@@ -50,6 +51,23 @@ export default function App() {
   const simple = forced ? forced === 'grade' : isHome === false && !isDesktop;
   const simpleRef = useRef(simple);
   simpleRef.current = simple;
+  // Fora do modo launcher: menu de baixo, com o Chat Seguro primeiro (1/1)
+  const [tab, setTab] = useState<TabId>('messages');
+  const tabRef = useRef(tab);
+  tabRef.current = tab;
+  const [tabKeys, setTabKeys] = useState<Partial<Record<TabId, number>>>({});
+  /** Abre um módulo: com o menu de baixo, na aba dele (recarregada, para abrir na seção pedida); senão, por cima. */
+  const openMod = (mod: EstoaModule, reload = false) => {
+    if (simpleRef.current && isTabMod(mod.id)) {
+      setOverlay({ kind: 'none' });
+      if (reload) setTabKeys((k) => ({ ...k, [mod.id]: (k[mod.id as TabId] ?? 0) + 1 }));
+      setTab(mod.id);
+      return;
+    }
+    setOverlay({ kind: 'module', mod });
+  };
+  const openModRef = useRef(openMod);
+  openModRef.current = openMod;
   const glass = useGlass();
 
   const update = useCallback((fn: (p: Prefs) => Prefs) => {
@@ -82,7 +100,11 @@ export default function App() {
         if (!window.dispatchEvent(new Event('estoaback', { cancelable: true }))) return;
         // Grade simples (não é a tela inicial): Voltar sem nada aberto sai do Estoa, como um app
         setOverlay((o) => {
-          if (o.kind === 'none' && simpleRef.current) CapApp.minimizeApp().catch(() => {});
+          if (o.kind === 'none' && simpleRef.current) {
+            // Numa aba que não é o Chat Seguro, Voltar vai para o Chat; no Chat, sai do Estoa
+            if (tabRef.current !== 'messages') setTab('messages');
+            else CapApp.minimizeApp().catch(() => {});
+          }
           return { kind: 'none' };
         });
       }),
@@ -93,7 +115,9 @@ export default function App() {
     const onOpen = (e: Event) => {
       const id = (e as CustomEvent<{ module: string }>).detail?.module;
       const mod = modules.find((m) => m.id === id);
-      if (mod) setOverlay({ kind: 'module', mod });
+      if (!mod) return;
+      // Com o menu de baixo, o módulo que tem aba abre na aba (recarregada para ler o pedido)
+      openModRef.current(mod, true);
     };
     window.addEventListener('estoaopen', onOpen);
     return () => {
@@ -143,7 +167,7 @@ export default function App() {
       return;
     }
     const it = estoaItem(id);
-    if (it?.mod) return setOverlay({ kind: 'module', mod: it.mod });
+    if (it?.mod) return openMod(it.mod);
     if (id === 's:settings') return setOverlay({ kind: 'settings' });
     if (id === 's:panic') return setOverlay({ kind: 'panic' });
     if (id === 's:apps') return setOverlay({ kind: 'all' });
@@ -174,18 +198,25 @@ export default function App() {
   return (
     <div className="shell-home">
       {simple ? (
-        <GridHome
-          order={gridOrder}
-          apps={byPkg}
-          folders={simpleFolders}
-          glass={glass}
-          onOrder={(ids) => update((p) => ({ ...p, grid: ids }))}
-          onOpenApp={open}
-          onAppMenu={menu}
-          onOpenModule={(mod) => setOverlay({ kind: 'module', mod })}
-          onOpenFolder={(fid) => setOverlay({ kind: 'folder', fid })}
-          onItemMenu={(id) => setOverlay({ kind: 'putFolder', id })}
-          onSettings={() => setOverlay({ kind: 'settings' })}
+        <AppShell
+          tab={tab}
+          onTab={setTab}
+          keys={tabKeys}
+          more={
+            <GridHome
+              order={gridOrder}
+              apps={byPkg}
+              folders={simpleFolders}
+              glass={glass}
+              onOrder={(ids) => update((p) => ({ ...p, grid: ids }))}
+              onOpenApp={open}
+              onAppMenu={menu}
+              onOpenModule={(mod) => openMod(mod)}
+              onOpenFolder={(fid) => setOverlay({ kind: 'folder', fid })}
+              onItemMenu={(id) => setOverlay({ kind: 'putFolder', id })}
+              onSettings={() => setOverlay({ kind: 'settings' })}
+            />
+          }
         />
       ) : (
         <HomeScreen
@@ -311,7 +342,7 @@ export default function App() {
           onPanic={() => setOverlay({ kind: 'panic' })}
           onReload={() => { refresh(); close(); }}
           onDrawerAlpha={() => { update((p) => ({ ...p, drawerOrder: [] })); close(); }}
-          onOpenModule={(mod) => setOverlay({ kind: 'module', mod })}
+          onOpenModule={(mod) => openMod(mod, true)}
         />
       )}
     </div>

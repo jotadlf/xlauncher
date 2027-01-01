@@ -411,6 +411,7 @@ public final class MessagesEngine implements EventListener {
 			app.getSharedPreferences(name, Context.MODE_PRIVATE).edit().clear().commit();
 			app.deleteSharedPreferences(name);
 		}
+		lockedCache = null;
 		deleteTree(new java.io.File(app.getCacheDir(), "estoa-fotos"));
 		deleteTree(app.getDir("briar_mailbox", Context.MODE_PRIVATE));
 		NotificationManager nm = app.getSystemService(NotificationManager.class);
@@ -568,6 +569,7 @@ public final class MessagesEngine implements EventListener {
 			o.put("count", gc.getMsgCount());
 			o.put("last", gc.getLatestMsgTime());
 			o.put("sharing", location.isSharing(ct.getId().getInt()));
+			if (isLockedChat("c:" + ct.getId().getInt())) o.put("locked", true);
 			if (location.isSharing(ct.getId().getInt())) {
 				if (location.sentAt() > 0) o.put("sentAt", location.sentAt());
 				if (location.problem() != null) o.put("shareProblem", location.problem());
@@ -1011,6 +1013,7 @@ public final class MessagesEngine implements EventListener {
 			o.put("creator", g.getCreator().getName());
 			o.put("mine", g.getCreator().getId().equals(me.getId()));
 			o.put("dissolved", c.privateGroupManager().isDissolved(g.getId()));
+			if (isLockedChat("g:" + b64(g.getId().getBytes()))) o.put("locked", true);
 			o.put("unread", gc.getUnreadCount());
 			o.put("count", gc.getMsgCount());
 			o.put("last", gc.getLatestMsgTime());
@@ -1694,7 +1697,7 @@ public final class MessagesEngine implements EventListener {
 									who = "Um contato";
 								}
 								CrashLog.log("Local marcado: chegou de um contato");
-								if (location.placeIncoming(from.getInt(), who, pl)) notifyPlaceOffer(who);
+								if (location.placeIncoming(from.getInt(), who, pl) && !isLockedChat("c:" + from.getInt())) notifyPlaceOffer(who);
 								changed("places");
 							}
 							try {
@@ -1793,6 +1796,56 @@ public final class MessagesEngine implements EventListener {
 		location.setPlaces(json);
 	}
 
+	// ---------- Conversas trancadas (pedido dele em 1/1, como no WhatsApp) ----------
+	//
+	// A conversa some da lista, não avisa quando chega mensagem e só abre com a
+	// senha do Estoa de novo. A lista de trancadas fica cifrada ("c:<contato>" e
+	// "g:<grupo>"). O Pânico apaga junto (estoa_meta).
+
+	private final Object lockedLock = new Object();
+	private volatile java.util.Set<String> lockedCache = null;
+
+	private java.util.Set<String> lockedChats() {
+		java.util.Set<String> s = lockedCache;
+		if (s != null) return s;
+		synchronized (lockedLock) {
+			java.util.Set<String> out = new java.util.HashSet<>();
+			android.content.SharedPreferences p = app.getSharedPreferences("estoa_meta", Context.MODE_PRIVATE);
+			String v = open("locked_chats", p.getString("locked_chats", null));
+			if (v != null) for (String x : v.split(",")) if (!x.isEmpty()) out.add(x);
+			// Só guarda na memória com o banco aberto (antes disso a lista cifrada não abre)
+			if (c.lifecycleManager().getLifecycleState() == LifecycleState.RUNNING) lockedCache = out;
+			return out;
+		}
+	}
+
+	boolean isLockedChat(String key) {
+		try {
+			return lockedChats().contains(key);
+		} catch (Throwable t) {
+			return false;
+		}
+	}
+
+	public void setChatLocked(String key, boolean on) throws Exception {
+		if (c.lifecycleManager().getLifecycleState() != LifecycleState.RUNNING) throw new Exception("Abra o Bunker com a senha");
+		if (!key.matches("(c:[0-9]{1,9}|g:[A-Za-z0-9_=-]{1,64})")) throw new Exception("Conversa inválida");
+		synchronized (lockedLock) {
+			java.util.Set<String> s = new java.util.HashSet<>(lockedChats());
+			if (on) s.add(key);
+			else s.remove(key);
+			app.getSharedPreferences("estoa_meta", Context.MODE_PRIVATE).edit()
+					.putString("locked_chats", seal("locked_chats", String.join(",", s))).commit();
+			lockedCache = s;
+		}
+		if (on) {
+			// tira da gaveta de notificações o que já estava lá
+			NotificationManager nm = app.getSystemService(NotificationManager.class);
+			if (nm != null && key.startsWith("c:")) nm.cancel(1000 + Integer.parseInt(key.substring(2)));
+		}
+		changed("contacts");
+	}
+
 	/** Manda um local marcado (ou a remoção) para um contato, pelo Chat Seguro. */
 	public void sendPlace(int contactId, String json) throws Exception {
 		if (c.lifecycleManager().getLifecycleState() != LifecycleState.RUNNING) throw new Exception("Abra o Bunker com a senha");
@@ -1833,7 +1886,7 @@ public final class MessagesEngine implements EventListener {
 
 	/** "Ana chegou em Casa da mãe". Na tela de bloqueio, só "Aviso de local" (como as mensagens). */
 	private void notifyPlace(ContactId cid, String[] ch) {
-		if (ch == null) return;
+		if (ch == null || isLockedChat("c:" + cid.getInt())) return;
 		worker.execute(() -> notifyPlaceNow(cid, ch));
 	}
 
@@ -1880,6 +1933,7 @@ public final class MessagesEngine implements EventListener {
 
 	/** Como o Briar: só o nome, sem o texto da mensagem na tela de bloqueio. */
 	private void notifyMessage(ContactId cid) {
+		if (isLockedChat("c:" + cid.getInt())) return; // conversa trancada: não avisa
 		worker.execute(() -> {
 			String name;
 			try {
@@ -1907,6 +1961,7 @@ public final class MessagesEngine implements EventListener {
 	}
 
 	private void notifyGroup(GroupId g) {
+		if (isLockedChat("g:" + b64(g.getBytes()))) return; // conversa trancada: não avisa
 		worker.execute(() -> {
 			String name;
 			try {

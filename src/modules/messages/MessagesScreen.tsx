@@ -62,6 +62,8 @@ function when(t: number) {
 export function MessagesScreen({ onClose }: { onClose: () => void }) {
   const [status, setStatus] = useState<MsgStatus | null>(null);
   const [view, setView] = useState<View>(() => (takeSection('messages') ? { kind: 'more' } : { kind: 'list' }));
+  // Conversas trancadas abertas com a senha: valem até sair do Chat Seguro (ou tocar em Trancar de novo)
+  const [lockedOpen, setLockedOpen] = useState(false);
   const [tick, setTick] = useState(0);
   const [crashed, setCrashed] = useState(false);
   useEffect(() => {
@@ -181,7 +183,7 @@ export function MessagesScreen({ onClose }: { onClose: () => void }) {
       ) : view.kind === 'more' ? (
         <More />
       ) : (
-        <ContactList status={status} tick={tick} onOpen={(c) => setView({ kind: 'chat', contact: c })} onGroup={(g) => setView({ kind: 'group', group: g })} onNewGroup={() => setView({ kind: 'newGroup' })} onAdd={() => setView({ kind: 'add' })} onMailbox={() => setView({ kind: 'mailbox' })} onMore={() => setView({ kind: 'more' })} />
+        <ContactList lockedOpen={lockedOpen} onLockedOpen={setLockedOpen} status={status} tick={tick} onOpen={(c) => setView({ kind: 'chat', contact: c })} onGroup={(g) => setView({ kind: 'group', group: g })} onNewGroup={() => setView({ kind: 'newGroup' })} onAdd={() => setView({ kind: 'add' })} onMailbox={() => setView({ kind: 'mailbox' })} onMore={() => setView({ kind: 'more' })} />
       )}
     </div>
   );
@@ -275,13 +277,29 @@ export function SignIn({ onDone }: { onDone: () => void }) {
   );
 }
 
-function ContactList(p: { status: MsgStatus; tick: number; onOpen: (c: Contact) => void; onGroup: (g: Group) => void; onNewGroup: () => void; onAdd: () => void; onMailbox: () => void; onMore: () => void }) {
+function ContactList(p: { lockedOpen: boolean; onLockedOpen: (v: boolean) => void; status: MsgStatus; tick: number; onOpen: (c: Contact) => void; onGroup: (g: Group) => void; onNewGroup: () => void; onAdd: () => void; onMailbox: () => void; onMore: () => void }) {
   const [contacts, setContacts] = useState<Contact[]>([]);
   const [pending, setPending] = useState<Pending[]>([]);
   const [groups, setGroups] = useState<Group[]>([]);
   const [invites, setInvites] = useState<GroupInvite[]>([]);
   const [gErr, setGErr] = useState('');
   const [held, setHeld] = useState<Contact | null>(null);
+  const [heldGroup, setHeldGroup] = useState<Group | null>(null);
+  const [askPw, setAskPw] = useState(false);
+  const canLock = !!Messages.lockChat;
+  const lockedCount = contacts.filter((c) => c.locked).length + groups.filter((g) => g.locked).length;
+  // Na pasta de trancadas mostra só elas; fora, só as outras
+  const shownContacts = contacts.filter((c) => !!c.locked === p.lockedOpen);
+  const shownGroups = groups.filter((g) => !!g.locked === p.lockedOpen);
+  const setLock = async (key: string, on: boolean) => {
+    try {
+      await Messages.lockChat!({ key, on });
+      if (key.startsWith('c:')) setContacts((l) => l.map((c) => (key === 'c:' + c.id ? { ...c, locked: on } : c)));
+      else setGroups((l) => l.map((g) => (key === 'g:' + g.id ? { ...g, locked: on } : g)));
+    } catch (e) {
+      setGErr(errMsg(e));
+    }
+  };
   useEffect(() => {
     let live = true;
     Messages.groups().then((r) => { if (live) { setGroups(r.groups); setInvites(r.invitations); } }).catch(() => {});
@@ -326,8 +344,8 @@ function ContactList(p: { status: MsgStatus; tick: number; onOpen: (c: Contact) 
           <button className="msg-icon" data-nav aria-label="Novo grupo" title="Novo grupo" onClick={p.onNewGroup}>
             👥<span className="msg-plus">+</span>
           </button>
-          {contacts.some((c) => c.loc) && (
-            <button className="msg-icon" data-nav aria-label="Ver todos no mapa" title={`Ver todos no mapa (${contacts.filter((c) => c.loc).length})`} onClick={openAllOnMap}>
+          {contacts.some((c) => c.loc && !c.locked) && (
+            <button className="msg-icon" data-nav aria-label="Ver todos no mapa" title={`Ver todos no mapa (${contacts.filter((c) => c.loc && !c.locked).length})`} onClick={openAllOnMap}>
               🗺️
             </button>
           )}
@@ -335,12 +353,31 @@ function ContactList(p: { status: MsgStatus; tick: number; onOpen: (c: Contact) 
           <button className="msg-icon" data-nav aria-label="Configurações" title="Configurações" onClick={p.onMore}>⚙️</button>
         </div>
       </div>
-      {contacts.length === 0 && pending.length === 0 && (
+      {p.lockedOpen ? (
+        <div className="msg-locked-head">
+          <span>🔒 Conversas trancadas</span>
+          <button className="text-btn" data-nav onClick={() => p.onLockedOpen(false)}>Trancar e voltar</button>
+        </div>
+      ) : (
+        lockedCount > 0 && (
+          <button className="msg-row msg-locked-row" data-nav onClick={() => setAskPw(true)}>
+            <span className="msg-locked-icon">🔒</span>
+            <span className="msg-row-name">
+              Conversas trancadas
+              <span className="msg-dim msg-small">Abre com a senha do Estoa. Não avisam quando chega mensagem.</span>
+            </span>
+            <span className="msg-chev">›</span>
+          </button>
+        )
+      )}
+      {askPw && <PasswordAsk title="Conversas trancadas" onOk={() => { setAskPw(false); p.onLockedOpen(true); }} onClose={() => setAskPw(false)} />}
+      {p.lockedOpen && lockedCount === 0 && <p className="msg-center msg-dim">Nenhuma conversa trancada. Segure uma conversa e toque em Trancar conversa.</p>}
+      {!p.lockedOpen && contacts.length === 0 && pending.length === 0 && (
         <p className="msg-center msg-dim">Nenhum contato ainda. Toque em 💬+: um mostra o QR e o outro lê.</p>
       )}
-      {invites.length > 0 && <div className="msg-section">Convites de grupo</div>}
+      {!p.lockedOpen && invites.length > 0 && <div className="msg-section">Convites de grupo</div>}
       {gErr && <p className="msg-err">{gErr}</p>}
-      {invites.map((i) => (
+      {!p.lockedOpen && invites.map((i) => (
         <div key={i.group} className="msg-row static">
           <Avatar name={i.name} cls="list" />
           <span className="msg-row-name">
@@ -351,9 +388,9 @@ function ContactList(p: { status: MsgStatus; tick: number; onOpen: (c: Contact) 
           <button className="msg-btn small" data-nav onClick={() => answer(i, true)}>Entrar</button>
         </div>
       ))}
-      {groups.length > 0 && <div className="msg-section">Grupos</div>}
-      {groups.map((g) => (
-        <button key={g.id} className="msg-row" data-nav onClick={() => p.onGroup(g)}>
+      {shownGroups.length > 0 && <div className="msg-section">Grupos</div>}
+      {shownGroups.map((g) => (
+        <GroupRow key={g.id} onOpen={() => p.onGroup(g)} onLong={() => canLock && setHeldGroup(g)}>
           <Avatar name={g.name} cls="list group" />
           <span className="msg-row-name">
             {g.name}
@@ -362,10 +399,10 @@ function ContactList(p: { status: MsgStatus; tick: number; onOpen: (c: Contact) 
           {g.unread > 0 && <span className="msg-badge">{g.unread}</span>}
           <span className="msg-dim">{when(g.last)}</span>
           <span className="msg-chev">›</span>
-        </button>
+        </GroupRow>
       ))}
-      {contacts.length > 0 && <div className="msg-section">Conversas</div>}
-      {contacts.map((c) => (
+      {shownContacts.length > 0 && <div className="msg-section">Conversas</div>}
+      {shownContacts.map((c) => (
         <ContactRow key={c.id} c={c} onOpen={() => p.onOpen(c)} onLong={() => setHeld(c)} />
       ))}
       {held && (
@@ -374,6 +411,9 @@ function ContactList(p: { status: MsgStatus; tick: number; onOpen: (c: Contact) 
           note={`Apaga só neste ${isDesktop ? 'PC' : 'celular'}. No aparelho de ${held.name} tudo continua como está.`}
           onClose={() => setHeld(null)}
           options={[
+            ...(canLock
+              ? [{ label: held.locked ? 'Destrancar conversa' : 'Trancar conversa', run: () => setLock('c:' + held.id, !held.locked) }]
+              : []),
             {
               label: 'Apagar mensagens',
               confirm: `Apagar todas as mensagens com ${held.name}? O contato continua.`,
@@ -404,8 +444,15 @@ function ContactList(p: { status: MsgStatus; tick: number; onOpen: (c: Contact) 
           ]}
         />
       )}
-      {pending.length > 0 && <div className="msg-section">Esperando conectar</div>}
-      {pending.map((x) => (
+      {heldGroup && (
+        <ActionSheet
+          title={heldGroup.name}
+          onClose={() => setHeldGroup(null)}
+          options={[{ label: heldGroup.locked ? 'Destrancar conversa' : 'Trancar conversa', run: () => setLock('g:' + heldGroup.id, !heldGroup.locked) }]}
+        />
+      )}
+      {!p.lockedOpen && pending.length > 0 && <div className="msg-section">Esperando conectar</div>}
+      {!p.lockedOpen && pending.map((x) => (
         <div key={x.id} className="msg-row static">
           <span className="msg-row-name">
             {x.alias}
@@ -1337,6 +1384,45 @@ function ContactRow({ c, onOpen, onLong }: { c: Contact; onOpen: () => void; onL
       <span className="msg-dim">{when(c.last)}</span>
       <span className="msg-chev">›</span>
     </button>
+  );
+}
+
+function GroupRow({ onOpen, onLong, children }: { onOpen: () => void; onLong: () => void; children: ReactNode }) {
+  const lp = useLongPress(onLong, onOpen);
+  return <button className="msg-row" data-nav {...lp}>{children}</button>;
+}
+
+/** Pede a senha do Estoa de novo (conversas trancadas). A senha confere no aparelho, com as mesmas esperas de tentativas erradas. */
+function PasswordAsk({ title, onOk, onClose }: { title: string; onOk: () => void; onClose: () => void }) {
+  const [pw, setPw] = useState('');
+  const [err, setErr] = useState('');
+  const [busy, setBusy] = useState(false);
+  const go = async () => {
+    if (!pw || busy) return;
+    setBusy(true);
+    setErr('');
+    try {
+      await Messages.signIn({ password: pw });
+      onOk();
+    } catch (e) {
+      setErr(errMsg(e));
+    } finally {
+      setBusy(false);
+      setPw('');
+    }
+  };
+  return (
+    <div className="msg-sheet-bg" onClick={onClose}>
+      <div className="msg-sheet" onClick={(e) => e.stopPropagation()}>
+        <div className="msg-sheet-title">{title}</div>
+        <input className="search" type="password" data-nav autoFocus placeholder="Senha do Estoa" value={pw} autoComplete="off" onChange={(e) => setPw(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && go()} />
+        {err && <p className="msg-err">{err}</p>}
+        <div className="loc-row">
+          <button className="msg-btn ghost" data-nav onClick={onClose}>Cancelar</button>
+          <button className="msg-btn" data-nav disabled={!pw || busy} onClick={go}>{busy ? 'Conferindo…' : 'Abrir'}</button>
+        </div>
+      </div>
+    </div>
   );
 }
 
