@@ -49,6 +49,7 @@ cdp 'const b=[...document.querySelectorAll(".aj-row")].find(e=>e.innerText.start
 check "10. locais marcados vão para o Chat Seguro" "$(cdp 'await M("setPlaces",{places:[{id:"c",name:"Casa",lat:-17.88,lon:-51.72,r:250}]}); return "true"')"
 check "12. locais compartilhados: lista e envio conferido" "$(cdp 'const r=await M("sharedPlaces"); let rej=false; try{await M("sendPlace",{contactId:999,place:{id:"x",name:"Casa",lat:-17,lon:-51,r:250}})}catch(e){rej=true} return String(Array.isArray(r.places) && rej)')"
 check "13. trancar e destrancar conversa" "$(cdp 'await M("lockChat",{key:"c:999",on:true}); await M("lockChat",{key:"c:999",on:false}); let rej=false; try{await M("lockChat",{key:"x:1",on:true})}catch(e){rej=true} return String(rej)')"
+check "13b. código secreto: errado não mostra, certo mostra" "$(cdp 'await M("lockCode",{code:"qz71"}); const a=await M("revealLocked",{code:"errado1"}); const b=await M("revealLocked",{code:"qz71"}); await M("hideLocked"); let rej=false; try{await M("lockCode",{code:"novo9",old:"xxxx"})}catch(e){rej=true} return String(!a.ok && b.ok && rej)')"
 check "11. tela acesa ao navegar (liga e desliga)" "$(cdp "$L"' await L("keepScreenOn",{on:true}); await L("keepScreenOn",{on:false}); return "true"')"
 check "5. Ajustes > Mapas abre a tela de mapas baixados" "$(cdp 'return String(/Baixar|baixad|Goiás/.test(document.body.innerText))')"
 
@@ -57,6 +58,8 @@ cdp 'window.dispatchEvent(new Event("estoahome")); await new Promise(r=>setTimeo
 check "14. aba Arquivos abre e o menu continua embaixo" "$(cdp 'const p=document.querySelector(".tab-pane:not([hidden]) .panel"); const bar=document.querySelector(".tab-bar").getBoundingClientRect(); return String(!!p && p.getBoundingClientRect().bottom <= bar.top + 1)')"
 adb shell input keyevent KEYCODE_BACK; sleep 2
 check "15. Voltar na aba Arquivos leva ao Chat" "$(cdp 'return String(document.querySelector(".tab-btn.on").innerText.trim()==="Chat" && /\bChat\b/.test(document.querySelector(".tab-pane:not([hidden]) .panel-title").innerText))')"
+check "16. Chat: busca de conversas e nenhum botão de trancadas" "$(cdp 'await new Promise(r=>setTimeout(r,2000)); const p=document.querySelector(".tab-pane:not([hidden])"); return String(!!p.querySelector(".msg-search") && !p.innerText.includes("Conversas trancadas"))')"
+shot 7-chat-busca
 
 # Como tela inicial padrão (detecção automática): relógio e barra, a pasta continua
 cdp 'localStorage.removeItem("estoa.modo"); location.reload(); return "ok"' > /dev/null; sleep 10

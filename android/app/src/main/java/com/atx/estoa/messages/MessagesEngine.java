@@ -343,6 +343,7 @@ public final class MessagesEngine implements EventListener {
 		if (c.lifecycleManager().getLifecycleState() != LifecycleState.RUNNING) return;
 		if (android.os.SystemClock.elapsedRealtime() - t < LEAVE_MS) return;
 		uiLocked = true;
+		lockedRevealed = false;
 		CrashLog.log("Bunker trancado ao voltar ao Estoa");
 		changed("state");
 	}
@@ -412,6 +413,7 @@ public final class MessagesEngine implements EventListener {
 			app.deleteSharedPreferences(name);
 		}
 		lockedCache = null;
+		lockedRevealed = false;
 		deleteTree(new java.io.File(app.getCacheDir(), "estoa-fotos"));
 		deleteTree(app.getDir("briar_mailbox", Context.MODE_PRIVATE));
 		NotificationManager nm = app.getSystemService(NotificationManager.class);
@@ -530,6 +532,7 @@ public final class MessagesEngine implements EventListener {
 
 	/** Desliga tudo. O Briar não religa no mesmo processo, então o Estoa reinicia. */
 	public void shutdown() {
+		lockedRevealed = false;
 		try { oneInvite.shutdown(); } catch (Throwable ignored) { }
 		worker.execute(() -> {
 			app.stopService(new Intent(app, MessagesService.class));
@@ -559,6 +562,8 @@ public final class MessagesEngine implements EventListener {
 		List<Contact> all = new ArrayList<>(c.contactManager().getContacts());
 		List<JSObject> rows = new ArrayList<>();
 		for (Contact ct : all) {
+			// Conversa trancada só sai daqui depois do código secreto na busca
+			if (!lockedRevealed && isLockedChat("c:" + ct.getId().getInt())) continue;
 			GroupCount gc = c.conversationManager().getGroupCount(ct.getId());
 			JSObject o = new JSObject();
 			o.put("id", ct.getId().getInt());
@@ -1006,6 +1011,7 @@ public final class MessagesEngine implements EventListener {
 		List<JSObject> rows = new ArrayList<>();
 		LocalAuthor me = c.identityManager().getLocalAuthor();
 		for (PrivateGroup g : c.privateGroupManager().getPrivateGroups()) {
+			if (!lockedRevealed && isLockedChat("g:" + b64(g.getId().getBytes()))) continue;
 			GroupCount gc = c.privateGroupManager().getGroupCount(g.getId());
 			JSObject o = new JSObject();
 			o.put("id", b64(g.getId().getBytes()));
@@ -1817,6 +1823,62 @@ public final class MessagesEngine implements EventListener {
 			if (c.lifecycleManager().getLifecycleState() == LifecycleState.RUNNING) lockedCache = out;
 			return out;
 		}
+	}
+
+	// Código secreto das trancadas (pedido dele em 1/1): próprio, separado da senha do
+	// Estoa, porque ele é digitado na busca e aparece na tela. Guardado só o resumo
+	// (PBKDF2 com sal), cifrado. Código errado não dá erro: a busca só não acha.
+	private volatile boolean lockedRevealed = false;
+
+	public boolean hasLockCode() {
+		android.content.SharedPreferences p = app.getSharedPreferences("estoa_meta", Context.MODE_PRIVATE);
+		return open("locked_code", p.getString("locked_code", null)) != null;
+	}
+
+	private static byte[] codeHash(String code, byte[] salt) throws Exception {
+		javax.crypto.SecretKeyFactory f = javax.crypto.SecretKeyFactory.getInstance("PBKDF2WithHmacSHA256");
+		return f.generateSecret(new javax.crypto.spec.PBEKeySpec(code.toCharArray(), salt, 60000, 256)).getEncoded();
+	}
+
+	private boolean codeMatches(String code) {
+		try {
+			android.content.SharedPreferences p = app.getSharedPreferences("estoa_meta", Context.MODE_PRIVATE);
+			String v = open("locked_code", p.getString("locked_code", null));
+			if (v == null || code == null) return false;
+			String[] f = v.split(":");
+			byte[] want = unb64(f[1]);
+			return java.security.MessageDigest.isEqual(want, codeHash(code, unb64(f[0])));
+		} catch (Exception e) {
+			return false;
+		}
+	}
+
+	/** Cria ou troca o código (para trocar, o atual). Mínimo 4 caracteres. */
+	public void setLockCode(String code, @Nullable String old) throws Exception {
+		if (c.lifecycleManager().getLifecycleState() != LifecycleState.RUNNING) throw new Exception("Abra o Bunker com a senha");
+		if (code == null || code.trim().length() < 4) throw new Exception("O código precisa ter pelo menos 4 caracteres");
+		if (hasLockCode() && !codeMatches(old)) throw new Exception("O código atual não confere");
+		byte[] salt = new byte[16];
+		new java.security.SecureRandom().nextBytes(salt);
+		String v = b64(salt) + ":" + b64(codeHash(code.trim(), salt));
+		app.getSharedPreferences("estoa_meta", Context.MODE_PRIVATE).edit().putString("locked_code", seal("locked_code", v)).commit();
+	}
+
+	/** Busca com o código certo: as trancadas aparecem até hideLocked (sair do Chat). */
+	public boolean revealLocked(String code) {
+		if (code == null || code.trim().length() < 4 || !codeMatches(code.trim())) {
+			try { Thread.sleep(250); } catch (InterruptedException ignored) { }
+			return false;
+		}
+		lockedRevealed = true;
+		changed("contacts");
+		return true;
+	}
+
+	public void hideLocked() {
+		if (!lockedRevealed) return;
+		lockedRevealed = false;
+		changed("contacts");
 	}
 
 	boolean isLockedChat(String key) {

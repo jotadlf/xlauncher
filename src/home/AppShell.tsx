@@ -2,7 +2,7 @@ import { useEffect, useState, type ReactNode } from 'react';
 import { App as CapApp } from '@capacitor/app';
 import { modules } from '../modules/registry';
 import { ModuleScreen } from '../components/ModuleScreen';
-import { ShellContext } from '../shellMode';
+import { ActiveContext, ShellContext } from '../shellMode';
 
 /** Abas do menu de baixo quando o Estoa não é a tela inicial (pedido dele em 1/1). */
 export const TAB_MODS = ['messages', 'sync', 'maps', 'library'] as const;
@@ -48,7 +48,9 @@ export function AppShell(p: Props) {
         const mod = modules.find((m) => m.id === id)!;
         return (
           <div key={id + ':' + (p.keys[id] ?? 0)} className="tab-pane" hidden={p.tab !== id}>
-            <ModuleScreen mod={mod} onClose={() => (id === 'messages' ? CapApp.minimizeApp().catch(() => {}) : p.onTab('messages'))} />
+            <ActiveContext.Provider value={p.tab === id}>
+              <ModuleScreen mod={mod} onClose={() => (id === 'messages' ? CapApp.minimizeApp().catch(() => {}) : p.onTab('messages'))} />
+            </ActiveContext.Provider>
           </div>
         );
       })}
